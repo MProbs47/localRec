@@ -31,7 +31,7 @@ folder you picked.
 | Mode                | What happens                                                                                                                                                                              |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Local recording** | Record from the microphone; text appears live, in blocks.                                                                                                                                 |
-| **Load a file**     | Import an existing audio file and transcribe it in one pass.                                                                                                                              |
+| **Load a file**     | Import an existing recording — audio **or video** (a meeting exported as `.mp4` works) — and transcribe it in one pass. Length is not a limit: the file is read a range at a time, so a two-and-a-half-hour interview costs no more memory than a short one. |
 | **Online meeting**  | Capture microphone **and system audio** (Teams, Zoom, Meet). Deliberately no live transcription — during a call the GPU belongs to the call; transcription and speakers run afterwards. |
 
 **Speaker identification** (diarization) also runs on-device: pyannote segments the audio,
@@ -80,13 +80,13 @@ even across multi-hour sessions.
 ```mermaid
 flowchart LR
   MIC["🎙 Microphone<br/>🖥 System audio"] --> WL["AudioWorklet<br/>48 → 16 kHz"]
-  FILE["📁 Audio file"] --> DEC["Decode"]
+  FILE["📁 Audio or video file<br/>any length"] --> DEC["Ranged decode · 600 s at a time<br/>Mediabunny + WebCodecs"]
   WL --> CO
   DEC --> CO
   CO["Session coordination<br/>main thread · React"]
   CO -- "PCM blocks" --> TW["Worker 1 · Transcription<br/>Whisper large-v3-turbo<br/>WebGPU"]
   TW -- "text blocks" --> CO
-  CO -- "after stop" --> DW["Worker 2 · Diarization<br/>pyannote + WeSpeaker<br/>WASM"]
+  CO -- "same pass (file) · after stop (live)" --> DW["Worker 2 · Diarization<br/>pyannote + WeSpeaker<br/>WASM"]
   DW -- "speaker timeline" --> CO
   CO --> OUT[("Your folder<br/>.webm · .txt · .srt")]
   CO --> ST[("Cache<br/>IndexedDB · OPFS")]
@@ -103,6 +103,20 @@ What the diagram can't show but the architecture rests on:
 - **No context across window boundaries.** Whisper transcribes fixed, independent windows,
   so throughput stays constant however long the session runs — a four-hour meeting is not a
   special case.
+- **A file is never decoded whole.** Decoding a recording in one piece holds the entire
+  thing in memory as raw audio, so peak load grows with duration and long files eventually
+  take the tab down with them. Instead the file is opened once and walked in ranges of
+  600 s; the largest live object is one range, whatever the recording's length. That single
+  pass feeds transcription and speaker detection at the same time rather than reading the
+  file twice, and speakers are still clustered **globally** at the end, so a voice keeps one
+  identity across the whole recording. Measured on a 2 h 40 recording: 1 h 54 end to end,
+  with memory finishing below where it started. The reasoning, the discarded approaches and
+  what is still open are written up in
+  [`docs/solutions/`](docs/solutions/architecture-patterns/ranged-audio-decode-pipeline-for-long-recordings.md)
+  (in German).
+- **A partial failure costs only its part.** A range that won't decode becomes a marked gap
+  instead of ending the run, a failed speaker pass costs the speakers and not the
+  transcript, and a rejected write is reported rather than swallowed.
 - **Bounded backpressure.** Under load the live driver skips transcription ticks and keeps
   buffering rather than lowering quality; only sustained overload past the buffer cap (36 s
   by default) drops the oldest audio — a bounded, recorded gap instead of unbounded memory
@@ -120,13 +134,15 @@ src/
 ├── main.tsx           Entry point, fonts, locale bootstrap
 │
 ├── audio/             Capture chain: worklet, resampling, ring buffer,
-│                      system audio (getDisplayMedia), mic + system mixing
+│                      system audio (getDisplayMedia), mic + system mixing;
+│                      plus the ranged reader that walks a file 600 s at a time
 ├── worker/            Transcription worker + Whisper engine (WebGPU),
 │                      progress aggregation, ORT WASM paths
 ├── diarization/       Speaker identification: segmentation, Fbank features,
 │                      embedding, clustering, alignment + its own worker
 ├── session/           Orchestration: live driver, import pipeline,
-│                      recording coordinator, diarization run
+│                      recording coordinator, diarization run, and the one
+│                      range loop that feeds both consumers from a single pass
 ├── storage/           OPFS audio, session store, model cache, recovery
 ├── output/            Writing: folder binding, .txt/.srt/.webm,
 │                      speaker transcripts
@@ -134,14 +150,16 @@ src/
 ├── i18n/              String tables (de/en/it/fr/es) + locale selection
 ├── engine/            Main-thread facade over the two model workers
 ├── runtime/           Wake lock, RTF monitoring
-├── trust/             CSP as the single source of truth, kept in sync
-│                      with public/_headers by a test
+├── trust/             CSP as the single source of truth, kept in sync with
+│                      public/_headers by a test; and the build-time scan that
+│                      holds dependencies to the offline promise
 └── input/             File selection
 ```
 
-**Two good places to start reading:** [`src/App.tsx`](src/App.tsx) for the flow, and
-[`CONTEXT.md`](CONTEXT.md) for the vocabulary — it defines which word means the same thing
-in the code, in the UI, and in conversation.
+**Three good places to start reading:** [`src/App.tsx`](src/App.tsx) for the flow,
+[`CONCEPTS.md`](CONCEPTS.md) for the domain vocabulary (in German — *Aufnahme* recording,
+*Lauf* run, *Bereich* range, *Naht* seam, *Lücke* gap), and [`CONTEXT.md`](CONTEXT.md) for
+the terms the code, the UI and conversation share, plus the decision codes the comments cite.
 
 **Models.** Transcription uses
 [`whisper-large-v3-turbo`](https://huggingface.co/onnx-community/whisper-large-v3-turbo)

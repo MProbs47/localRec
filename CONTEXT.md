@@ -132,7 +132,10 @@ Capture Mode that mixes microphone + system audio into one stream, transcribed p
 _Avoid_: meeting (ambiguous on its own)
 
 **File Import**:
-Capture Mode that ingests an existing audio file from disk. Nothing is ever sent anywhere. (`import`, "Datei laden".)
+Capture Mode that ingests an existing recording from disk — an audio file or a video container
+such as an exported meeting. The file is read a range at a time rather than decoded whole, so its
+length does not bound what can be imported. Nothing is ever sent anywhere. (`import`, "Datei
+laden".)
 _Avoid_: upload (implies leaving the device — it never does)
 
 ### Transcript & persistence
