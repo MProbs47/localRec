@@ -1300,6 +1300,39 @@ body {
 }
 
 /* ── Phase D (U18) diarization result — speaker-labeled log + rename roster ─ */
+/* Plan 011 / KTD15: the one non-blocking status line, rendered ABOVE whatever
+   screen is active rather than replacing it. Deliberately styled like the
+   existing `.annotation-status--error` inline messages rather than as a
+   floating toast — this is the device display, and a message that overlays the
+   transcript would hide the thing the user is watching. */
+.run-status {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--screen-text);
+  font-family: var(--font-mono);
+  font-feature-settings: "zero" 1;
+  color: var(--screen-text);
+  font-size: clamp(11px, 1.2vw, 15px);
+  line-height: 1.45;
+}
+.run-status__message { flex: 1; }
+.run-status__dismiss {
+  flex: none;
+  appearance: none;
+  background: none;
+  border: 0;
+  padding: 0 2px;
+  cursor: pointer;
+  color: var(--screen-dim);
+  font: inherit;
+  font-size: 1.2em;
+  line-height: 1;
+}
+.run-status__dismiss:hover { color: var(--screen-text); }
+
 .annotation-status {
   margin: 0 0 10px;
   font-family: var(--font-mono);

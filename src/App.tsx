@@ -104,16 +104,20 @@ import { RecordSetupView } from './ui/RecordSetupView';
 import { canCaptureSystemAudio, captureSystemAudio, SystemAudioError } from './audio/systemAudio';
 import { LiveCapture } from './audio/liveCapture';
 import type { PickedAudioFile } from './input/audioFileSource';
-import { runImport, type ImportPhase } from './session/importPipeline';
-import {
-  decodeAudioBlobTo16kMonoPcm,
-  createAudioContextDecoder,
-  AudioDecodeError,
-  AUDIO_DECODE_CODE_DESCRIPTIONS,
-  type AudioDecodeDeps,
-} from './diarization/audioDecode';
+import type { ImportPhase } from './session/importPipeline';
+import { postHocRun, type PostHocRunResult } from './session/postHocRun';
+import { createRangeDiarizationConsumer } from './session/rangeDiarizationConsumer';
+import { openFileRangeSource } from './audio/fileRangeReader';
+import type { PcmRangeSource } from './audio/pcmRangeSource';
+import { AudioDecodeError, AUDIO_DECODE_CODE_DESCRIPTIONS } from './diarization/audioDecode';
 import { collectAudioDecodeDiagnostics } from './diarization/audioDiagnostics';
-import { runDiarization } from './session/diarizationRun';
+import {
+  diarizationFallback,
+  diarizationResult,
+  resolveFinishOptions,
+  runDiarization,
+  type DiarizationRunResult,
+} from './session/diarizationRun';
 import type { AlignedSegment } from './diarization/align';
 import { Engine } from './engine/engine';
 import { writeSpeakerTranscripts } from './output/writeSpeakerTranscripts';
@@ -121,6 +125,7 @@ import { IdleScreen, DownloadingScreen, ImportingScreen, ErrorScreen } from './u
 import { MicDeniedScreen } from './ui/MicDeniedScreen';
 import { RecoveryScreen } from './ui/RecoveryScreen';
 import { StoppedScreen } from './ui/StoppedScreen';
+import { RunStatus, type RunProblem } from './ui/RunStatus';
 import { MeetingView } from './ui/MeetingView';
 import { MeetingRecordingView } from './ui/MeetingRecordingView';
 import { DemoLoop } from './ui/DemoLoop';
@@ -147,19 +152,53 @@ import './ui/theme.css';
 export type DeviceState = 'idle' | 'downloading' | 'ready' | 'recording' | 'stopped' | 'recovery' | 'error' | 'importing';
 
 /**
- * The production decode seam, in ONE place for both post-hoc entry points
- * (KTD16: import and speaker annotation share the pipeline from the decode
- * onwards, so they must share its failure behaviour too — the two call sites
- * below used to build this inline and could have drifted apart).
+ * The production reader seam, in ONE place for both post-hoc entry points
+ * (KTD16: import and speaker annotation share the pipeline, so they must share
+ * its failure behaviour too — the two call sites below used to build this
+ * inline and could have drifted apart). Plan 011: the file is read a range at a
+ * time straight from disk, so there is no `AudioContext` and no whole-file
+ * decode left to configure.
  *
- * Safe at module scope despite `AudioContext` being browser-only:
- * `createAudioContextDecoder()` looks the constructor up *inside* the function
- * it returns, so importing this module under Vitest constructs nothing.
+ * Safe at module scope: nothing here touches a browser API until it is called.
  */
-const PRODUCTION_DECODE_DEPS: AudioDecodeDeps = {
-  decode: createAudioContextDecoder(),
-  diagnose: collectAudioDecodeDiagnostics,
-};
+function openProductionRangeSource(
+  blob: Blob,
+  hooks: { onScanProgress: (fraction: number) => void },
+): Promise<PcmRangeSource> {
+  return openFileRangeSource(blob, {
+    diagnose: collectAudioDecodeDiagnostics,
+    onScanProgress: hooks.onScanProgress,
+  });
+}
+
+/**
+ * Says a pass's coverage gaps out loud, once, at the end — not once per range.
+ * Shared by both post-hoc passes (the import pipeline and the on-demand
+ * "Sprecher erkennen" pass) so the ordering rule below lives in exactly one
+ * place instead of being re-decided at each call site, which is how the
+ * on-demand pass went silent in the first place (it evaluated
+ * `diarizationError`/`timeline` only and never looked at these two fields).
+ *
+ * Empty ranges and failed ranges are both "minutes of the recording are not
+ * in the transcript", and without either message the only evidence is a
+ * transcript shorter than the user expected. A failed range is the louder of
+ * the two, so it is said last and wins the one-message channel.
+ *
+ * Takes only the fields it needs, not the whole `PostHocRunResult` — a
+ * speakers-only pass has no use for `rangeCount` on its own but still owes
+ * the same two lines.
+ */
+function reportPassGaps(
+  pass: Pick<PostHocRunResult, 'emptyRanges' | 'failedRanges' | 'rangeCount'>,
+  reportRunProblem: (message: string, sticky?: boolean) => void,
+): void {
+  if (pass.emptyRanges > 0) {
+    reportRunProblem(t('runStatus.emptyRanges', { count: pass.emptyRanges, total: pass.rangeCount }));
+  }
+  if (pass.failedRanges > 0) {
+    reportRunProblem(t('runStatus.rangeFailed', { count: pass.failedRanges, total: pass.rangeCount }));
+  }
+}
 
 export default function App() {
   // U4/KTD3: subscribes App to the locale store so the WHOLE tree re-renders
@@ -242,6 +281,20 @@ export default function App() {
   // microphone branch stayed silent (see `startMeeting`'s `onMicSilence`).
   // Only a warning ON the recording screen — the recording keeps running.
   const [micSilent, setMicSilent] = useState(false);
+  /**
+   * The non-blocking status channel (plan 011, KTD15/R19): one line for a
+   * problem that happens DURING a run and must not end it. Fatal failures keep
+   * the full-screen path they already own; this is an addition, not a
+   * replacement.
+   */
+  const [runProblem, setRunProblem] = useState<RunProblem | null>(null);
+  /**
+   * The reporter, reachable from collaborators built once outside React's
+   * render flow (the coordinator below). A ref rather than the callback itself
+   * because those collaborators are constructed lazily and must not be rebuilt
+   * when a callback identity changes.
+   */
+  const reportRunProblemRef = useRef<((message: string, sticky?: boolean) => void) | null>(null);
   // Record mode: true from the moment `prepareRecording` (folder + mic) has run
   // until the recording actually starts — the window in which the screen tells
   // the user the remaining step is the red button (hardware test 01, finding
@@ -291,6 +344,12 @@ export default function App() {
   // reports it), but it's no longer shown as a % — diarization inference itself
   // has no mid-progress, so the screen shows activity dots, not a stuck 100%.
   const [, setAnnotationProgress] = useState(0);
+  /**
+   * R20: the speaker step's honest fraction, available for the first time now
+   * that diarization walks N ranges. `null` while nothing is running.
+   */
+  const [annotationRanges, setAnnotationRanges] = useState<{ done: number; total: number } | null>(null);
+  const [annotationElapsedMs, setAnnotationElapsedMs] = useState(0);
   // When diarization is SKIPPED because it errored (not the empty-transcript
   // case), this carries the reason — shown as a non-blocking line so the skip
   // is diagnosable instead of silently invisible (the transcript is intact
@@ -298,12 +357,6 @@ export default function App() {
   const [annotationError, setAnnotationError] = useState<string | null>(null);
 
   const recording = deviceState === 'recording';
-
-  // The live recording's Opus chunks, tapped from the recorder (U18 audio
-  // reacquisition): reassembled into a Blob after stop and decoded for
-  // diarization. Reset at each recording start. The import path uses the
-  // picked file's Blob directly instead of this.
-  const recordedChunksRef = useRef<Blob[]>([]);
 
   const transcriptStoreRef = useRef<TranscriptStore | null>(null);
   if (transcriptStoreRef.current === null) {
@@ -341,6 +394,18 @@ export default function App() {
       createSink: async () => restoredSinkRef.current ?? createFileSink(),
       sessionStore: sessionStoreRef.current,
       wakeLock: wakeLockRef.current,
+      // R22: a recording that is no longer being written says so WHILE it is
+      // happening. Both of these used to be dropped silently.
+      onPersistenceFailure: ({ what, error }) => {
+        // eslint-disable-next-line no-console
+        console.error(`[persist] ${what} write failed:`, error);
+        // Sticky: this is the one problem that changes what the run is still
+        // doing, and it must not be pushed off the line by a lesser one.
+        reportRunProblemRef.current?.(
+          what === 'audio' ? t('runStatus.audioWriteFailed') : t('runStatus.transcriptWriteFailed'),
+          true,
+        );
+      },
     });
   }
 
@@ -399,12 +464,46 @@ export default function App() {
   // #15: the fresh-session annotation reset, previously copy-pasted verbatim in
   // processAudioBlob / startRecording / startMeeting. Stable (setters are), so
   // callers can depend on it without churning their own identity.
+  /**
+   * Reports a run-scoped problem. Each call replaces whatever was there, so a
+   * problem reported after the user dismissed the previous one shows again —
+   * dismissal hides ONE message, not the channel.
+   */
+  const reportRunProblem = useCallback((message: string, sticky = false) => {
+    setRunProblem((previous) => {
+      // A sticky problem is not displaced by an ordinary one — see
+      // `RunProblem.sticky`. Everything else keeps the newest-wins rule.
+      if (previous?.sticky && !sticky) return previous;
+      return { message, sticky };
+    });
+    // eslint-disable-next-line no-console
+    console.warn('[run]', message);
+  }, []);
+  reportRunProblemRef.current = reportRunProblem;
+
+  /**
+   * R19's backstop. The workers already have an `unhandledrejection` handler;
+   * the main thread had none, so a promise nobody awaited failed in complete
+   * silence — which over a three-hour run is the same as not failing at all
+   * until the output turns out to be wrong.
+   */
+  useEffect(() => {
+    const onRejection = (event: PromiseRejectionEvent) => {
+      const reason = event.reason;
+      const message = reason instanceof Error ? reason.message : String(reason);
+      reportRunProblem(t('runStatus.unexpected', { error: message }));
+    };
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => window.removeEventListener('unhandledrejection', onRejection);
+  }, [reportRunProblem]);
+
   const resetAnnotationState = useCallback(() => {
     setAligned(null);
     setAnnotation('idle');
     setPendingAnnotation(null);
     setAnnotationError(null);
     setSpeakerCount(null);
+    setAnnotationRanges(null);
   }, []);
 
   // S2 (privacy hardening [F2]) — the "clear with refresh" engraving under
@@ -452,34 +551,16 @@ export default function App() {
     })();
   }, []);
 
-  const runAnnotation = useCallback(
-    async (audio: Blob, knownSpeakerCount: number | null = null) => {
-      if (annotationInFlightRef.current) return; // no concurrent passes on one ORT session
-      const generation = recordingGenerationRef.current; // bind this pass to its session
-      annotationInFlightRef.current = true;
-      try {
-      const snapshot = transcriptStoreRef.current?.getSnapshot();
-      const segments = (snapshot?.segments ?? []).map((s) => ({ text: s.text, startMs: s.startMs, endMs: s.endMs }));
-      if (segments.length === 0) {
-        setAnnotation('skipped'); // nothing transcribed → nothing to annotate
-        return;
-      }
-
-      setAnnotation('running');
-      setAnnotationProgress(0);
-      setAnnotationError(null);
-      // U7: `engine.diarizer()` hides the Comlink adapter (proxy'd progress
-      // callback, transferred PCM) `runAnnotation` used to build inline here —
-      // same lazy-create-on-first-use posture as the old `getDiarWorkerApi`.
-      const result = await runDiarization(
-        { audio, segments, knownSpeakerCount: knownSpeakerCount ?? undefined },
-        {
-          worker: engine.diarizer(),
-          decode: (blob) => decodeAudioBlobTo16kMonoPcm(blob, PRODUCTION_DECODE_DEPS),
-        },
-        (fraction) => setAnnotationProgress(fraction),
-      );
-
+  /**
+   * The half of a speaker pass that happens once a timeline exists: guard it
+   * against a session that has since been replaced, show it, and write the
+   * `-sprecher.*` export. Shared by BOTH entry points so an import (whose
+   * speaker pass rides along on the transcription's range pass, R2) and a
+   * meeting's on-demand button (a second pass of its own, R17) cannot drift
+   * apart in what they do with the answer.
+   */
+  const applyAnnotation = useCallback(
+    async (result: DiarizationRunResult, generation: number) => {
       // A newer recording/import began during the slow pass (generation bumped
       // on its transcript reset): this result belongs to a session that no
       // longer exists on screen. Drop it — do not touch the new session's
@@ -508,6 +589,12 @@ export default function App() {
       // enrichment write must not disturb the already-complete plain .txt/.srt.
       const sink = coordinatorRef.current?.sink;
       if (sink) {
+        // Re-checked here rather than relying on the guard at the top of the
+        // function. Today nothing awaits between the two, so this one cannot
+        // fire — it is placed against the SIDE EFFECT instead of at the entry
+        // so that inserting an `await` above it later cannot silently reopen
+        // the hole. The check below, after the write, is the one that fires.
+        if (recordingGenerationRef.current !== generation) return;
         try {
           await writeSpeakerTranscripts(sink, result.aligned);
         } catch (error) {
@@ -515,41 +602,167 @@ export default function App() {
           console.error('[diarization] writeSpeakerTranscripts fehlgeschlagen:', error);
         }
       }
+      // The one that fires (#7). `writeSpeakerTranscripts` has just been
+      // awaited — writing a `.txt` and an `.srt` through a file sink, which on
+      // a long transcript is not instantaneous — and a new session can begin
+      // inside that window. Without this check the new session's screen shows
+      // the previous run's speaker step as finished, and `resetAnnotationState`
+      // has already run, so nothing takes it back.
+      if (recordingGenerationRef.current !== generation) return;
       setAnnotation('done');
+    },
+    [],
+  );
+
+  /** The transcript currently on screen, as the aligner wants it. Empty when nothing was transcribed. */
+  const currentTranscript = useCallback(
+    () =>
+      (transcriptStoreRef.current?.getSnapshot()?.segments ?? []).map((s) => ({
+        text: s.text,
+        startMs: s.startMs,
+        endMs: s.endMs,
+      })),
+    [],
+  );
+
+  /**
+   * The meeting path's SECOND pass (R17): nothing was diarized during the call,
+   * so the recording is read again — the same ranged loop, the same memory
+   * bound — with only the speaker consumer attached.
+   */
+  const runAnnotation = useCallback(
+    async (audio: Blob, knownSpeakerCount: number | null = null) => {
+      if (annotationInFlightRef.current) {
+        // Says so instead of returning silently. Today no UI press can get
+        // here: this flag and `annotation === 'running'` are set in the same
+        // synchronous block, and `StoppedScreen` already hides the control on
+        // `'running'` — which is why no test drives this line, and why adding a
+        // second state to hide the button again would only be a duplicate of
+        // that condition. It stays because the rule is worth holding at the
+        // function that enforces it: a refusal that produces no reaction at all
+        // is indistinguishable from a broken button, and the next caller of
+        // this function (a shortcut, a retry path) will not know that.
+        reportRunProblem(t('runStatus.annotationBusy'));
+        return;
+      }
+      const generation = recordingGenerationRef.current; // bind this pass to its session
+      annotationInFlightRef.current = true;
+      try {
+        const segments = currentTranscript();
+        if (segments.length === 0) {
+          setAnnotation('skipped'); // nothing transcribed → nothing to annotate
+          return;
+        }
+
+        setAnnotation('running');
+        setAnnotationProgress(0);
+        setAnnotationError(null);
+        // U7: `engine.diarizer()` hides the Comlink adapter (proxy'd progress
+        // callback, transferred PCM) `runAnnotation` used to build inline here.
+        const diarizer = engine.diarizer();
+        const result = await runDiarization(
+          { segments, knownSpeakerCount: knownSpeakerCount ?? undefined },
+          {
+            initialize: (onProgress) => diarizer.initialize(onProgress),
+            runPass: async (finishOptions) => {
+              // R20: report completed-ranges-of-N as they land, so the speaker
+              // step shows something that actually moves for the whole of a run
+              // that can take half an hour.
+              const pass = await postHocRun(audio, {
+                openSource: openProductionRangeSource,
+                // No `prepare`: `runDiarization` has already loaded the models
+                // for this path (see the option's doc comment).
+                diarization: createRangeDiarizationConsumer(diarizer, {
+                  finishOptions,
+                  onRangeDone: (done) => setAnnotationRanges((prev) => (prev ? { ...prev, done } : null)),
+                }),
+                onRangeCount: (total) => setAnnotationRanges({ done: 0, total }),
+              });
+              // A speakers-only pass still reads every range, and a range that
+              // failed to decode or came back empty is just as real a gap here
+              // as it is on the import path — say so the same way (was silent
+              // on this path before; only `pass.diarizationError`/`.timeline`
+              // were read).
+              reportPassGaps(pass, reportRunProblem);
+              // The pass now contains its own speaker failure instead of
+              // rejecting (SD-3, see `postHocRun`). On THIS path there is
+              // nothing else in the pass to save — it is a speakers-only second
+              // pass — so it is rethrown, and `runDiarization`'s catch turns it
+              // into the same fallback result it always did.
+              if (pass.diarizationError) throw pass.diarizationError;
+              return pass.timeline ?? [];
+            },
+          },
+          (fraction) => setAnnotationProgress(fraction),
+        );
+
+        await applyAnnotation(result, generation);
       } finally {
         annotationInFlightRef.current = false;
       }
     },
-    [engine],
+    [applyAnnotation, currentTranscript, engine, reportRunProblem],
   );
 
   // The shared post-hoc pipeline for a recorded/imported audio Blob (KTD16):
-  // decode → whole-file transcribe (writing .txt/.srt through the coordinator)
-  // → speaker-annotate. Used by BOTH the file-import path AND the record-only
-  // meeting path — a meeting's mix is streamed durably to `.webm` during the
-  // call but never live-transcribed (no GPU contention with the meeting app),
-  // so it is transcribed here afterwards, exactly like an imported file. Resets
-  // the transcript store first so the run never inherits a prior session's
-  // segments. Drives the `importing` progress screen, then `stopped` + annotate.
+  // read the file a range at a time → transcribe each range (writing .txt/.srt
+  // through the coordinator) → and, for an import, segment+embed the SAME range
+  // in the same pass so speakers cost no second read of the file (R2). Used by
+  // BOTH the file-import path AND the record-only meeting path — a meeting's
+  // mix is streamed durably to `.webm` during the call but never
+  // live-transcribed (no GPU contention with the meeting app), so it is
+  // transcribed here afterwards, exactly like an imported file. A meeting takes
+  // no speaker consumer: nobody is waiting, and the second pass happens later
+  // on demand (R17). Resets the transcript store first so the run never
+  // inherits a prior session's segments. Drives the `importing` progress
+  // screen, then `stopped` + annotate.
   const processAudioBlob = useCallback(
     (blob: Blob, autoAnnotate: boolean) => {
       transcriptStoreRef.current?.reset();
       recordingGenerationRef.current += 1; // U3: a new transcript invalidates any in-flight annotation of the prior session
+      const generation = recordingGenerationRef.current;
       setImportPhase('decoding');
       setImportProgress(0);
       resetAnnotationState();
       setDeviceState('importing');
 
-      runImport(blob, {
-        decode: (b) => decodeAudioBlobTo16kMonoPcm(b, PRODUCTION_DECODE_DEPS),
-        // U7: `engine.transcribeFile` hides the transfer + progress-proxy.
-        transcribeFile: (pcm, opts) => engine.transcribeFile(pcm, opts?.onProgress, language),
-        coordinator: coordinatorRef.current!,
+      // The speaker consumer rides along on the transcription's pass, so the
+      // file is opened once and read once. Built here rather than inside
+      // `runDiarization` because the pass belongs to the transcription run.
+      const finishOptions = resolveFinishOptions({});
+      const diarizer = autoAnnotate ? engine.diarizer() : null;
+      if (diarizer) {
+        setAnnotation('running');
+        setAnnotationProgress(0);
+        setAnnotationError(null);
+      }
+
+      postHocRun(blob, {
+        // Plan 011: the file is read a range at a time, never decoded whole.
+        openSource: openProductionRangeSource,
+        transcription: {
+          // U7: `engine.transcribeFile` hides the transfer + progress-proxy.
+          transcribeFile: (pcm, opts) => engine.transcribeFile(pcm, opts?.onProgress, language),
+          coordinator: coordinatorRef.current!,
+        },
         onSegment: (segment) => transcriptStoreRef.current?.append(segment),
         onPhase: setImportPhase,
         onProgress: setImportProgress,
+        diarization: diarizer
+          ? createRangeDiarizationConsumer(diarizer, {
+              finishOptions,
+              // The models must be loaded before the first range arrives. The
+              // meeting path gets this from `runDiarization`; the import path
+              // rides along on the transcription's pass and so has to ask for
+              // itself. Without it, an import relies entirely on the
+              // opportunistic prefetch having succeeded — which is explicitly
+              // fire-and-forget, and fails exactly in the airplane-mode case
+              // the product promise is about.
+              prepare: () => diarizer.initialize(setAnnotationProgress),
+            })
+          : undefined,
       })
-        .then(() => {
+        .then(async (pass) => {
           setHasOutputTarget(true);
           setOutputName(coordinatorRef.current!.outputName);
           // Defensive re-check — see `startRecording`'s identical comment
@@ -557,16 +770,43 @@ export default function App() {
           // by `handleChooseImportFolder`, this just confirms it).
           setSinkIsFallback(coordinatorRef.current!.sink?.kind === 'fallback');
           setDeviceState('stopped');
-          // Phase D (hybrid timing): the import path annotates right away (the
-          // user is present); the meeting path parks the audio for the on-demand
-          // "Sprecher erkennen" button instead of blocking after everyone left.
-          // The audio is parked in BOTH cases: after any pass the user can
-          // re-run with a stated speaker count ("Neu erkennen", round 5).
+          // Phase D (hybrid timing): the import path already HAS its speakers —
+          // they came out of the same pass. The meeting path parks the audio
+          // for the on-demand "Sprecher erkennen" button instead of blocking
+          // after everyone left. The audio is parked in BOTH cases: after any
+          // pass the user can re-run with a stated speaker count ("Neu
+          // erkennen", round 5).
           setPendingAnnotation(blob);
-          if (autoAnnotate) void runAnnotation(blob);
+          reportPassGaps(pass, reportRunProblem);
+          // SD-3: the speaker half failed, the transcript did not. It is
+          // already written and on screen, so it stays — `applyAnnotation`
+          // routes the fallback to `'skipped'` and shows the reason. Returning
+          // here instead of falling through is what keeps `annotation` from
+          // hanging on `'running'` with a timer that never stops.
+          if (pass.diarizationError) {
+            await applyAnnotation(diarizationFallback(currentTranscript(), pass.diarizationError), generation);
+            return;
+          }
+          if (!pass.timeline) return;
+          const segments = currentTranscript();
+          await applyAnnotation(
+            segments.length === 0 ? diarizationFallback(segments) : diarizationResult(segments, pass.timeline),
+            generation,
+          );
         })
         .catch((error: unknown) => {
+          // The run is over, so the speaker step is over too. Without this the
+          // `annotation` state stays `'running'` from the moment the pass
+          // started, which keeps the elapsed timer counting up next to an error
+          // screen — the screen saying two contradictory things at once, which
+          // is the exact class of defect this round of fixes is about.
+          resetAnnotationState();
           setErrorHeadline(t('error.importFailedHeadline'));
+          // A single failing range no longer arrives here at all — it is
+          // contained in the range loop and reported through the resolved
+          // result above (R19). What still reaches this branch is a file that
+          // could not be opened, which is fatal because there is nothing to
+          // continue past.
           if (error instanceof AudioDecodeError) {
             // The whole point of Teil 1: the screen now names WHICH failure it
             // was and hands over a report the user can paste, instead of one
@@ -584,7 +824,7 @@ export default function App() {
           setDeviceState('error');
         });
     },
-    [engine, language, runAnnotation],
+    [applyAnnotation, currentTranscript, engine, language, reportRunProblem, resetAnnotationState],
   );
 
   // Firefox/Safari fallback-honesty fix (owner-reported bug, the "U9/U12a
@@ -731,6 +971,9 @@ export default function App() {
       // U12a: mirror the finalized segment into persistence + the .txt/.srt
       // export files. Fire-and-forget; a failed durable write must not stall
       // the live stream (the sink self-heals on degrade, U9).
+      // Not an empty catch any more (R22): the coordinator reports the failure
+      // through `onPersistenceFailure`, so this only has to stop the rejection
+      // from escaping as an unhandled one.
       void coordinatorRef.current?.handleFinal(segment).catch(() => {});
     });
 
@@ -787,7 +1030,17 @@ export default function App() {
         // Never override an already-started recording.
         setDeviceState((prev) => (prev === 'recording' ? prev : 'recovery'));
       })
-      .catch(() => {});
+      .catch((error: unknown) => {
+        // Was an empty catch. A failed lookup means a recoverable session is
+        // silently never offered — the user's own data, quietly withheld. Now
+        // that there is a channel for a problem that does not end anything
+        // (R19), it says so.
+        // eslint-disable-next-line no-console
+        console.error('[recovery] crash-candidate lookup failed:', error);
+        reportRunProblemRef.current?.(
+          t('runStatus.unexpected', { error: error instanceof Error ? error.message : String(error) }),
+        );
+      });
 
     return () => {
       cancelled = true;
@@ -813,6 +1066,19 @@ export default function App() {
     // elapsedMs intentionally excluded: it is the running value we set here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recording]);
+
+  // R20: the speaker step gets a clock of its own. Over a 4 h recording it runs
+  // for half an hour or more, and dots that never end read as a hang.
+  useEffect(() => {
+    if (annotation !== 'running') {
+      setAnnotationElapsedMs(0);
+      return;
+    }
+    const startedAt = performance.now();
+    setAnnotationElapsedMs(0);
+    const id = window.setInterval(() => setAnnotationElapsedMs(performance.now() - startedAt), 500);
+    return () => window.clearInterval(id);
+  }, [annotation]);
 
   // Elapsed timer for the `'importing'` state — the honest activity signal that
   // replaces the (meaningless, always-0 %) transcription progress bar. Runs only
@@ -859,12 +1125,11 @@ export default function App() {
   const startRecording = useCallback(() => runExclusive(async () => {
     if (deviceState === 'recording' || (deviceState !== 'ready' && deviceState !== 'stopped')) return;
 
-    // Phase D (U18): clear a previous session's speaker view and start a fresh
-    // recorded-audio buffer for this recording's post-hoc diarization.
+    // Phase D (U18): clear a previous session's speaker view before this
+    // recording's post-hoc diarization.
     transcriptStoreRef.current?.reset(); // fresh transcript for this session
     recordingGenerationRef.current += 1; // U3: a new transcript invalidates any in-flight annotation of the prior session
     resetAnnotationState();
-    recordedChunksRef.current = [];
     setMicDenied(false); // clear a prior denial; the catch below re-sets it if this attempt is denied too
     setSetupHint(false); // the "now press the button" instruction has served its purpose
 
@@ -887,7 +1152,18 @@ export default function App() {
       return;
     }
     try {
-      await liveCapture.start({ mic, onPcm: engine.feedAudio });
+      // `onMicSilence` used to be passed in meeting mode only, so a dead
+      // microphone during a PLAIN recording was reported to nobody — the same
+      // lost-recording failure, minus the warning.
+      // `onMicSilence` used to be passed in meeting mode only, so a dead
+      // microphone during a PLAIN recording was reported to nobody — the same
+      // lost-recording failure, minus the warning. The recording deliberately
+      // keeps running, which is exactly what the status channel is for.
+      await liveCapture.start({
+        mic,
+        onPcm: engine.feedAudio,
+        onMicSilence: () => reportRunProblem(t('meeting.micSilentHint')),
+      });
     } catch {
       // The capture graph failed to build — `liveCapture.start` already tore
       // the mic + graph down itself (U6), so nothing is half-open. Silent back
@@ -904,15 +1180,12 @@ export default function App() {
     // worker session or a crash-candidate row.
     const startRecorder: RecorderStarter = (onChunk) => {
       try {
-        return startOpusRecorder(liveCapture.recordStream!, {
-          onChunk: (blob) => {
-            // U18: tap each Opus chunk for post-hoc diarization (reassembled
-            // into a Blob after stop), then forward it to the coordinator's
-            // .webm writer unchanged.
-            recordedChunksRef.current.push(blob);
-            onChunk(blob);
-          },
-        });
+        // No tee any more (plan 011, U1 step 12): the chunks go straight to
+        // the coordinator's `.webm` writer, and the post-hoc pass reads that
+        // file back. Keeping a second copy in memory was the allocation R1
+        // exists to remove — for a four hour session, the whole recording held
+        // for the whole run.
+        return startOpusRecorder(liveCapture.recordStream!, { onChunk });
       } catch {
         return null; // no MediaRecorder → transcript-only recording, still valid
       }
@@ -943,14 +1216,34 @@ export default function App() {
     setDeviceState('recording');
   }), [deviceState, engine, language, runExclusive]);
 
-  // The recorded audio (mic-only, or the meeting mix), assembled from the Opus
-  // chunks tapped during recording — the input for the post-hoc pass. #10:
-  // ALWAYS call this AFTER coordinator.stop() has resolved, never before: the
-  // recorder's trailing `dataavailable` lands during stop()'s drain, so a
-  // pre-stop snapshot drops the final chunk (up to ~5 s of a meeting).
-  const assembleRecordedAudio = (): Blob | null => {
-    const chunks = recordedChunksRef.current;
-    return chunks.length > 0 ? new Blob(chunks, { type: chunks[0].type || 'audio/webm' }) : null;
+  /**
+   * The recorded audio (mic-only, or the meeting mix) — the input for the
+   * post-hoc pass, read back from the `.webm` the coordinator just wrote (plan
+   * 011, U1 step 12).
+   *
+   * **It used to be assembled from a second copy held in memory.** Every Opus
+   * chunk was teed into an array as it arrived and reassembled here. For a four
+   * hour session that array IS the recording, kept for the whole run — the
+   * allocation R1 exists to remove, and the reason the ranged reader's memory
+   * bound applied to imported files but not to the app's own recordings.
+   *
+   * #10 still holds and is now structural rather than a rule to remember: this
+   * reads a CLOSED file, and `stop()` is what closes it, so calling before the
+   * stop has resolved cannot silently drop the trailing chunk — it fails.
+   *
+   * A `.webm` that was written but cannot be read back is a stop condition, not
+   * a reason to fall back: the fallback would be the in-memory copy this
+   * replaced. `null` means no recorder ever ran, which is a different fact.
+   */
+  const readRecordedAudio = async (): Promise<Blob | null> => {
+    try {
+      return (await coordinatorRef.current?.readRecordedAudio()) ?? null;
+    } catch (error) {
+      // eslint-disable-next-line no-console
+      console.error('[recording] the written .webm could not be read back:', error);
+      reportRunProblem(t('runStatus.recordingUnreadable'), true);
+      return null;
+    }
   };
 
   const stopRecording = useCallback(() => runExclusive(async () => {
@@ -964,11 +1257,11 @@ export default function App() {
       // has left; a "Sprecher erkennen" button on the stopped screen runs it on
       // demand).
       await (coordinatorRef.current?.stop() ?? Promise.resolve());
-      const audio = assembleRecordedAudio();
+      const audio = await readRecordedAudio();
       if (audio) {
         processAudioBlob(audio, false);
       } else {
-        setDeviceState('stopped'); // no MediaRecorder was available — nothing to process
+        setDeviceState('stopped'); // no recorder, or the file could not be read — nothing to process
       }
       return;
     }
@@ -994,9 +1287,9 @@ export default function App() {
 
     // Phase D (hybrid timing): the live transcript is already shown + saved.
     // Park the recorded audio for the on-demand "Sprecher erkennen" button
-    // rather than auto-running the slow diarization now. Assembled AFTER the
-    // stop() drain above (#10) so the parked audio isn't missing its tail.
-    const audio = assembleRecordedAudio();
+    // rather than auto-running the slow diarization now. Read AFTER the stop()
+    // above (#10), which is what closes and commits the file.
+    const audio = await readRecordedAudio();
     if (audio) {
       setPendingAnnotation(audio);
     }
@@ -1024,7 +1317,6 @@ export default function App() {
     transcriptStoreRef.current?.reset(); // fresh transcript for this session
     recordingGenerationRef.current += 1; // U3: a new transcript invalidates any in-flight annotation of the prior session
     resetAnnotationState();
-    recordedChunksRef.current = [];
 
     // System audio first — its picker needs THIS click's gesture; a cancel or a
     // missing system-audio checkbox aborts cleanly (no error screen) before we
@@ -1076,12 +1368,10 @@ export default function App() {
       // Record the MIX, tapping chunks for the post-hoc transcribe+diarize pass.
       const startRecorder: RecorderStarter = (onChunk) => {
         try {
-          return startOpusRecorder(liveCapture.recordStream!, {
-            onChunk: (blob) => {
-              recordedChunksRef.current.push(blob);
-              onChunk(blob);
-            },
-          });
+          // Straight to the `.webm` writer — see `startRecording`'s note; the
+          // post-hoc pass reads the written file back rather than a second copy
+          // of the mix held in memory.
+          return startOpusRecorder(liveCapture.recordStream!, { onChunk });
         } catch {
           return null;
         }
@@ -1247,6 +1537,8 @@ export default function App() {
           speakerCount={speakerCount}
           onSpeakerCountChange={setSpeakerCount}
           collectDownloads={collectDownloads}
+          annotationRanges={annotationRanges}
+          annotationElapsedMs={annotationElapsedMs}
         />
       );
     }
@@ -1390,7 +1682,14 @@ export default function App() {
           </div>
 
           <div className="panel">
-            <div className="screen">{renderScreen()}</div>
+            {/* KTD15: the status line renders ALONGSIDE whatever screen is
+                active, not instead of it — that is the whole point. A range
+                that failed, or a write the disk refused, has to be visible
+                while the run keeps going. */}
+            <div className="screen">
+              <RunStatus problem={runProblem} onDismiss={() => setRunProblem(null)} />
+              {renderScreen()}
+            </div>
             {/* Code-review Befund 1 (four independent reviewers): the
                 RecordButton renders OUTSIDE `renderScreen()`'s `infoOpen`
                 branch, so it stayed visible and clickable while the info

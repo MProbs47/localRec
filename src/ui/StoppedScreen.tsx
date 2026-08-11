@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { AlignedSegment } from '../diarization/align';
 import { t } from '../i18n';
 import { LiveTranscript } from './LiveTranscript';
+import { formatElapsedShort } from './format';
 import { RecordingDots } from './RecordingDots';
 import { SpeakerView } from './SpeakerView';
 import type { TranscriptStore } from './transcriptStore';
@@ -45,6 +46,14 @@ export interface StoppedScreenProps {
    * a one-shot collection at stop would silently miss them.
    */
   collectDownloads?: () => Promise<Map<string, Blob>>;
+  /**
+   * How far the speaker step has got, when a ranged pass is running (plan 011,
+   * R20). `total` is the recording's range count, `done` the ranges finished.
+   * `null` while nothing is running, or when the count is not known yet.
+   */
+  annotationRanges?: { done: number; total: number } | null;
+  /** How long the current speaker step has been running, in ms. */
+  annotationElapsedMs?: number;
 }
 
 /**
@@ -72,6 +81,8 @@ export function StoppedScreen({
   speakerCount,
   onSpeakerCountChange,
   collectDownloads,
+  annotationRanges = null,
+  annotationElapsedMs = 0,
 }: StoppedScreenProps) {
   const actionLabel =
     annotation === 'skipped'
@@ -118,9 +129,26 @@ export function StoppedScreen({
           </button>
         </div>
       )}
+      {/* R20: this step used to show animated dots and nothing else. That was
+          tolerable at the measured eight minutes for a one-hour recording and
+          is not at half an hour. Ranged diarization makes an honest fraction
+          available for the first time — completed ranges of N — so it is shown
+          next to an elapsed clock, in the shape `ImportingScreen` already uses
+          and for the same stated reason: an honest signal that MOVES beats a
+          percentage that cannot. */}
       {annotation === 'running' && (
         <p className="annotation-status" role="status">
           {t('annotation.detecting')} <RecordingDots />
+          {annotationRanges && annotationRanges.total > 0 && (
+            <>
+              {' '}
+              {t('annotation.rangeProgress', {
+                done: String(annotationRanges.done),
+                total: String(annotationRanges.total),
+              })}
+            </>
+          )}{' '}
+          {t('firstRun.elapsedSince', { elapsed: formatElapsedShort(annotationElapsedMs) })}
         </p>
       )}
       {annotation === 'skipped' && annotationError && (
@@ -156,6 +184,14 @@ function DownloadSection({
   annotation,
 }: {
   collectDownloads?: () => Promise<Map<string, Blob>>;
+  /**
+   * How far the speaker step has got, when a ranged pass is running (plan 011,
+   * R20). `total` is the recording's range count, `done` the ranges finished.
+   * `null` while nothing is running, or when the count is not known yet.
+   */
+  annotationRanges?: { done: number; total: number } | null;
+  /** How long the current speaker step has been running, in ms. */
+  annotationElapsedMs?: number;
   /** Re-run the collection whenever this changes — `writeSpeakerTranscripts` (App.tsx) adds the `-sprecher.*` files to the SAME sink only once this reaches 'done'. */
   annotation: 'idle' | 'running' | 'done' | 'skipped';
 }) {

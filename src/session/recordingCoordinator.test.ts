@@ -37,12 +37,23 @@ class FakeFile implements AppendableFile {
 class FakeSink implements FileSink {
   readonly kind = 'fallback' as const;
   readonly files = new Map<string, FakeFile>();
-  async openFile(name: string): Promise<AppendableFile> {
+  /** The `options` each name was last opened with — lets tests verify Fix A1's truncate:true without touching fileSink.ts's real sinks. */
+  readonly openOptions = new Map<string, { truncate?: boolean } | undefined>();
+  async openFile(name: string, options?: { truncate?: boolean }): Promise<AppendableFile> {
+    this.openOptions.set(name, options);
     const existing = this.files.get(name);
     if (existing) return existing;
     const file = new FakeFile();
     this.files.set(name, file);
     return file;
+  }
+  async readFile(name: string): Promise<Blob> {
+    const file = this.files.get(name);
+    if (!file) throw new Error(`no such file: ${name}`);
+    // Only a CLOSED file has committed bytes — same rule the real sinks follow,
+    // modelled here so a read-before-stop fails in tests too.
+    if (!file.closed) throw new Error(`still open: ${name}`);
+    return new Blob(file.chunks as BlobPart[]);
   }
 }
 
@@ -90,6 +101,7 @@ interface Harness {
   recorder: ReturnType<typeof fakeRecorder>;
   heartbeats: Array<() => void>;
   createSink: ReturnType<typeof vi.fn>;
+  persistenceFailures: { what: 'audio' | 'transcript'; error: unknown }[];
 }
 
 function makeHarness(overrides: { createSink?: () => Promise<FileSink> } = {}): Harness {
@@ -100,6 +112,7 @@ function makeHarness(overrides: { createSink?: () => Promise<FileSink> } = {}): 
   const heartbeats: Array<() => void> = [];
   let idSeq = 0;
   const createSink = vi.fn(overrides.createSink ?? (async () => sink));
+  const persistenceFailures: { what: 'audio' | 'transcript'; error: unknown }[] = [];
 
   const coordinator = new RecordingCoordinator({
     createSink,
@@ -113,9 +126,10 @@ function makeHarness(overrides: { createSink?: () => Promise<FileSink> } = {}): 
       return heartbeats.length; // 1-based fake id
     },
     clearIntervalImpl: () => {},
+    onPersistenceFailure: (failure) => persistenceFailures.push(failure),
   });
 
-  return { coordinator, sink, store, wake, recorder, heartbeats, createSink };
+  return { coordinator, sink, store, wake, recorder, heartbeats, createSink, persistenceFailures };
 }
 
 beforeEach(() => {
@@ -143,6 +157,24 @@ describe('RecordingCoordinator.start', () => {
     expect(h.heartbeats).toHaveLength(1);
   });
 
+  /**
+   * Fix A1: `#base` is fixed (`DEFAULT_BASE_NAME`), not per-session-unique, so
+   * without an explicit truncate a second recording into the same
+   * folder/fallback would append onto the first recording's files. For the
+   * `.webm` that reads back the WRONG recording (see `readRecordedAudio`'s
+   * doc); for `.txt`/`.srt` it produces two transcripts in one file with
+   * nothing marking the seam. All three truncate, so what carries this base
+   * name belongs to the recording that just ran.
+   */
+  it('(Fix A1) opens every output file with truncate:true, so a second recording cannot inherit a previous one\'s bytes', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+
+    expect(h.sink.openOptions.get('transkript.webm')).toEqual({ truncate: true });
+    expect(h.sink.openOptions.get('transkript.txt')).toEqual({ truncate: true });
+    expect(h.sink.openOptions.get('transkript.srt')).toEqual({ truncate: true });
+  });
+
   it('(U20b) does not open a .webm file when startRecorder returns null — no MediaRecorder, or the import path\'s intentional "() => null"', async () => {
     const h = makeHarness();
     await h.coordinator.start(() => null);
@@ -162,6 +194,66 @@ describe('RecordingCoordinator.start', () => {
     await h.coordinator.stop();
     // Sink stays usable after stop — the annotate stage writes -sprecher.* to it.
     expect(h.coordinator.sink).toBe(h.sink);
+  });
+
+  /**
+   * Plan 011, U1 step 12 (R1/R16). The caller used to assemble the post-hoc
+   * input from every recorder chunk it had teed into an array — for a four hour
+   * session, the whole recording in memory for the whole run, which is exactly
+   * the allocation the ranged design removes everywhere else. The bytes are
+   * already on disk; the file IS the recording.
+   */
+  it('reads the recorded .webm back after stop, so the post-hoc pass needs no in-memory copy', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+    h.recorder.emit(new Blob(['erste-haelfte']));
+    h.recorder.emit(new Blob(['zweite-haelfte']));
+    await new Promise((resolve) => setTimeout(resolve, 0)); // `writeChunk` awaits arrayBuffer()
+
+    await h.coordinator.stop();
+    const audio = await h.coordinator.readRecordedAudio();
+
+    expect(await audio!.text()).toBe('erste-haelftezweite-haelfte');
+  });
+
+  it('has nothing to read back when no recorder ever ran — a different fact from a failed read', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(() => null); // no MediaRecorder, or the import path
+    await h.coordinator.stop();
+
+    expect(await h.coordinator.readRecordedAudio()).toBeNull();
+  });
+
+  /**
+   * The tail-loss guard (#10) is now structural rather than a rule to remember:
+   * a `.webm` is only committed by `close()`, and `stop()` is what closes it.
+   * Reading early therefore fails loudly instead of silently handing back a
+   * recording that is missing its last chunk.
+   */
+  it('refuses to read the recording before stop() has committed it', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+    h.recorder.emit(new Blob(['audio']));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    await expect(h.coordinator.readRecordedAudio()).rejects.toThrow(/still open/);
+  });
+
+  it('propagates an unreadable recording rather than pretending there was none', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+    h.recorder.emit(new Blob(['audio']));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await h.coordinator.stop();
+
+    const boom = new Error('the folder handle went stale');
+    h.sink.readFile = async () => {
+      throw boom;
+    };
+
+    // `null` would send the caller back to the in-memory copy this replaced —
+    // the plan makes an unreadable handle a stop condition instead.
+    await expect(h.coordinator.readRecordedAudio()).rejects.toBe(boom);
   });
 
   it('rejects and stays inactive when the sink cannot be opened (picker cancelled)', async () => {
@@ -331,5 +423,94 @@ describe('RecordingCoordinator lifecycle (U1)', () => {
     await expect(failing.coordinator.start(failing.recorder.start)).rejects.toThrow('picker cancelled');
     expect(failing.coordinator.phase).toBe('idle');
     expect(failing.coordinator.active).toBe(false);
+  });
+});
+
+/**
+ * R22: a failure to persist is never silent. Both sites used to drop them —
+ * the audio write was `void`-ed fire-and-forget, the segment write had an empty
+ * catch — so a recording could carry on for hours while nothing was being
+ * saved, and the user learned about it at the end or not at all.
+ */
+describe('RecordingCoordinator: persistence failures reach the caller (R22)', () => {
+  it('reports a refused audio chunk while the recording continues', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+
+    const webm = h.sink.files.get('transkript.webm')!;
+    const boom = new Error('the disk went away');
+    webm.append = async () => {
+      throw boom;
+    };
+
+    h.recorder.emit(new Blob(['audio']));
+    // `writeChunk` awaits `blob.arrayBuffer()` before appending, so the
+    // rejection lands a task later, not a microtask later.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(h.persistenceFailures).toEqual([{ what: 'audio', error: boom }]);
+    // The recording is NOT ended by a refused write — only reported.
+    expect(h.coordinator.active).toBe(true);
+  });
+
+  it('reports a refused transcript write, and later segments still write', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+
+    const txt = h.sink.files.get('transkript.txt')!;
+    const original = txt.append.bind(txt);
+    const boom = new Error('write failed');
+    let failNext = true;
+    txt.append = async (data: Uint8Array) => {
+      if (failNext) {
+        failNext = false;
+        throw boom;
+      }
+      return original(data);
+    };
+
+    await expect(h.coordinator.handleFinal({ text: 'verloren', startMs: 0, endMs: 500 })).rejects.toBe(boom);
+    expect(h.persistenceFailures).toEqual([{ what: 'transcript', error: boom }]);
+
+    // The chain is not broken by one failed write.
+    await h.coordinator.handleFinal({ text: 'danach', startMs: 500, endMs: 1000 });
+    expect(txt.text()).toContain('danach');
+  });
+
+  /**
+   * The third write path. The two above have reported to the caller since R22;
+   * this one logged to the console and nowhere else — and it is the LAST thing
+   * that happens to a recording, so "the tail was not saved" is exactly the
+   * moment the user still has a chance to do something about it. A console line
+   * is not a channel a user reads.
+   */
+  it('reports a durable flush that fails on stop, and still leaves the session recoverable', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+    await h.coordinator.handleFinal({ text: 'letzter Satz', startMs: 0, endMs: 500 });
+
+    const boom = new Error('IndexedDB went away');
+    h.store.flush = async () => {
+      throw boom;
+    };
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    await h.coordinator.stop();
+
+    expect(h.persistenceFailures).toEqual([{ what: 'transcript', error: boom }]);
+    // Deliberately NOT closed: an `active` session is what `recovery.ts`
+    // surfaces on the next launch, which is right when the tail could not be
+    // persisted. Reporting must not change that.
+    expect(await findCrashCandidates(h.store)).toHaveLength(1);
+  });
+
+  it('says nothing when everything writes', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+    h.recorder.emit(new Blob(['audio']));
+    await h.coordinator.handleFinal({ text: 'ok', startMs: 0, endMs: 500 });
+    await h.coordinator.stop();
+
+    expect(h.persistenceFailures).toEqual([]);
   });
 });

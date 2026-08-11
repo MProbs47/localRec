@@ -41,13 +41,12 @@
  * wrong.
  *
  * Reached through injected structural envs, same discipline as
- * `audioDecode.ts`'s `AudioDecoderLike` and `opfsAudio.ts`'s
- * `getOpfsStorage()`: `MediaSource` doesn't exist in Node/Vitest, so the report
- * builder takes every fact as a parameter and the real `globalThis` lookup
- * happens only in `collectAudioDecodeDiagnostics()` at the bottom. The
- * `audio context:` line is the exception — it is built by `audioDecode.ts`,
- * which owns the context routing, and passed in (see the note above
- * `DiagnosticsEnvLike`).
+ * `fileRangeReader.ts`'s reader seam and `opfsAudio.ts`'s `getOpfsStorage()`:
+ * `MediaSource` doesn't exist in Node/Vitest, so the report builder takes every
+ * fact as a parameter and the real `globalThis` lookup happens only in
+ * `collectAudioDecodeDiagnostics()` at the bottom. The `audio context:` line is
+ * the exception — it is supplied by the reader, which owns the fact of HOW
+ * decoding happens (see the note above `DiagnosticsEnvLike`).
  */
 
 /** What `sniffContainer` could work out from the bytes. Every field except `container`/`notes` is absent when the format doesn't carry it (or the parse gave up). */
@@ -487,7 +486,7 @@ export function formatDiagnosticsReport(input: DiagnosticsInput): string {
 
 // --- Real-globals Andockpunkt (manual milestone, not unit-tested) ---------
 //
-// Same shape and same reason as `audioDecode.ts`'s `createAudioContextDecoder`:
+// Same shape and same reason as the reader's own Andockpunkt:
 // `MediaSource` and `navigator` are browser-only, so the `globalThis` lookups
 // live in exactly this one place and everything above is reachable from Vitest
 // through plain parameters.
@@ -497,24 +496,23 @@ interface DiagnosticsEnvLike extends CodecProbeEnvLike {
 }
 
 // The `audio context:` line is NOT built here. It has to describe the context
-// that actually decodes, and the routing that picks that context lives in
-// `audioDecode.ts` (`describeDecodingContext`) — which passes the finished line
-// in as `failure.audioContext`. This module used to open a hardware
-// `AudioContext` of its own for it; that was correct while the decode used one
-// too, and became wrong the moment the decode moved to a 16 kHz
-// `OfflineAudioContext`. Do not reintroduce a second lookup here: two lines of
-// one report describing two different contexts is worse than no line.
+// that actually decodes, and the component that knows it is the reader
+// (`fileRangeReader.ts`) — which passes the finished line in as
+// `failure.audioContext`. This module used to open a hardware `AudioContext` of
+// its own for it; that was correct while the decode used one too, and became
+// wrong first when the decode moved to an `OfflineAudioContext` and finally
+// when the pipeline stopped using Web Audio altogether. Do not reintroduce a
+// lookup here: a report line describing a context nothing uses is worse than no
+// line.
 
 /**
  * The production diagnostics collector wired into `App.tsx`'s decode seam.
  *
- * **Prefers the container the caller already sniffed.** `audioDecode.ts` now
- * walks the boxes before decoding (it needs the duration for its length
- * guard), so passing that result in avoids re-reading the whole file — 95 MB
- * in the case that motivated this. When no container is supplied the blob is
- * re-read instead: reusing the `ArrayBuffer` the decode attempt held is not an
- * option, because Chromium's `decodeAudioData` takes ownership of and detaches
- * that buffer, leaving it empty by the time this runs.
+ * **Prefers the container the caller already sniffed.** `fileRangeReader.ts`
+ * sniffs a BOUNDED HEAD SLICE before it fails, so passing that result in avoids
+ * re-reading the whole file — which matters most in exactly the case that
+ * motivated this report, where the whole-file allocation is what failed. When
+ * no container is supplied the blob is re-read instead.
  */
 export async function collectAudioDecodeDiagnostics(
   blob: Blob,
@@ -523,7 +521,7 @@ export async function collectAudioDecodeDiagnostics(
     cause: unknown;
     container?: ContainerInfo;
     decodeSampleRate?: number;
-    /** Built by `audioDecode.ts`'s `describeDecodingContext` — see the note above `DiagnosticsEnvLike`. */
+    /** Supplied by the reader — see the note above `DiagnosticsEnvLike`. */
     audioContext?: string;
   },
 ): Promise<string> {

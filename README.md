@@ -60,7 +60,8 @@ localRec never needs the network again:
 
 1. Open the app online once and let the models load (~1.5 GB, once). This includes the
    speaker-identification models, so the guarantee below covers speaker detection too —
-   not just transcription.
+   not just transcription. *Importing a file* needs no online load at all: the reader is
+   ordinary JavaScript in the precached app shell, with no binary to fetch.
 2. **Turn on airplane mode** — or just watch the Network tab in DevTools.
 3. Keep recording and transcribing. Nothing changes.
 
@@ -255,6 +256,17 @@ just under it at ~23.5 MB.
 ## License & origin
 
 [MIT](LICENSE) — use it, fork it, ship it.
+
+### Third-party notices
+
+- **[Mediabunny](https://github.com/Vanilagy/mediabunny)** (v1.52.3, MPL-2.0) — reads
+  imported files and the app's own recordings a time range at a time, demuxing the
+  container in TypeScript and handing the packets to the browser's own WebCodecs decoders.
+  Used **unmodified**. MPL-2.0's copyleft is file-scoped, so using the library as published
+  creates no obligation to publish anything of ours; if a patch ever becomes necessary,
+  that patch is published. The library ships no WebAssembly and makes no network call — a
+  build-time scan (`src/trust/dependencyIntegrity.ts`) enforces both, so a version bump
+  cannot quietly break the offline promise.
 
 Greenfield implementation. The transcription engine is transformers.js' Whisper ASR
 pipeline (long-form chunking on WebGPU); an earlier iteration built on a streaming model

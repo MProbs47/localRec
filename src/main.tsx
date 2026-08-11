@@ -24,6 +24,7 @@ import '@fontsource/jetbrains-mono/latin-ext-400.css';
 import '@fontsource/jetbrains-mono/latin-500.css';
 import '@fontsource/jetbrains-mono/latin-ext-500.css';
 import App from './App';
+import { ErrorBoundary } from './ui/ErrorBoundary';
 import { MobileView } from './ui/MobileView';
 import { getLocale, resolveLocale, setLocale, subscribeLocale } from './i18n';
 import { readStoredLocale } from './i18n/localeStorage';
@@ -84,6 +85,13 @@ const isPhone =
   window.matchMedia('(pointer: coarse)').matches &&
   Math.min(window.innerWidth, window.innerHeight) <= 560;
 
+// Plan 011 / U11: there was no error boundary anywhere, so a throw during
+// render emptied the root into a blank page — the worst possible outcome three
+// hours into a run, because it is indistinguishable from a crashed browser and
+// offers nothing to report. The boundary wraps BOTH views: a phone can render
+// wrong too, and its whole job is to be readable.
 createRoot(rootElement).render(
-  <StrictMode>{isPhone ? <MobileView /> : <App />}</StrictMode>,
+  <StrictMode>
+    <ErrorBoundary>{isPhone ? <MobileView /> : <App />}</ErrorBoundary>
+  </StrictMode>,
 );

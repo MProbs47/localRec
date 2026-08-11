@@ -1,0 +1,71 @@
+// @vitest-environment jsdom
+/**
+ * There was no error boundary anywhere, so a throw during render emptied the
+ * root into a blank page (plan 011, U11). A blank page three hours into a run
+ * is indistinguishable from a crashed browser and offers nothing to report.
+ */
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import '@testing-library/jest-dom/vitest';
+import { ErrorBoundary } from './ErrorBoundary';
+
+afterEach(cleanup);
+
+function Boom({ message }: { message: string }): never {
+  throw new Error(message);
+}
+
+describe('ErrorBoundary', () => {
+  it('renders its children untouched while nothing throws', () => {
+    render(
+      <ErrorBoundary onError={() => {}}>
+        <p>the app</p>
+      </ErrorBoundary>,
+    );
+    expect(screen.getByText('the app')).toBeInTheDocument();
+  });
+
+  it('renders a message instead of a blank page when a component throws during render', () => {
+    render(
+      <ErrorBoundary onError={() => {}}>
+        <Boom message="cannot read properties of undefined" />
+      </ErrorBoundary>,
+    );
+
+    const alert = screen.getByRole('alert');
+    expect(alert).toBeInTheDocument();
+    // The failure itself is on screen, not only in a console the user cannot open.
+    expect(screen.getByText(/cannot read properties of undefined/)).toBeInTheDocument();
+  });
+
+  it('reports the failure with its component stack, for the log', () => {
+    const onError = vi.fn();
+    render(
+      <ErrorBoundary onError={onError}>
+        <Boom message="boom" />
+      </ErrorBoundary>,
+    );
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect((onError.mock.calls[0][0] as Error).message).toBe('boom');
+    expect(onError.mock.calls[0][1]).toHaveProperty('componentStack');
+  });
+
+  it('offers the same copy-details affordance the error screen has', async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+
+    render(
+      <ErrorBoundary onError={() => {}}>
+        <Boom message="boom" />
+      </ErrorBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole('button'));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    expect(writeText.mock.calls[0][0]).toContain('boom');
+    await screen.findByText('Copied');
+
+    vi.unstubAllGlobals();
+  });
+});

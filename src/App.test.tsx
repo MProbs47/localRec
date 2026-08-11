@@ -52,7 +52,7 @@ import { LiveCapture } from './audio/liveCapture';
 import { RecordingCoordinator } from './session/recordingCoordinator';
 import { findCrashCandidates, recoverSession } from './storage/recovery';
 import { SessionStore, type SessionRecord } from './storage/sessionStore';
-import { runImport } from './session/importPipeline';
+import { postHocRun } from './session/postHocRun';
 import { runDiarization } from './session/diarizationRun';
 import type { DiarizationRunResult } from './session/diarizationRun';
 import { writeSpeakerTranscripts } from './output/writeSpeakerTranscripts';
@@ -98,7 +98,12 @@ vi.mock('./engine/engine', () => {
     feedAudio = vi.fn();
     stopLive = vi.fn(async () => {});
     transcribeFile = vi.fn(async () => []);
-    diarizer = vi.fn(() => ({ initialize: vi.fn(), diarizeAudio: vi.fn() }));
+    diarizer = vi.fn(() => ({
+      initialize: vi.fn(async () => {}),
+      beginRangedDiarization: vi.fn(async () => {}),
+      segmentAndEmbedRange: vi.fn(async () => {}),
+      finishDiarization: vi.fn(async () => []),
+    }));
     dispose = vi.fn();
 
     constructor() {
@@ -136,6 +141,10 @@ vi.mock('./session/recordingCoordinator', () => {
     static instances: RecordingCoordinator[] = [];
     outputName: string | null = 'Testordner';
     sink: unknown = null;
+    // The deps App wired in — the only way a test can reach the
+    // `onPersistenceFailure` channel, which App owns but the real coordinator
+    // calls.
+    deps: { onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void };
     // Actually calls `startRecorder` — see file header. Without this,
     // `startOpusRecorder` never fires and `recordedChunksRef` stays empty,
     // silently breaking every scenario that needs a post-stop audio blob.
@@ -144,7 +153,12 @@ vi.mock('./session/recordingCoordinator', () => {
     });
     stop = vi.fn(async () => {});
     handleFinal = vi.fn(async () => {});
-    constructor() {
+    // Plan 011 U1 step 12: the post-hoc pass reads the written `.webm` back
+    // instead of a second copy of the recording held in memory. A real
+    // recording produces a real (small) Blob here.
+    readRecordedAudio = vi.fn(async (): Promise<Blob | null> => new Blob(['audio'], { type: 'audio/webm' }));
+    constructor(deps: { onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void }) {
+      this.deps = deps;
       RecordingCoordinator.instances.push(this);
     }
   }
@@ -238,12 +252,25 @@ vi.mock('./audio/recorder', () => ({
   }),
 }));
 
-vi.mock('./session/importPipeline', () => ({
-  runImport: vi.fn(async () => {}),
+vi.mock('./session/postHocRun', () => ({
+  postHocRun: vi.fn(async () => {}),
 }));
 
 vi.mock('./session/diarizationRun', () => ({
   runDiarization: vi.fn(async () => ({ aligned: [], timeline: [], diarized: true })),
+  // Pure helpers App calls directly for the import path, whose speaker pass
+  // rides along on the transcription's range pass (plan 011, R2).
+  resolveFinishOptions: vi.fn(() => ({ clustering: { mode: 'auto', distanceThreshold: 0.5 } })),
+  diarizationResult: vi.fn((segments: unknown[], timeline: unknown) => ({ aligned: segments, timeline, diarized: true })),
+  // The `error` argument is carried through deliberately: SD-3's whole point is
+  // that a skipped speaker step says WHY, and a fake that swallowed the reason
+  // would let that regress unnoticed.
+  diarizationFallback: vi.fn((segments: unknown[], error?: unknown) => ({
+    aligned: segments,
+    timeline: [],
+    diarized: false,
+    error,
+  })),
 }));
 
 // Import mode's file dialog — `showOpenFilePicker` doesn't exist under jsdom
@@ -284,8 +311,10 @@ interface FakeCoordinatorInstance {
   start: ReturnType<typeof vi.fn>;
   stop: ReturnType<typeof vi.fn>;
   handleFinal: ReturnType<typeof vi.fn>;
+  readRecordedAudio: ReturnType<typeof vi.fn>;
   outputName: string | null;
   sink: unknown;
+  deps: { onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void };
 }
 
 function latestEngine(): FakeEngineInstance {
@@ -316,7 +345,7 @@ function latestTranscriptStore(): TranscriptStore {
 
 const findCrashCandidatesMock = vi.mocked(findCrashCandidates);
 const recoverSessionMock = vi.mocked(recoverSession);
-const runImportMock = vi.mocked(runImport);
+const postHocRunMock = vi.mocked(postHocRun);
 const runDiarizationMock = vi.mocked(runDiarization);
 const writeSpeakerTranscriptsMock = vi.mocked(writeSpeakerTranscripts);
 const deleteFallbackArtifactsMock = vi.mocked(deleteFallbackArtifacts);
@@ -496,12 +525,12 @@ describe('import: file first, folder second', () => {
     // Step 1 done, nothing started: starting here would need a second picker
     // inside the same gesture, which the browser forbids.
     const chooseLocation = await screen.findByRole('button', { name: 'Speicherort wählen' });
-    expect(runImportMock).not.toHaveBeenCalled();
+    expect(postHocRunMock).not.toHaveBeenCalled();
     expect(screen.getByText(/sitzung\.m4a/)).toBeInTheDocument();
 
     fireEvent.click(chooseLocation);
 
-    await waitFor(() => expect(runImportMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
   });
 
   it('starts immediately on the file click when a folder is already set (second import)', async () => {
@@ -510,8 +539,64 @@ describe('import: file first, folder second', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Datei wählen' }));
 
-    await waitFor(() => expect(runImportMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole('button', { name: 'Speicherort wählen' })).toBeNull();
+  });
+
+  // Review finding #2. The import path's speaker consumer used to call
+  // `beginRangedDiarization()` and nothing else, which left the models to the
+  // opportunistic prefetch — explicitly fire-and-forget, and the one thing that
+  // cannot be relied on in exactly the airplane-mode case the product promise
+  // is about. The meeting path never had the problem because `runDiarization`
+  // initializes for it. Asserted through the deps `postHocRun` was handed,
+  // because that is where the ordering actually lives.
+  it('loads the speaker models inside `begin`, before the first range can arrive', async () => {
+    await reachReady();
+    fireEvent.click(screen.getByRole('radio', { name: 'Datei laden' }));
+
+    const order: string[] = [];
+    latestEngine().diarizer.mockReturnValue({
+      initialize: vi.fn(async () => {
+        order.push('initialize');
+      }),
+      beginRangedDiarization: vi.fn(async () => {
+        order.push('beginRangedDiarization');
+      }),
+      segmentAndEmbedRange: vi.fn(async () => {}),
+      finishDiarization: vi.fn(async () => []),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Datei wählen' }));
+    await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
+
+    await postHocRunMock.mock.calls[0][1].diarization!.begin();
+
+    expect(order).toEqual(['initialize', 'beginRangedDiarization']);
+  });
+
+  // SD-3, restored for the import path. A dead embedder used to reject the
+  // whole pass, and this `.catch` then showed the import-failed screen — for a
+  // transcript that was already written to disk and drawn on screen. The pass
+  // now carries its speaker failure back instead of throwing it.
+  it('keeps a finished transcript when only the speaker half failed, and says why', async () => {
+    await reachReady();
+    fireEvent.click(screen.getByRole('radio', { name: 'Datei laden' }));
+
+    postHocRunMock.mockResolvedValueOnce({
+      rangeCount: 3,
+      timeline: null,
+      emptyRanges: 0,
+      failedRanges: 0,
+      diarizationError: new Error('embedder session died'),
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Datei wählen' }));
+
+    // Not the error screen: the import itself succeeded.
+    await waitFor(() => expect(deviceState()).toBe('stopped'));
+    expect(await screen.findByText(/Sprecher-Erkennung nicht möglich/)).toHaveTextContent('embedder session died');
+    // No speaker export for a run that has no speakers.
+    expect(writeSpeakerTranscriptsMock).not.toHaveBeenCalled();
   });
 });
 
@@ -645,8 +730,8 @@ describe('App state machine (U9)', () => {
         await Promise.resolve();
       });
 
-      // Only the first stop's processAudioBlob ever ran runImport.
-      await waitFor(() => expect(runImportMock).toHaveBeenCalledTimes(1));
+      // Only the first stop's processAudioBlob ever ran postHocRun.
+      await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
       expect(coordinator.stop).toHaveBeenCalledTimes(1);
     });
   });
@@ -702,6 +787,174 @@ describe('App state machine (U9)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
       await waitFor(() => expect(deviceState()).toBe('stopped'));
       expect(document.querySelector('.speaker-view')).toBeNull();
+    });
+
+    /**
+     * The same defect one `await` further in. The guard at the top of
+     * `applyAnnotation` proves the session was current when the RESULT arrived;
+     * it proves nothing about the moment after `writeSpeakerTranscripts` has
+     * been awaited — writing a `.txt` and an `.srt` through a file sink, which
+     * on a long transcript is not instantaneous. A recording started inside
+     * that window used to inherit the previous run's finished speaker step.
+     */
+    it('does not report the speaker step finished for a session that ended during the export write', async () => {
+      await reachReady();
+      // Without a sink the export path is skipped entirely, so the window this
+      // test is about would not exist.
+      latestCoordinator().sink = { kind: 'live-mirror' };
+
+      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
+      await waitFor(() => expect(deviceState()).toBe('recording'));
+      act(() => latestEngine().emitSegment({ text: 'Hallo Welt', startMs: 0, endMs: 900 }));
+      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
+      await waitFor(() => expect(deviceState()).toBe('stopped'));
+
+      let resolveDiarization!: (result: DiarizationRunResult) => void;
+      runDiarizationMock.mockImplementationOnce(
+        () => new Promise<DiarizationRunResult>((resolve) => { resolveDiarization = resolve; }),
+      );
+      // Hold the export write open — this is the window under test.
+      let releaseWrite!: () => void;
+      writeSpeakerTranscriptsMock.mockImplementationOnce(
+        () => new Promise<void>((resolve) => { releaseWrite = () => resolve(); }),
+      );
+
+      fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Sprecher erkennen' })));
+      await waitFor(() => expect(runDiarizationMock).toHaveBeenCalledTimes(1));
+
+      await act(async () => {
+        resolveDiarization({
+          aligned: [{ text: 'Hallo Welt', startMs: 0, endMs: 900, speaker: 0 }],
+          timeline: [],
+          diarized: true,
+        });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      // The write really did start for the session that asked for it.
+      await waitFor(() => expect(writeSpeakerTranscriptsMock).toHaveBeenCalledTimes(1));
+
+      // A new session begins while that write is still in flight.
+      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
+      await waitFor(() => expect(deviceState()).toBe('recording'));
+      act(() => latestEngine().emitSegment({ text: 'Zweite Sitzung', startMs: 0, endMs: 900 }));
+
+      await act(async () => {
+        releaseWrite();
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
+      await waitFor(() => expect(deviceState()).toBe('stopped'));
+
+      // "Neu erkennen" is the label for a FINISHED speaker step. The new
+      // session has not run one, so it must be offered the first-run label.
+      expect(await screen.findByRole('button', { name: 'Sprecher erkennen' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Neu erkennen' })).toBeNull();
+    });
+  });
+
+  /**
+   * The status line is one slot and newest-wins, which is right for problems of
+   * equal weight and wrong across one boundary: "this recording is no longer
+   * being saved" (R22) must not be displaced by something inconsequential. The
+   * app's own `unhandledrejection` backstop is the cheapest way for that to
+   * happen — any stray rejection anywhere on the page reaches it.
+   */
+  describe('the persistence warning is sticky', () => {
+    it('an ordinary run problem does not overwrite "no longer saving"', async () => {
+      await reachReady();
+
+      act(() => {
+        latestCoordinator().deps.onPersistenceFailure?.({ what: 'audio', error: new Error('disk gone') });
+      });
+      // The STRING, not the node: React updates the same text node in place, so
+      // holding the element would compare the new text against itself and the
+      // assertion below would pass no matter what.
+      const stickyText = (await screen.findByText(/Audio/, { selector: '.run-status__message' })).textContent;
+
+      // Something unrelated fails in the background.
+      act(() => {
+        window.dispatchEvent(
+          new PromiseRejectionEvent('unhandledrejection', {
+            promise: Promise.reject(new Error('irgendwas')).catch(() => undefined) as Promise<never>,
+            reason: new Error('irgendwas'),
+          }),
+        );
+      });
+
+      expect(document.querySelector('.run-status__message')?.textContent).toBe(stickyText);
+    });
+
+    it('a second persistence failure DOES replace the first — newer news about the same thing', async () => {
+      await reachReady();
+
+      act(() => {
+        latestCoordinator().deps.onPersistenceFailure?.({ what: 'audio', error: new Error('disk gone') });
+      });
+      const first = document.querySelector('.run-status__message')?.textContent;
+
+      act(() => {
+        latestCoordinator().deps.onPersistenceFailure?.({ what: 'transcript', error: new Error('disk gone') });
+      });
+
+      expect(document.querySelector('.run-status__message')?.textContent).not.toBe(first);
+    });
+
+    it('dismissing still clears it — stickiness is against being overwritten, not against the user', async () => {
+      await reachReady();
+
+      act(() => {
+        latestCoordinator().deps.onPersistenceFailure?.({ what: 'audio', error: new Error('disk gone') });
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Meldung schliessen' }));
+
+      expect(document.querySelector('.run-status__message')).toBeNull();
+    });
+  });
+
+  /**
+   * The lock's VISIBLE half, pinned so it stays that way. One ORT session
+   * cannot serve two speaker passes; the control disappearing while a pass runs
+   * is what makes that legible, and it is the reason the refusal inside
+   * `runAnnotation` is unreachable from the screen (see its comment).
+   */
+  describe('a running speaker pass takes its own button away', () => {
+    it('hides the control while the pass runs and offers it again afterwards', async () => {
+      await reachReady();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
+      await waitFor(() => expect(deviceState()).toBe('recording'));
+      act(() => latestEngine().emitSegment({ text: 'Hallo Welt', startMs: 0, endMs: 900 }));
+      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
+      await waitFor(() => expect(deviceState()).toBe('stopped'));
+
+      // A pass that never finishes: the lock stays held for the rest of the test.
+      let resolveDiarization!: (result: DiarizationRunResult) => void;
+      runDiarizationMock.mockImplementationOnce(
+        () => new Promise<DiarizationRunResult>((resolve) => { resolveDiarization = resolve; }),
+      );
+
+      const annotate = await waitFor(() => screen.getByRole('button', { name: 'Sprecher erkennen' }));
+      fireEvent.click(annotate);
+      await waitFor(() => expect(runDiarizationMock).toHaveBeenCalledTimes(1));
+
+      // The control is gone while the pass runs — the lock is visible, not just
+      // enforced. `annotate` is now a detached node, which is precisely the
+      // point: there is nothing left to press.
+      expect(annotate).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: 'Sprecher erkennen' })).toBeNull();
+
+      // And it comes back once the pass is over, so the lock is a state, not a
+      // one-way door.
+      await act(async () => {
+        resolveDiarization({ aligned: [], timeline: [], diarized: false });
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(await screen.findByRole('button', { name: 'Sprecher-Erkennung erneut versuchen' })).toBeInTheDocument();
+      expect(runDiarizationMock).toHaveBeenCalledTimes(1);
     });
   });
 

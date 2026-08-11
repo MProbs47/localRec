@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { diarize, mergeAdjacentSameSpeaker } from './diarize';
+import { describe, expect, it, vi } from 'vitest';
+import { createRangedDiarizer, mergeAdjacentSameSpeaker } from './diarize';
+import type { FinishDiarizationOptions, RangedDiarizerOptions } from './diarize';
 import type { DiarizationEngine, LocalSpeechSegment } from './DiarizationEngine';
 import type { SpeakerTurn } from './types';
 
@@ -44,7 +45,23 @@ function fakeEngine(
 
 const v = (...xs: number[]) => new Float32Array(xs);
 
-describe('diarize (pipeline over a fake engine)', () => {
+/**
+ * A whole recording is a run with exactly ONE range — there is no separate
+ * whole-file entry point any more (plan 011, U5). These are the pre-ranging
+ * tests, driven through the ranged API, so the labels they lock in are the
+ * labels the ranged path produces.
+ */
+async function diarize(
+  pcm: Float32Array,
+  engine: DiarizationEngine,
+  options: RangedDiarizerOptions & FinishDiarizationOptions,
+) {
+  const ranged = createRangedDiarizer(engine, options);
+  await ranged.segmentAndEmbedRange(pcm, 0);
+  return ranged.finish(options);
+}
+
+describe('a single-range run (what a whole file is now)', () => {
   it('returns an empty timeline when no speech is detected', async () => {
     const engine = fakeEngine([], new Map());
     const timeline = await diarize(new Float32Array(16000), engine, { clustering: { mode: 'auto', distanceThreshold: 0.5 } });
@@ -124,6 +141,203 @@ describe('diarize (pipeline over a fake engine)', () => {
     expect([engine.embedCalls[0].length, engine.embedCalls[1].length].sort((a, b) => a - b)).toEqual([8000, 16000]);
     // Second batch = the two longest (1500ms@4000, 3000ms@0); lengths 24000, 48000.
     expect([engine.embedCalls[2].length, engine.embedCalls[3].length].sort((a, b) => a - b)).toEqual([24000, 48000]);
+  });
+});
+
+/**
+ * The ranged half (plan 011, U4/KTD6). `diarize` above IS this pipeline with
+ * one range, so those tests already cover the shared path; what is asserted
+ * here is everything that only exists once there are SEVERAL ranges — global
+ * offsets, one clustering call over the whole recording, and an accumulator
+ * that cannot leak between runs.
+ */
+describe('createRangedDiarizer', () => {
+  const A = v(1, 0.02);
+  const B = v(0.01, 1);
+
+  /** An engine whose segments and embeddings are chosen per RANGE, keyed by the range's own PCM length. */
+  function rangedEngine(perRange: { segments: LocalSpeechSegment[]; embedding: Float32Array }[]) {
+    let call = -1;
+    const segmentCalls: number[] = [];
+    const engine: DiarizationEngine = {
+      async load() {},
+      async segment(pcm) {
+        call += 1;
+        segmentCalls.push(pcm.length);
+        return perRange[call]?.segments ?? [];
+      },
+      async embed() {
+        return perRange[call].embedding;
+      },
+      async embedBatch(slices) {
+        return slices.map(() => perRange[call].embedding);
+      },
+      dispose() {},
+    };
+    return { engine, segmentCalls };
+  }
+
+  it('offsets each range’s segment times onto the recording’s clock', async () => {
+    const { engine } = rangedEngine([
+      { segments: [{ startMs: 0, endMs: 2000 }], embedding: A },
+      { segments: [{ startMs: 500, endMs: 2500 }], embedding: A },
+      { segments: [{ startMs: 1000, endMs: 3000 }], embedding: A },
+    ]);
+    const ranged = createRangedDiarizer(engine);
+
+    // The fake returns times LOCAL to each range; only the offset can make
+    // them global.
+    await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), 0);
+    await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), 10_000);
+    await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), 20_000);
+
+    expect(ranged.accumulated().map((s) => [s.startMs, s.endMs])).toEqual([
+      [0, 2000],
+      [10_500, 12_500],
+      [21_000, 23_000],
+    ]);
+  });
+
+  it('clusters one array covering every range’s segments, in time order', async () => {
+    const { engine } = rangedEngine([
+      { segments: [{ startMs: 0, endMs: 3000 }], embedding: A },
+      { segments: [{ startMs: 0, endMs: 3000 }], embedding: B },
+      { segments: [{ startMs: 0, endMs: 3000 }], embedding: A },
+    ]);
+    const ranged = createRangedDiarizer(engine);
+    for (let i = 0; i < 3; i++) await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), i * 10_000);
+
+    const accumulated = ranged.accumulated();
+    expect(accumulated).toHaveLength(3);
+    for (let i = 1; i < accumulated.length; i++) {
+      expect(accumulated[i].startMs).toBeGreaterThan(accumulated[i - 1].startMs);
+    }
+
+    // A whole-recording decision: the speaker in range 0 and the speaker in
+    // range 2 are recognised as the SAME person, which per-range clustering
+    // could not possibly determine.
+    const timeline = ranged.finish({ clustering: { mode: 'auto', distanceThreshold: 0.5 } });
+    expect(timeline).toHaveLength(3);
+    expect(timeline[0].speaker).toBe(timeline[2].speaker);
+    expect(timeline[0].speaker).not.toBe(timeline[1].speaker);
+  });
+
+  it('merges a turn split by a range boundary back into one, when both halves are the same speaker (R9)', async () => {
+    // One person talking straight through the 10 s boundary: range 0 ends
+    // mid-sentence at 10 s, range 1 picks it up at 0 s local.
+    const { engine } = rangedEngine([
+      { segments: [{ startMs: 4000, endMs: 10_000 }], embedding: A },
+      { segments: [{ startMs: 0, endMs: 6000 }], embedding: A },
+    ]);
+    const ranged = createRangedDiarizer(engine);
+    await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), 0);
+    await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), 10_000);
+
+    const timeline = ranged.finish({ clustering: { mode: 'auto', distanceThreshold: 0.5 } });
+    expect(timeline).toEqual([{ startMs: 4000, endMs: 16_000, speaker: 0 }]);
+  });
+
+  it('lets the share floor and the known count see whole-recording totals', async () => {
+    // Speaker B holds 4 % of the recording — below the 10 % floor — but only
+    // whole-recording totals can tell: inside its OWN range B holds 100 %.
+    const { engine } = rangedEngine([
+      { segments: [{ startMs: 0, endMs: 60_000 }], embedding: A },
+      { segments: [{ startMs: 0, endMs: 3000 }], embedding: B },
+      { segments: [{ startMs: 0, endMs: 60_000 }], embedding: A },
+    ]);
+    const ranged = createRangedDiarizer(engine);
+    for (let i = 0; i < 3; i++) await ranged.segmentAndEmbedRange(new Float32Array(16000 * 60), i * 60_000);
+
+    const folded = ranged.finish({ clustering: { mode: 'auto', distanceThreshold: 0.5 }, minSpeakerShare: 0.1 });
+    expect(new Set(folded.map((t) => t.speaker)).size).toBe(1);
+
+    // And a user-stated count overrides that floor, over the same whole-recording population.
+    const kept = ranged.finish({
+      clustering: { mode: 'auto', distanceThreshold: 0.5 },
+      minSpeakerShare: 0.1,
+      knownSpeakerCount: 2,
+    });
+    expect(new Set(kept.map((t) => t.speaker)).size).toBe(2);
+  });
+
+  it('a range with no detected speech contributes nothing and does not shift later offsets', async () => {
+    const { engine } = rangedEngine([
+      { segments: [{ startMs: 1000, endMs: 3000 }], embedding: A },
+      { segments: [], embedding: A },
+      { segments: [{ startMs: 1000, endMs: 3000 }], embedding: A },
+    ]);
+    const ranged = createRangedDiarizer(engine);
+    for (let i = 0; i < 3; i++) await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), i * 10_000);
+
+    expect(ranged.accumulated().map((s) => s.startMs)).toEqual([1000, 21_000]);
+  });
+
+  it('skips an empty range without asking the model anything', async () => {
+    const { engine, segmentCalls } = rangedEngine([{ segments: [{ startMs: 0, endMs: 1000 }], embedding: A }]);
+    const ranged = createRangedDiarizer(engine);
+
+    await ranged.segmentAndEmbedRange(new Float32Array(0), 0);
+
+    expect(segmentCalls).toEqual([]);
+    expect(ranged.accumulated()).toEqual([]);
+  });
+
+  it('a second run resets the accumulator instead of inheriting the first run’s embeddings', async () => {
+    const { engine } = rangedEngine([
+      { segments: [{ startMs: 0, endMs: 3000 }], embedding: A },
+      { segments: [{ startMs: 0, endMs: 3000 }], embedding: B },
+    ]);
+    const ranged = createRangedDiarizer(engine);
+
+    await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), 0);
+    expect(ranged.accumulated()).toHaveLength(1);
+
+    ranged.reset();
+    expect(ranged.accumulated()).toEqual([]);
+
+    await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), 0);
+    expect(ranged.accumulated()).toHaveLength(1);
+    // The second run's timeline sees one speaker, not two — the first run's
+    // embedding is genuinely gone.
+    expect(ranged.finish({ clustering: { mode: 'auto', distanceThreshold: 0.5 } })).toHaveLength(1);
+  });
+
+  it('returns an empty timeline for a recording with nothing in it, without throwing', async () => {
+    const { engine } = rangedEngine([]);
+    const ranged = createRangedDiarizer(engine);
+
+    await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), 0);
+    expect(ranged.finish({ clustering: { mode: 'auto', distanceThreshold: 0.5 } })).toEqual([]);
+  });
+
+  it('embeds range by range — the batching pool is one range, not the recording', async () => {
+    const embedBatch = vi.fn(async (slices: readonly Float32Array[]) => slices.map(() => A));
+    const perRangeSegments: LocalSpeechSegment[][] = [
+      Array.from({ length: 3 }, (_, i) => ({ startMs: i * 1000, endMs: i * 1000 + 1000 })),
+      Array.from({ length: 3 }, (_, i) => ({ startMs: i * 1000, endMs: i * 1000 + 1000 })),
+    ];
+    let call = -1;
+    const engine: DiarizationEngine = {
+      async load() {},
+      async segment() {
+        call += 1;
+        return perRangeSegments[call] ?? [];
+      },
+      async embed() {
+        return A;
+      },
+      embedBatch,
+      dispose() {},
+    };
+
+    const ranged = createRangedDiarizer(engine, { embedBatchSize: 16 });
+    await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), 0);
+    await ranged.segmentAndEmbedRange(new Float32Array(16000 * 10), 10_000);
+
+    // Two calls of 3, not one call of 6: a range is embedded when it arrives,
+    // because holding every range's PCM to batch across them is exactly the
+    // retention this plan removes.
+    expect(embedBatch.mock.calls.map((c) => c[0].length)).toEqual([3, 3]);
   });
 });
 

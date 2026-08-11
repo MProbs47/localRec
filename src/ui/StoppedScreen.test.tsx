@@ -256,3 +256,46 @@ describe('StoppedScreen — Firefox/Safari fallback-honesty fix (download sectio
     revokeSpy.mockRestore();
   });
 });
+
+/**
+ * R20: the speaker step used to show animated dots and nothing else. That was
+ * tolerable at eight minutes for a one-hour recording and is not at half an
+ * hour. Ranged diarization makes an honest fraction available for the first
+ * time — completed ranges of N — so the step shows one, plus a clock.
+ */
+describe('StoppedScreen — the speaker step is legible over a long run (R20)', () => {
+  it('shows completed ranges of N while the pass runs', () => {
+    const { container } = render(
+      <StoppedScreen {...baseProps({ annotation: 'running', annotationRanges: { done: 7, total: 24 } })} />,
+    );
+
+    const status = container.querySelector('.annotation-status')!;
+    expect(status.textContent).toContain('7');
+    expect(status.textContent).toContain('24');
+  });
+
+  it('shows an elapsed clock, so a step with no fraction still moves', () => {
+    const { container } = render(
+      <StoppedScreen {...baseProps({ annotation: 'running', annotationElapsedMs: 125_000 })} />,
+    );
+
+    // 2:05 — the same elapsed treatment `ImportingScreen` uses, for the same
+    // reason: a signal that moves beats a percentage that cannot.
+    expect(container.querySelector('.annotation-status')!.textContent).toContain('2:05');
+  });
+
+  it('omits the fraction until the range count is known, rather than showing 0 of 0', () => {
+    const { container } = render(
+      <StoppedScreen {...baseProps({ annotation: 'running', annotationRanges: { done: 0, total: 0 } })} />,
+    );
+
+    expect(container.querySelector('.annotation-status')!.textContent).not.toContain('0 von 0');
+  });
+
+  it('shows none of it when no pass is running', () => {
+    const { container } = render(
+      <StoppedScreen {...baseProps({ annotation: 'idle', annotationRanges: { done: 3, total: 9 } })} />,
+    );
+    expect(container.querySelector('.annotation-status')).toBeNull();
+  });
+});

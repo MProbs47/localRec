@@ -9,11 +9,20 @@
  * `stop()`, once the whole recording's segments are aligned. There is no
  * "next segment" to append as it finalizes; the entire formatted content
  * (`formatTranscriptTextWithSpeakers`/`formatSrtWithSpeakers`) is known at
- * once. These are also brand-new output file names
+ * once. These are also output file names of their own
  * (`<base>-sprecher.txt`/`.srt`, never touched by the live `<base>.txt`/`.srt`
- * writers), and `AppendableFile` only ever appends — it has no
- * truncate/overwrite — so a single `append()` of the complete encoded string
- * onto a fresh name is the correct fit, not a mismatch to work around.
+ * writers), so a single `append()` of the complete encoded string is the
+ * correct fit, not a mismatch to work around.
+ *
+ * **They are opened `{ truncate: true }`, because "a fresh name" was only ever
+ * true the first time.** `AppendableFile` appends, and these names are fixed —
+ * so every repeat write grew a SECOND complete transcript onto the end of the
+ * first. Two ways to reach that, both ordinary: re-running "Sprecher erkennen"
+ * on the same recording (round 5's "Neu erkennen" with a stated speaker
+ * count), and a second recording annotated into the same output folder. A
+ * one-shot full write of the whole document is exactly the case where
+ * replacing is right: there is no earlier part of this file worth keeping,
+ * because this call knows the entire content.
  */
 import type { AlignedSegment } from '../diarization/align';
 import { formatSrtWithSpeakers, formatTranscriptTextWithSpeakers, type SpeakerNameResolver } from './speakerTranscript';
@@ -45,8 +54,8 @@ export async function writeSpeakerTranscripts(
   const base = options.baseName ?? DEFAULT_BASE_NAME;
 
   const [txtFile, srtFile] = await Promise.all([
-    sink.openFile(`${base}-sprecher.txt`),
-    sink.openFile(`${base}-sprecher.srt`),
+    sink.openFile(`${base}-sprecher.txt`, { truncate: true }),
+    sink.openFile(`${base}-sprecher.srt`, { truncate: true }),
   ]);
 
   const txt = formatTranscriptTextWithSpeakers(segments, options.speakerName);

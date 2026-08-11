@@ -162,8 +162,34 @@ export interface FileSink {
    * for the fallback sink (no folder was chosen; the R7 download flow applies).
    */
   readonly name?: string;
-  /** Open (creating if needed) one named output file. Call once per name per session and keep the result — see file header. */
-  openFile(name: string): Promise<AppendableFile>;
+  /**
+   * Open (creating if needed) one named output file. Call once per name per
+   * session and keep the result — see file header.
+   *
+   * `options.truncate` (Fix A1, plan 011): empties the file to 0 bytes before
+   * this session's first append, instead of the default append-at-end. Needed
+   * because output names are fixed (`DEFAULT_BASE_NAME`, not per-session) and
+   * both sinks otherwise open in append mode — without this, a second
+   * recording into the same folder/fallback would concatenate its bytes onto
+   * whatever a PREVIOUS recording left in that name. That is harmless for
+   * `.txt`/`.srt` (still readable, just has two transcripts back to back) but
+   * fatal for `.webm`: a demuxer only reads the FIRST WebM document in a file,
+   * so the read-back (`RecordingCoordinator.readRecordedAudio`) would silently
+   * hand back the wrong recording. Defaults to `undefined` (append) — every
+   * caller from before this option existed is unaffected.
+   */
+  openFile(name: string, options?: { truncate?: boolean }): Promise<AppendableFile>;
+  /**
+   * Read one already-written file back. Rejects if it does not exist or cannot
+   * be read — this is deliberately not `null`-on-failure: the one caller (R1,
+   * plan 011 U1 step 12) reads a finished recording back instead of keeping it
+   * in memory, and a silent `null` there would send it back to the in-memory
+   * copy that the whole ranged design exists to remove.
+   *
+   * Returns whatever was actually COMMITTED. A file still inside its commit
+   * window has not been closed yet, so read it only after `close()`.
+   */
+  readFile(name: string): Promise<Blob>;
 }
 
 // --- File System Access structural surface (see file header for why not the ambient DOM types) ---
@@ -177,8 +203,14 @@ export interface WritableFileStreamLike {
 
 export interface FileHandleLike {
   createWritable(options: { keepExistingData: boolean }): Promise<WritableFileStreamLike>;
-  /** Only `size` is used (to seed append position on (re)open) — narrowed structurally, same discipline as `sessionStore.ts`/`opfsAudio.ts`. */
-  getFile(): Promise<{ size: number }>;
+  /**
+   * The committed file. `size` seeds the append position on (re)open; the bytes
+   * themselves are what `FileSink.readFile` hands back. A real
+   * `FileSystemFileHandle.getFile()` returns a `File`, which IS a `Blob`, so
+   * this is the same call it always was — only the declared type stopped
+   * throwing the content away.
+   */
+  getFile(): Promise<Blob>;
 }
 
 export interface DirectoryHandleLike {
@@ -201,6 +233,20 @@ function getGlobalEnv(): FileSystemAccessEnvLike {
 /** Pure feature detection — the entire router decision (KTD7: no user switch). Exported so callers (e.g. future U12 copy) can ask without duplicating the check. */
 export function hasFileSystemAccess(env: FileSystemAccessEnvLike = getGlobalEnv()): boolean {
   return typeof env.showDirectoryPicker === 'function';
+}
+
+/**
+ * Whether `err` is a real `getFileHandle`/`getFile` "does not exist" answer
+ * (a `NotFoundError` in a real browser) rather than some other read failure.
+ * Checks `.name` structurally instead of `instanceof DOMException` — the spec
+ * does not require `DOMException` to extend `Error`, and this file's own
+ * tests use plain `Error`-with-`.name` fakes for the same reason `FileSink`'s
+ * other structural types avoid the ambient DOM types (see file header). Used
+ * by `FileSystemAccessSink.readFile` (Fix A2) to tell "this source never had
+ * the name" apart from a genuine failure that must propagate.
+ */
+function isNotFoundError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && (err as { name?: unknown }).name === 'NotFoundError';
 }
 
 // --- Commit-window appendable file (shared by both sinks) -------------------
@@ -353,9 +399,7 @@ class SelfHealingAppendableFile implements AppendableFile {
  * `File`, which IS a `Blob`, so this is the exact same call, not a second
  * one) for the end-of-session download (R7).
  */
-export interface FallbackFileHandle extends FileHandleLike {
-  getFile(): Promise<Blob>;
-}
+export type FallbackFileHandle = FileHandleLike;
 
 /** Opens (creating if needed) the durable backing store for one named fallback file. Injectable — the real implementation is the OPFS Andockpunkt below; tests supply an in-memory fake. */
 export type FallbackFileOpener = (name: string) => Promise<FallbackFileHandle>;
@@ -409,14 +453,62 @@ export class FallbackSink implements FileSink {
     this.#commitOptions = commitOptions;
   }
 
-  async openFile(name: string): Promise<AppendableFile> {
+  async openFile(name: string, options?: { truncate?: boolean }): Promise<AppendableFile> {
     const existing = this.#files.get(name);
-    if (existing) return existing;
+    if (existing && !options?.truncate) return existing;
+    if (existing) {
+      // Reopening a name this sink already holds, WITH truncate — the
+      // speaker export re-run ("Neu erkennen"), which writes the whole
+      // document again. The cached writer carries its own append position and
+      // cannot be emptied from the outside, so it is closed and replaced by a
+      // fresh one over the truncated handle. Closing twice is safe (see
+      // `SelfHealingAppendableFile.close`), and `collectDownloads` reads
+      // through the map, so it picks up the replacement.
+      await existing.close();
+    }
     const handle = await this.#open(name);
-    const current = await handle.getFile(); // seeds the append position — 0 for a brand new OPFS file
-    const file = new FallbackAppendableFile(handle, current.size, this.#commitOptions);
+    let initialSize: number;
+    if (options?.truncate) {
+      // Same truncate-on-open contract as `FileSystemAccessSink.openFile`
+      // (Fix A1) — the OPFS file backing this sink survives reloads too, so
+      // without this a second recording using the fallback would inherit the
+      // previous recording's bytes exactly like the live-mirror file would.
+      // `close()` with an empty, non-`keepExistingData` swap is what actually
+      // commits the truncation to 0 bytes; see `FileSystemAccessSink.openFile`.
+      const writable = await handle.createWritable({ keepExistingData: false });
+      await writable.close();
+      initialSize = 0;
+    } else {
+      const current = await handle.getFile(); // seeds the append position — 0 for a brand new OPFS file
+      initialSize = current.size;
+    }
+    const file = new FallbackAppendableFile(handle, initialSize, this.#commitOptions);
     this.#files.set(name, file);
     return file;
+  }
+
+  /**
+   * Reads a committed file back, through the writer this sink is already
+   * holding. Deliberately does NOT open the name if it is unknown: the opener
+   * CREATES on miss, so that path would answer a read for a file that was never
+   * written with an empty blob — a truncated recording that looks valid, which
+   * is the failure this whole read-back exists to avoid.
+   */
+  async readFile(name: string): Promise<Blob> {
+    const open = this.#files.get(name);
+    if (!open) throw new Error(`no fallback file named ${name} was written in this session`);
+    return open.toBlob();
+  }
+
+  /**
+   * Whether `name` was opened in THIS fallback session — lets a caller (Fix
+   * A2, `FileSystemAccessSink.readFile`) distinguish "this file never
+   * degraded here" from a real read failure without parsing `readFile`'s
+   * error message, and without opening (and thus creating) the name as a
+   * side effect the way calling `readFile` speculatively would.
+   */
+  hasFile(name: string): boolean {
+    return this.#files.has(name);
   }
 
   /** Every file opened so far, as `Blob`s — the R7 "Speichern unter" offer. Empty if nothing was ever written. */
@@ -522,14 +614,85 @@ export class FileSystemAccessSink implements FileSink {
     this.#commitOptions = commitOptions;
   }
 
-  async openFile(name: string): Promise<AppendableFile> {
+  async openFile(name: string, options?: { truncate?: boolean }): Promise<AppendableFile> {
     const fileHandle = await this.#dir.getFileHandle(name, { create: true });
-    const file = await fileHandle.getFile();
-    return new SelfHealingAppendableFile(fileHandle, file.size, () => this.#openFallbackFile(name), this.#commitOptions);
+    let initialSize: number;
+    if (options?.truncate) {
+      // Fix A1: empty the file to 0 bytes BEFORE seeding the append position,
+      // so "the file IS this session's bytes" holds by construction instead of
+      // relying on a per-session-unique name (deliberately not done — see
+      // `FileSink.openFile`'s doc). A `createWritable({keepExistingData:
+      // false})` swap starts empty; closing it immediately (no writes) commits
+      // that empty swap over whatever was there, i.e. truncates to 0 — the same
+      // swap-then-commit mechanic the file header describes for normal writes,
+      // just with an empty swap and no data.
+      const writable = await fileHandle.createWritable({ keepExistingData: false });
+      await writable.close();
+      initialSize = 0;
+    } else {
+      const file = await fileHandle.getFile();
+      initialSize = file.size;
+    }
+    return new SelfHealingAppendableFile(fileHandle, initialSize, () => this.#openFallbackFile(name), this.#commitOptions);
+  }
+
+  /**
+   * Reads a committed file back by CONCATENATING both possible sources, folder
+   * first then fallback — not an either/or preference (Fix A2).
+   *
+   * A file that degraded mid-session (R7 Grenzfall) has its bytes split
+   * across two places, and each half is truncated at a DIFFERENT end: the
+   * folder copy holds every window that committed before the degrade — intact
+   * from byte 0, just missing the tail (still decodable, e.g. a `.webm` whose
+   * later clusters are simply absent). The fallback holds only what
+   * `#degrade()` replayed — `#uncommitted` — because `#degrade()` opens a
+   * BRAND NEW fallback file and never copies the folder's already-committed
+   * bytes into it (see that method). So the fallback is missing the HEAD, not
+   * the tail: no EBML header, no cluster start, not decodable on its own.
+   * Preferring one over the other (the old rule here) is wrong either way it's
+   * argued — reading only the folder loses the tail, reading only the
+   * fallback loses the head and produces an undecodable fragment even though
+   * the folder's prefix was fine. The two are not alternatives; together they
+   * ARE the file, in write order.
+   *
+   * `getFileHandle` without `{ create: true }` rejects with `NotFoundError`
+   * when the folder never held this name — that is treated as "this source
+   * has nothing", not rethrown; any OTHER rejection (permission revoked,
+   * handle gone — the same failures that trigger a degrade in the first
+   * place) is a real read failure and propagates. `FallbackSink.hasFile` is
+   * used instead of a speculative `readFile`+catch on that side, so an actual
+   * fallback read failure (its own `toBlob()`/`getFile()`) isn't
+   * indistinguishable from "never opened here".
+   */
+  async readFile(name: string): Promise<Blob> {
+    const parts: Blob[] = [];
+    let anyFound = false;
+
+    try {
+      const handle = await this.#dir.getFileHandle(name);
+      parts.push(await handle.getFile());
+      anyFound = true;
+    } catch (err) {
+      if (!isNotFoundError(err)) throw err; // a real folder-read failure must still surface, not be swallowed as "absent"
+    }
+
+    if (this.#fallback?.hasFile(name)) {
+      parts.push(await this.#fallback.readFile(name)); // whatever landed from the degrade onward
+      anyFound = true;
+    }
+
+    if (!anyFound) throw new Error(`no such file: ${name}`);
+    return new Blob(parts);
   }
 
   #openFallbackFile(name: string): Promise<AppendableFile> {
     if (!this.#fallback) this.#fallback = new FallbackSink(this.#fallbackFileOpener, this.#commitOptions);
+    // NEVER pass `{ truncate: true }` here. This opens the degrade target
+    // (R7 Grenzfall), not a new recording: `SelfHealingAppendableFile.#degrade`
+    // replays the current window's `#uncommitted` bytes into whatever this
+    // returns, and a fresh recording may have already degraded onto this same
+    // fallback file earlier via an unrelated write failure — truncating would
+    // discard those already-replayed bytes out from under the replay.
     return this.#fallback.openFile(name);
   }
 

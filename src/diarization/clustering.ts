@@ -5,6 +5,31 @@
  * whole grouping behaviour is unit-testable with synthetic vectors
  * (`clustering.test.ts`).
  *
+ * Cost at long-recording scale (plan 011 KTD14/R21): the pairwise distance
+ * matrix is a single flat `Float32Array`, and merged distances are updated by
+ * the exact Lance-Williams formula rather than recomputed from members. Both
+ * are cost changes only — the labels are identical either way.
+ *
+ * What this did NOT change, corrected after a review caught the file
+ * previously overclaiming it here: the per-merge closest-pair search still
+ * scans all active cluster pairs, so the merge loop is still O(n²) per merge
+ * and Θ(n³) overall — Lance-Williams only took the PER-MERGE linkage update
+ * from a rescan of both clusters' members (up to O(n) each) to O(1) matrix
+ * reads plus an O(n) distance-row update, which is a large constant-factor
+ * win, not a change of complexity class. Measured in this container: n=1000 →
+ * 345 ms, n=2000 → 2836 ms, n=4000 → 25483 ms (8.2× then 9.0× per doubling —
+ * clean cubic growth), against 4583 ms and 50220 ms at n=1000/2000 for the
+ * pre-change implementation — roughly 13–18× faster at the same n, not a
+ * different curve. A nearest-neighbour-chain algorithm would bring the whole
+ * loop to true O(n²) and was deliberately NOT built here: the decision was to
+ * measure before optimizing further, because 25 s inside a recording that
+ * takes ~3 h to transcribe is noise. The number that WOULD justify revisiting
+ * it: this module's own stated memory ceiling is ~11 000 segments (n²×4 B ≈
+ * 500 MB for the flat matrix, see the allocation comment below), and cubic
+ * growth from the measurements above puts the merge loop at that size around
+ * 9 minutes — that is the regime where the chain algorithm's complexity
+ * class, not just its constant, would start to matter.
+ *
  * Two stopping modes (KTD14 "Auto-Zahl per Schwellwert ODER bekannte Zahl"):
  *  - `auto`: keep merging the two closest clusters until the closest pair's
  *    average-linkage cosine distance exceeds `distanceThreshold` (tighter
@@ -106,39 +131,50 @@ export function clusterEmbeddings(embeddings: readonly Float32Array[], options: 
   if (n === 0) return [];
   if (n === 1) return [0];
 
-  // Precompute the symmetric pairwise distance matrix once (O(n^2)); every
-  // average-linkage lookup below reads from it (meeting-scale n, so the naive
-  // O(n^3) merge loop that reuses this is comfortably fast enough — YAGNI on a
-  // Lance-Williams update).
-  const dist: number[][] = Array.from({ length: n }, () => new Array<number>(n).fill(0));
+  // The symmetric pairwise distance matrix, flat (KTD14/R21): ONE
+  // `Float32Array` of n² entries indexed `i * n + j`, not n JS arrays of
+  // doubles — half the bytes and none of the per-row object overhead. At 4 B an
+  // entry it costs ~64 MB at 4000 segments (a 4 h recording) and reaches 500 MB
+  // at roughly 11 000, which is the stated ceiling for this term. It is also
+  // the CLUSTER distance matrix: row/column `i` holds the current cluster
+  // represented by `i`, kept up to date by the Lance-Williams update below.
+  const dist = new Float32Array(n * n);
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       const d = cosineDistance(embeddings[i], embeddings[j]);
-      dist[i][j] = d;
-      dist[j][i] = d;
+      dist[i * n + j] = d;
+      dist[j * n + i] = d;
     }
   }
 
-  // Each cluster is the list of original indices it contains. Start with one
-  // singleton per embedding.
-  let clusters: number[][] = Array.from({ length: n }, (_, i) => [i]);
-
-  const averageLinkage = (a: number[], b: number[]): number => {
-    let sum = 0;
-    for (const i of a) for (const j of b) sum += dist[i][j];
-    return sum / (a.length * b.length);
-  };
+  // A cluster lives at its representative's original index — always the
+  // SMALLEST member index, because the merge below always folds the higher
+  // representative into the lower. Scanning active representatives in ascending
+  // order therefore enumerates cluster pairs in exactly the order the previous
+  // compacted-array implementation did, which is what keeps the strict-`<`
+  // tie-break (first closest pair found wins) producing identical clusters.
+  const members: number[][] = Array.from({ length: n }, (_, i) => [i]);
+  const active = new Uint8Array(n).fill(1);
+  const size = new Int32Array(n).fill(1);
+  let clusterCount = n;
 
   const targetK = options.mode === 'fixed' ? Math.max(1, Math.min(options.k, n)) : 1;
 
-  while (clusters.length > targetK) {
-    // Find the closest pair of clusters.
-    let bestI = 0;
-    let bestJ = 1;
+  while (clusterCount > targetK) {
+    // Find the closest pair of clusters — now an O(1) matrix read per pair
+    // instead of an O(members) rescan of both clusters, which was the actual
+    // cost win (see the file header). This search still has to look at every
+    // active pair, so it stays O(n²) PER MERGE regardless — that part of the
+    // shape did not change, only what happens per pair.
+    let bestI = -1;
+    let bestJ = -1;
     let bestDist = Infinity;
-    for (let i = 0; i < clusters.length; i++) {
-      for (let j = i + 1; j < clusters.length; j++) {
-        const d = averageLinkage(clusters[i], clusters[j]);
+    for (let i = 0; i < n; i++) {
+      if (!active[i]) continue;
+      const row = i * n;
+      for (let j = i + 1; j < n; j++) {
+        if (!active[j]) continue;
+        const d = dist[row + j];
         if (d < bestDist) {
           bestDist = d;
           bestI = i;
@@ -146,15 +182,36 @@ export function clusterEmbeddings(embeddings: readonly Float32Array[], options: 
         }
       }
     }
+    if (bestI < 0) break;
 
     // Auto mode stops as soon as even the closest pair is too far apart to be
     // the same speaker.
     if (options.mode === 'auto' && bestDist > options.distanceThreshold) break;
 
-    // Merge j into i, drop j.
-    clusters[bestI] = clusters[bestI].concat(clusters[bestJ]);
-    clusters = clusters.filter((_, idx) => idx !== bestJ);
+    // Lance-Williams update for average linkage:
+    //   d(i∪j, k) = (nᵢ·d(i,k) + nⱼ·d(j,k)) / (nᵢ + nⱼ)
+    // For average linkage this is EXACT, not an approximation — it produces the
+    // same distances recomputing from members would, which is why this is a
+    // cost fix and not a change to how speakers are grouped.
+    const ni = size[bestI];
+    const nj = size[bestJ];
+    for (let k = 0; k < n; k++) {
+      if (!active[k] || k === bestI || k === bestJ) continue;
+      const merged = (ni * dist[bestI * n + k] + nj * dist[bestJ * n + k]) / (ni + nj);
+      dist[bestI * n + k] = merged;
+      dist[k * n + bestI] = merged;
+    }
+
+    // Merge j into i, retire j.
+    const absorbed = members[bestJ];
+    for (let m = 0; m < absorbed.length; m++) members[bestI].push(absorbed[m]);
+    size[bestI] = ni + nj;
+    active[bestJ] = 0;
+    clusterCount--;
   }
+
+  let clusters: number[][] = [];
+  for (let i = 0; i < n; i++) if (active[i]) clusters.push(members[i]);
 
   // pyannote min_cluster_size cleanup (auto mode only): fold small clusters
   // into their nearest large one so short/noisy segments don't inflate the
@@ -287,6 +344,67 @@ function reconcileToKnownCount(
   return out.length > k ? foldToCount(out, embeddings, durationsMs, k) : out;
 }
 
+/**
+ * Whether an embedding carries any speaker evidence at all. A segment shorter
+ * than one Fbank frame (25 ms) yields zero frames (`features.ts:199`), which
+ * pools to an all-zero embedding (`embedding.ts:104-109`). Cosine distance from
+ * that vector to every centroid is exactly 1 (see `cosineDistance`), so such a
+ * fragment cannot pick a speaker — it can only be handed one.
+ */
+function hasSignal(embedding: Float32Array | undefined): boolean {
+  if (!embedding) return false;
+  for (let i = 0; i < embedding.length; i++) if (embedding[i] !== 0) return true;
+  return false;
+}
+
+/**
+ * Fills the gaps in `raw` (segments with no embedding signal) from the
+ * temporally nearest segment that has one. `raw` is indexed in segment time
+ * order, so index distance is time distance. A gap exactly between two labelled
+ * neighbours inherits the EARLIER one, which makes the result independent of
+ * scan direction. Callers guarantee at least one labelled entry.
+ *
+ * This is R10's remedy: without it the nearest-centroid loop's strict `<` gives
+ * every signal-less fragment to centroid 0 — an arbitrary speaker presented as
+ * a determination. Inheriting keeps the fragment in the timeline (where
+ * `mergeAdjacentSameSpeaker` folds it into its neighbour's turn) instead of
+ * dropping text, without inventing evidence that was never measured.
+ */
+function inheritFromNearestLabelled(raw: readonly (number | undefined)[]): number[] {
+  const n = raw.length;
+  const out = new Array<number>(n).fill(0);
+
+  // Forward sweep: nearest labelled entry at or before i, and how far away.
+  const fromLeft = new Array<number>(n).fill(Infinity);
+  const leftLabel = new Array<number | undefined>(n).fill(undefined);
+  let lastLabel: number | undefined;
+  let lastIdx = -1;
+  for (let i = 0; i < n; i++) {
+    if (raw[i] !== undefined) {
+      lastLabel = raw[i];
+      lastIdx = i;
+    }
+    if (lastLabel !== undefined) {
+      leftLabel[i] = lastLabel;
+      fromLeft[i] = i - lastIdx;
+    }
+  }
+
+  // Backward sweep: it only wins where it is STRICTLY closer, so ties go left.
+  lastLabel = undefined;
+  lastIdx = -1;
+  for (let i = n - 1; i >= 0; i--) {
+    if (raw[i] !== undefined) {
+      lastLabel = raw[i];
+      lastIdx = i;
+    }
+    const fromRight = lastLabel === undefined ? Infinity : lastIdx - i;
+    const chosen = fromRight < fromLeft[i] ? lastLabel : leftLabel[i];
+    out[i] = chosen ?? 0;
+  }
+  return out;
+}
+
 /** Renumbers arbitrary group ids to 0-based labels by first appearance (group of the first element → 0, next new group → 1, …). */
 function relabelByFirstAppearance(raw: readonly number[]): number[] {
   const remap = new Map<number, number>();
@@ -381,6 +499,10 @@ export interface DurationGuardedClusterOptions {
  * hundreds of noisy sub-second interjection segments. `durationsMs[i]` is the
  * duration of `embeddings[i]`'s segment. Falls back to clustering everything
  * when there are fewer than 2 reliable segments (nothing to define speakers).
+ *
+ * `embeddings` is expected in segment TIME order (as `diarize` supplies it):
+ * a segment with no embedding signal has no speaker evidence of its own and
+ * inherits its temporal neighbour's speaker (R10, see `hasSignal`).
  */
 export function clusterWithDurationGuard(
   embeddings: readonly Float32Array[],
@@ -390,19 +512,32 @@ export function clusterWithDurationGuard(
   const n = embeddings.length;
   if (n === 0) return [];
 
+  // Segments with no embedding signal take no part in ANY speaker decision
+  // (R10): they cannot define a speaker, cannot be clustered, and cannot pick a
+  // centroid. They are labelled last, from their temporal neighbour.
+  const voiced: number[] = [];
+  for (let i = 0; i < n; i++) if (hasSignal(embeddings[i])) voiced.push(i);
+  // Nothing anywhere carries signal — there is no evidence to distinguish
+  // anyone, so one speaker is the only honest answer.
+  if (voiced.length === 0) return new Array<number>(n).fill(0);
+
   const reliable: number[] = [];
-  for (let i = 0; i < n; i++) if (durationsMs[i] >= options.minReliableDurationMs) reliable.push(i);
+  for (const i of voiced) if (durationsMs[i] >= options.minReliableDurationMs) reliable.push(i);
   // Fallback when nothing is reliable enough to define speakers: cluster
   // everything — honoring a user-stated count directly (degenerate input, so
   // plain agglomerative-to-k is fine here; there is no artifact/voice split to
   // protect, see `knownSpeakerCount`).
-  if (reliable.length < 2)
-    return clusterEmbeddings(
-      embeddings,
+  if (reliable.length < 2) {
+    const voicedLabels = clusterEmbeddings(
+      voiced.map((i) => embeddings[i]),
       options.knownSpeakerCount && options.knownSpeakerCount >= 1
         ? { mode: 'fixed', k: options.knownSpeakerCount }
         : options.clustering,
     );
+    const raw = new Array<number | undefined>(n).fill(undefined);
+    voiced.forEach((i, j) => (raw[i] = voicedLabels[j]));
+    return relabelByFirstAppearance(inheritFromNearestLabelled(raw));
+  }
 
   // Phase 1: cluster the reliable segments → one centroid per speaker.
   const reliableLabels = clusterEmbeddings(
@@ -435,9 +570,10 @@ export function clusterWithDurationGuard(
     });
   }
 
-  // Phase 2: assign every segment to its nearest speaker centroid.
-  const raw = new Array<number>(n);
-  for (let i = 0; i < n; i++) {
+  // Phase 2: assign every segment that has signal to its nearest speaker
+  // centroid; the rest inherit their temporal neighbour's speaker (R10).
+  const raw = new Array<number | undefined>(n).fill(undefined);
+  for (const i of voiced) {
     let best = 0;
     let bestDist = Infinity;
     for (let k = 0; k < centroids.length; k++) {
@@ -449,5 +585,5 @@ export function clusterWithDurationGuard(
     }
     raw[i] = best;
   }
-  return relabelByFirstAppearance(raw);
+  return relabelByFirstAppearance(inheritFromNearestLabelled(raw));
 }

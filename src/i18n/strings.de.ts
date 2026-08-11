@@ -88,6 +88,7 @@ export const de: Record<StringKey, string> = {
   'localeSwitch.label': 'Sprache der Oberfläche',
 
   'transcript.jumpToLive': '↓ LIVE',
+  'transcript.rangeGap': '[— Abschnitt konnte nicht gelesen werden; hier fehlt Ton —]',
 
   'meeting.recordingLabel': 'Aufnahme läuft',
   'meeting.recordingHint':
@@ -253,4 +254,22 @@ export const de: Record<StringKey, string> = {
   'mobile.fact1': 'localRec nimmt auf, wenn du bereit bist — direkt auf deinem Gerät.',
   'mobile.fact2':
     'Aufnahme, Transkription und Sprecher-Erkennung rechnen alle auf deinem Gerät — nichts wird hochgeladen, es gibt keine Konten und keine Auswertung.',
+
+  // --- Plan 011 / U11: run visibility ---------------------------------------
+  // A run of ~3 hours has to be legible: a problem that does NOT end the run
+  // needs a channel of its own (R19/R22), and the speaker step needs a clock
+  // and a fraction instead of dots that never end (R20).
+  'errorBoundary.headline': 'Die Anzeige ist abgestürzt. Die Aufnahme auf der Platte bleibt unversehrt.',
+  'runStatus.dismissLabel': 'Meldung schliessen',
+  'runStatus.audioWriteFailed': 'Achtung: Audio wird gerade nicht mehr gespeichert.',
+  'runStatus.transcriptWriteFailed': 'Achtung: Transkript wird gerade nicht mehr gespeichert.',
+  'runStatus.rangeFailed': '{count} von {total} Abschnitten konnten nicht gelesen werden — der Lauf ist weitergelaufen, die Lücken sind im Transkript markiert.',
+  'runStatus.emptyRanges': '{count} von {total} Abschnitten enthielten keine dekodierbaren Daten — das Transkript ist an diesen Stellen leer.',
+  'runStatus.annotationBusy': 'Die Sprechererkennung läuft bereits — ein zweiter Durchgang gleichzeitig ist nicht möglich.',
+  'runStatus.recordingUnreadable': 'Die aufgezeichnete Datei konnte nicht zurückgelesen werden — Transkript und Ton sind gespeichert, aber die Sprechererkennung ist für diese Aufnahme nicht möglich.',
+  'runStatus.unexpected': 'Unerwarteter Fehler im Hintergrund: {error}',
+  'annotation.rangeProgress': 'Abschnitt {done} von {total}',
+  'annotation.stalled': 'Die Sprechererkennung antwortet nicht mehr.',
+  'annotation.workerBusy': 'Die Sprechererkennung räumt noch einen abgebrochenen Durchgang auf — ein neuer kann noch nicht starten. Wenn das nicht von selbst vergeht, die Seite neu laden.',
+  'annotation.workerRecreated': 'Die Sprechererkennung wurde nach einem Hänger neu gestartet — dieser Durchgang ist abgebrochen. Nochmals versuchen.',
 };

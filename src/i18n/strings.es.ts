@@ -102,6 +102,7 @@ export const es: Record<StringKey, string> = {
   'localeSwitch.label': 'Idioma de la interfaz',
 
   'transcript.jumpToLive': '↓ LIVE',
+  'transcript.rangeGap': '[— no se pudo leer esta sección; falta audio aquí —]',
 
   'meeting.recordingLabel': 'Grabación en curso',
   'meeting.recordingHint':
@@ -274,4 +275,22 @@ export const es: Record<StringKey, string> = {
   'mobile.fact1': 'localRec graba cuando estás listo — directamente en tu dispositivo.',
   'mobile.fact2':
     'La grabación, la transcripción y la detección de hablantes se calculan todas en tu dispositivo — no se sube nada, no hay cuentas ni análisis de datos.',
+
+  // --- Plan 011 / U11: run visibility ---------------------------------------
+  // A run of ~3 hours has to be legible: a problem that does NOT end the run
+  // needs a channel of its own (R19/R22), and the speaker step needs a clock
+  // and a fraction instead of dots that never end (R20).
+  'errorBoundary.headline': 'La pantalla ha fallado. La grabación en el disco está intacta.',
+  'runStatus.dismissLabel': 'Cerrar mensaje',
+  'runStatus.audioWriteFailed': 'Atención: el audio ya no se está guardando.',
+  'runStatus.transcriptWriteFailed': 'Atención: la transcripción ya no se está guardando.',
+  'runStatus.rangeFailed': 'No se pudieron leer {count} de {total} secciones — el proceso continuó y los huecos están marcados en la transcripción.',
+  'runStatus.emptyRanges': '{count} de {total} secciones no contenían audio descodificable — la transcripción está vacía en esos tramos.',
+  'runStatus.annotationBusy': 'La detección de hablantes ya está en curso — no puede ejecutarse una segunda pasada al mismo tiempo.',
+  'runStatus.recordingUnreadable': 'No se pudo volver a leer el archivo grabado — la transcripción y el audio están guardados, pero la detección de hablantes no es posible para esta grabación.',
+  'runStatus.unexpected': 'Error inesperado en segundo plano: {error}',
+  'annotation.rangeProgress': 'Sección {done} de {total}',
+  'annotation.stalled': 'La detección de hablantes ha dejado de responder.',
+  'annotation.workerBusy': 'La detección de hablantes aún está limpiando una pasada abandonada — no puede iniciarse una nueva todavía. Recarga la página si no se resuelve solo.',
+  'annotation.workerRecreated': 'La detección de hablantes se reinició tras un bloqueo — esta pasada se abandonó. Inténtalo de nuevo.',
 };

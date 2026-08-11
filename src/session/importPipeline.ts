@@ -1,88 +1,84 @@
 /**
- * U3 (Whisper refactor plan 002) — the orchestration for one imported-file
- * transcription run: decode the picked `Blob` to PCM, open the SAME
- * recording lifecycle a live recording uses (output files + `SessionStore` +
- * wake lock, via `RecordingCoordinator`), transcribe the WHOLE decoded file
- * in one call, route every returned segment to the coordinator (and,
- * optionally, the on-screen store), then close the lifecycle again.
- * `App.tsx` wires the real decode/worker/coordinator adapters and progress
- * UI around this; everything here is injected (`ImportPipelineDeps`) so the
- * ordering and error-handling logic is unit-testable with plain fakes — no
- * DOM, no worker/Comlink, no real `AudioContext` (see
- * `importPipeline.test.ts`).
+ * The transcription half of a post-hoc run: **one range in, its new segments
+ * routed out**. It does not open a file, does not own a loop and does not open
+ * or close the recording lifecycle — `postHocRun.ts` drives it once per range
+ * and owns all three (plan 011, KTD13).
  *
- * **Whole-file long-form batch (KTD-W3 / R5), no paced feeder.** The
- * previous design fed PCM through a paced, backpressure-aware feeder (the
- * former `batchTranscription.ts`, removed in U6) because the streaming
- * engine it served had a growing KV-cache — cost rose with session length,
- * so the feeder had to pace chunks and drain `pendingSamples`.
- * Whisper has no cross-window context: transformers.js' ASR pipeline chunks
- * a long file into fixed ~29 s windows internally and returns EVERY segment,
- * with global timestamps, from one `transcribeFile(pcm)` call. There is
- * nothing left for this module to pace, batch, or drain — it decodes, calls
- * `transcribeFile` once, and forwards whatever segments come back.
+ * **Why this stopped being a whole-file call.** It used to decode the picked
+ * `Blob` in one go and hand Whisper the entire recording. A 4 h recording is
+ * several GB of 16 kHz mono that way, and Chromium reports that allocation
+ * failure as an undecodable-file error. Now the file arrives as consecutive
+ * 16 kHz mono ranges off a `PcmRangeSource`, and this module transcribes one at
+ * a time. Whisper's own cost is unchanged — transformers.js already chunked the
+ * long buffer internally — but nothing is ever resident whole.
+ *
+ * **Seam handling is `rangeWindowing.ts`'s, not a second copy** (KTD7). Each
+ * range is transcribed with the previous range's trailing `overlapMs` prepended
+ * as lead-in, so a sentence cut in half by a range boundary is heard whole at
+ * least once; the timestamp dedup then emits it exactly once, at its true
+ * global position. The overlap is a transcription-only lead-in — the range grid
+ * itself stays a whole multiple of the segmentation window (KTD5), because
+ * speaker segmentation windows internally at exactly that size and a boundary
+ * off that grid degrades it.
  *
  * **Why reuse `RecordingCoordinator` instead of a parallel import-specific
- * writer path.** An imported file's transcript needs exactly the same
- * outputs a live recording's does — the `.txt`/`.srt` export files (KTD16's
- * "geteilte Post-hoc-Pipeline" applies to output, not just input) and the
- * `SessionStore` mirror (so an import that gets interrupted mid-way is a
- * crash-recoverable session too, the same AE2 machinery, for free). Passing
- * `() => null` as the coordinator's `startRecorder` is the one deliberate
- * difference: there is no live microphone to capture, so no `.webm` audio
- * writer opens for an import (see `recordingCoordinator.ts`'s U20b addendum
- * — `start()` now only opens the `.webm` file when a recorder actually
- * starts, which this module is the second caller of, alongside the
- * pre-existing no-MediaRecorder recording case).
+ * writer path.** An imported file's transcript needs exactly the same outputs a
+ * live recording's does — the `.txt`/`.srt` export files (KTD16's "geteilte
+ * Post-hoc-Pipeline" applies to output, not just input) and the `SessionStore`
+ * mirror, so an interrupted import is a crash-recoverable session too, for
+ * free. `postHocRun` opens and closes that lifecycle once around the whole run;
+ * this module only writes into it.
  *
- * **The single top-level `finally` is deliberate, not just tidy.** Every
- * exit path — a decode failure (before the coordinator ever opens
- * anything), `coordinator.start()` itself failing, or `transcribeFile`
- * throwing — still runs `coordinator.stop()` exactly once. This is safe
- * even when `start()` was never reached: `RecordingCoordinator.stop()` is
- * documented idempotent-safe on an inactive coordinator (`if (!this.#active)
- * return;`), so calling it unconditionally costs nothing on the paths where
- * there is genuinely nothing to close, while guaranteeing the paths where
- * something WAS opened (a session, open writers) always get torn down — no
- * leaked writers, no session stuck `active` forever (which would otherwise
- * surface as a bogus crash-recovery offer on the next app start). A decode
- * failure itself is not swallowed here: it propagates as `runImport`'s own
- * rejection (a plain re-throw via the `finally`, not a `catch`), so the
- * caller (`App.tsx`) sees one clean error to show, exactly as
- * `audioDecode.ts`'s `AudioDecodeError` intends.
- *
- * **Abort.** `options.signal` (if given) is handed straight through to
- * `transcribeFile`. Unlike the old paced feeder — which could stop between
- * chunks — a single long-form `transcribe()` call is atomic: transformers.js
- * 4.2.0 has no mid-call cancellation hook. So `signal` can only be honored
- * BEFORE the call starts (a pre-call check inside the production
- * `transcribeFile` wrapper); once transcription is under way it always runs
- * to completion. This is the accepted consequence of native long-form
- * chunking per R5 — the tradeoff is a bounded wait instead of a torn/partial
- * transcript. Whichever way the call resolves (finishes normally, is
- * rejected because it never started), `stop()` still runs exactly once so
- * partial state is finalized cleanly.
+ * **Abort.** `signal` is handed straight through to `transcribeFile`. A single
+ * long-form `transcribe()` call is atomic — transformers.js 4.2.0 has no
+ * mid-call cancellation hook — so a signal can only be honoured BEFORE a call
+ * starts. Ranging makes that meaningfully better than it was: the check now
+ * happens once per range rather than once per recording.
  *
  * `TranscriptSegment` (`transcriptionEngine.ts`) and `FinalSegment`
- * (`recordingCoordinator.ts`) are structurally identical —
- * `{ text, startMs, endMs }` — so segments pass straight through this
- * module with no mapping.
+ * (`recordingCoordinator.ts`) are structurally identical — `{ text, startMs,
+ * endMs }` — so segments pass straight through this module with no mapping.
  */
+import { DEFAULT_OVERLAP_MS, DEFAULT_SAMPLE_RATE } from './liveBlockDriver';
+import { commitSegments, offsetSegments, overlapTail, withLeadIn } from './rangeWindowing';
 import type { FinalSegment } from './recordingCoordinator';
+import type { PcmRange } from '../audio/pcmRangeSource';
 import type { TranscriptSegment } from '../worker/model/transcriptionEngine';
 
-/** Which step of the import is currently running — drives `App.tsx`'s progress screen copy (see U20b's brief: mirrors the `downloading` screen). */
+/**
+ * C2: how close `range.startMs` must land to `tailEndMs` to count as
+ * "contiguous with the previous range". `tailEndMs` is computed here as
+ * `range.startMs + (pcm.length / sampleRate) * 1000`, while the NEXT range's
+ * own `startMs` comes from an independent `Math.round(startSec * 1000)` in
+ * `pcmRangeSource.ts` — the two agree only when a range's decoded PCM is
+ * exactly its nominal length. Any real-world range that decodes a fraction
+ * short (an encoder gap, a truncated last packet, a resample that rounds
+ * down) leaves the two off by a fraction of a millisecond, and exact equality
+ * would then silently drop the lead-in with no log and no marker — precisely
+ * the truncation the overlap exists to prevent. Exact equality only
+ * accidentally expressed the real intent, "picks up seamlessly where the
+ * tail left off"; this tolerance expresses it directly. One sample at 16 kHz
+ * is 0.0625 ms, so 1 ms is comfortably above any rounding remainder and
+ * comfortably below any genuine gap.
+ */
+const CONTIGUOUS_TOLERANCE_MS = 1;
+
+/**
+ * Which step of a post-hoc run is currently running — drives `App.tsx`'s
+ * progress screen copy. `'decoding'` now covers opening the file and
+ * establishing its duration (on the app's own `.webm` that is a full-file
+ * cluster walk, because MediaRecorder writes no Cues), `'transcribing'` covers
+ * the ranges.
+ */
 export type ImportPhase = 'decoding' | 'transcribing';
 
 /**
- * The narrow slice of `RecordingCoordinator` this module drives — deliberately
- * not the concrete class, so a test fake needs neither a real `SessionStore`
- * nor a real `FileSink`. A real `RecordingCoordinator` instance satisfies
- * this structurally. `startRecorder`'s signature is narrowed to exactly what
- * this module ever passes (`() => null` — see file header for why an import
- * never has a `.webm` recorder). `handleFinal` is driven directly by this
- * module now (one call per returned segment) instead of arriving via a
- * worker `final` postMessage.
+ * The narrow slice of `RecordingCoordinator` a post-hoc run drives —
+ * deliberately not the concrete class, so a test fake needs neither a real
+ * `SessionStore` nor a real `FileSink`. A real `RecordingCoordinator` instance
+ * satisfies this structurally. `startRecorder`'s signature is narrowed to
+ * exactly what is ever passed (`() => null` — a post-hoc run has no live
+ * microphone, so no `.webm` audio writer opens for it).
  */
 export interface ImportPipelineCoordinator {
   start(startRecorder: () => null): Promise<void>;
@@ -90,68 +86,177 @@ export interface ImportPipelineCoordinator {
   handleFinal(segment: FinalSegment): Promise<void>;
 }
 
-export interface ImportPipelineDeps {
-  /** Decodes the picked file to 16 kHz mono PCM. Production: `blob => decodeAudioBlobTo16kMonoPcm(blob, { decode: createAudioContextDecoder() })` (`audioDecode.ts`). Any rejection here is surfaced as-is (see file header). */
-  decode: (blob: Blob) => Promise<Float32Array>;
+export interface RangeTranscriberDeps {
   /**
-   * Whole-file batch transcription — production: a thin wrapper over the
-   * worker's `transcribeFile(pcm)` (added in U5), returning segments with
-   * GLOBAL timestamps (offset from the start of the file, not per-window).
-   * Replaces the old `batchSink`/`runBatchTranscription` pairing entirely:
-   * one call in, all segments out.
+   * Long-form batch transcription of ONE range — production: a thin wrapper
+   * over the worker's `transcribeFile(pcm)`, returning segments with timestamps
+   * local to the buffer it was handed.
    */
   transcribeFile: (
     pcm: Float32Array,
     opts?: { onProgress?: (fraction: number) => void; signal?: AbortSignal },
   ) => Promise<TranscriptSegment[]>;
-  /** The recording lifecycle to open/close around the transcription — production: `App.tsx`'s existing `coordinatorRef.current` (KTD16: same output pipeline as live recording). */
-  coordinator: ImportPipelineCoordinator;
+  /** Where finished segments are written — production: `App.tsx`'s coordinator instance. */
+  coordinator: Pick<ImportPipelineCoordinator, 'handleFinal'>;
   /**
    * Mirrors each finished segment into the on-screen transcript store —
-   * production: `transcriptStoreRef.current.append`. Import segments no
-   * longer flow through the worker's `final` postMessage path (there is no
-   * paced feeder driving that anymore), so the display append happens HERE,
-   * right alongside the `coordinator.handleFinal` call for the same
-   * segment. Optional — a headless caller (e.g. these tests) may not have a
-   * display.
+   * production: `transcriptStoreRef.current.append`. Optional: a headless
+   * caller may have no display.
    */
   onSegment?: (segment: FinalSegment) => void;
-  /** Reports which step is running, for the progress screen's label. Called once per phase, in order (`'decoding'` then `'transcribing'`) — never called again after that. */
-  onPhase?: (phase: ImportPhase) => void;
-  /** Forwarded to `transcribeFile` — see that function's own 0..1 semantics. */
-  onProgress?: (fraction: number) => void;
-  /** Forwarded to `transcribeFile` — can only be honored PRE-CALL (see file header's Abort section). */
+  /** Transcription-only lead-in carried across range seams; defaults to the live driver's `DEFAULT_OVERLAP_MS`. */
+  overlapMs?: number;
+  /** 16 kHz mono everywhere; only a test needs otherwise. */
+  sampleRate?: number;
+  /** Forwarded to `transcribeFile` — honoured before each range starts (see file header). */
   signal?: AbortSignal;
 }
 
-/**
- * Runs one import end-to-end: decode → open the recording lifecycle →
- * whole-file transcribe → route every segment to the coordinator (and, if
- * given, the on-screen store) → close the lifecycle. Resolves once every
- * step (including the final `coordinator.stop()`) has completed; rejects
- * with whichever step failed first (decode, `coordinator.start()`, or
- * `transcribeFile`), always having still run `coordinator.stop()` first —
- * see file header.
- */
-export async function runImport(blob: Blob, deps: ImportPipelineDeps): Promise<void> {
-  try {
-    deps.onPhase?.('decoding');
-    const pcm = await deps.decode(blob);
+export interface RangeTranscriber {
+  /**
+   * Transcribes one range and routes its genuinely new segments to
+   * `onSegment` and `coordinator.handleFinal`, in time order. `onProgress`
+   * reports 0..1 WITHIN this range; the caller turns that into whole-run
+   * progress. An empty range is a no-op.
+   */
+  transcribeRange(range: PcmRange, onProgress?: (fraction: number) => void): Promise<void>;
+  /**
+   * C1(c): emits and clears whatever `pending` is still holding — the LAST
+   * range's segment that reached its buffer's own end, withheld in case a
+   * next range would hear it whole. There is no next range once the caller
+   * has finished the loop, so the caller MUST call this once after the last
+   * `transcribeRange`, or that final segment is lost rather than merely
+   * truncated. A no-op when nothing is pending.
+   */
+  flush(): Promise<void>;
+}
 
-    deps.onPhase?.('transcribing');
-    await deps.coordinator.start(() => null);
-    const segments = await deps.transcribeFile(pcm, {
-      onProgress: deps.onProgress,
-      signal: deps.signal,
-    });
-    for (const segment of segments) {
-      deps.onSegment?.(segment);
-      // Awaited: serializes the writes and lets stop()'s drain (see
-      // RecordingCoordinator.stop()) pick up every segment before the
-      // writers close.
-      await deps.coordinator.handleFinal(segment);
+/**
+ * Builds the per-range transcription step. The returned object carries the two
+ * pieces of state a seam needs — the previous range's overlap tail and the
+ * monotonic committed boundary — and nothing else.
+ */
+export function createRangeTranscriber(deps: RangeTranscriberDeps): RangeTranscriber {
+  const overlapMs = deps.overlapMs ?? DEFAULT_OVERLAP_MS;
+  const sampleRate = deps.sampleRate ?? DEFAULT_SAMPLE_RATE;
+
+  /** The previous range's trailing audio, prepended to the next range's buffer. */
+  let tail: Float32Array = new Float32Array(0);
+  /** Global ms up to which content has already been emitted — the dedup boundary. */
+  let committedUntilMs = 0;
+  /** Where `tail` ends on the recording's clock, so a non-contiguous range can discard it. */
+  let tailEndMs = 0;
+  /**
+   * C1(b): the previous range's segment(s) withheld by `commitSegments`'s
+   * defer window — reached that range's buffer end, so potentially
+   * truncated, but started within the tail this transcriber kept, so
+   * potentially recoverable. Resolved one range later, once it is known
+   * whether THIS range's lead-in let the engine hear it whole.
+   */
+  let pending: FinalSegment[] = [];
+
+  /** Routes one finished segment to `onSegment` and `coordinator.handleFinal` — shared by the per-range path and `flush()`/pending resolution below. */
+  const emit = async (segment: FinalSegment): Promise<void> => {
+    deps.onSegment?.(segment);
+    // Awaited: serializes the writes and lets `stop()`'s drain pick up
+    // every segment before the writers close. Not rethrown, though: a
+    // rejection here is a refused write (e.g. IndexedDB quota), already
+    // reported through `onPersistenceFailure` inside `handleFinal` itself
+    // — the caller's job is only to keep the writes in order, not to
+    // decide a single refused write ends an otherwise-fine run. The live
+    // path makes the same call at the same rejection (`App.tsx`'s
+    // `coordinatorRef.current?.handleFinal(segment).catch(() => {})`).
+    await deps.coordinator.handleFinal(segment).catch(() => {});
+  };
+
+  /**
+   * C1(b)/(c): emits whatever is in `pending` and clears it. Called whenever
+   * nobody is left to re-hear that audio — a non-contiguous or empty next
+   * range, or the run's very end (`flush()`) — because at that point the
+   * truncated version is strictly better than losing the sentence outright.
+   * `committedUntilMs` is advanced to cover it too, same as an ordinary
+   * commit, so a stray later segment over the same span still dedups against
+   * it.
+   */
+  const emitPending = async (): Promise<void> => {
+    for (const segment of pending) {
+      await emit(segment);
+      if (segment.endMs > committedUntilMs) committedUntilMs = segment.endMs;
     }
-  } finally {
-    await deps.coordinator.stop();
-  }
+    pending = [];
+  };
+
+  return {
+    async transcribeRange(range: PcmRange, onProgress?: (fraction: number) => void): Promise<void> {
+      if (range.pcm.length === 0) {
+        // A stretch that decoded to nothing. Its neighbours are no longer
+        // adjacent, so the lead-in would splice unrelated audio together —
+        // and for the same reason, nobody will ever re-hear the audio a
+        // withheld segment from before the gap was waiting on.
+        await emitPending();
+        tail = new Float32Array(0);
+        onProgress?.(1);
+        return;
+      }
+
+      const leadIn: Float32Array =
+        Math.abs(range.startMs - tailEndMs) < CONTIGUOUS_TOLERANCE_MS ? tail : new Float32Array(0);
+
+      if (leadIn.length > 0) {
+        // Contiguous WITH lead-in: the lead-in IS the withheld segment's
+        // audio, so this range's own transcription hears it again — whole
+        // this time — and emits it itself via the ordinary commit below.
+        // Discard the withheld copy rather than emit it twice.
+        pending = [];
+      } else {
+        // Non-contiguous, or contiguous with nothing kept as lead-in: no
+        // range is about to re-hear that audio, so the withheld segment is
+        // as complete as it will ever get. Emit it now, before this range's
+        // own segments, to keep output in time order.
+        await emitPending();
+      }
+
+      const buffer = withLeadIn(leadIn, range.pcm);
+      const bufferStartMs = range.startMs - (leadIn.length / sampleRate) * 1000;
+
+      // Taken BEFORE the engine call, not after: `transcribeFile` transfers the
+      // buffer's ownership to the worker, and with no lead-in that buffer IS
+      // `range.pcm`. Reading the tail afterwards would read a detached array and
+      // hand the next range a silently empty lead-in.
+      const nextTail = overlapTail(range.pcm, overlapMs, sampleRate);
+      const nextTailEndMs = range.startMs + (range.pcm.length / sampleRate) * 1000;
+      // The transcribed buffer's own end, on the global clock: `bufferStartMs`
+      // was pulled back by exactly `leadIn`'s duration, and `buffer`'s length
+      // grew by exactly that much, so the two cancel and the buffer ends
+      // where the range's own audio does — `nextTailEndMs`. That is also the
+      // defer window's cut point (C1(a)): a segment reaching this far in THIS
+      // transcription is potentially truncated by it.
+      const cutMs = nextTailEndMs;
+      // Where the tail this range is about to hand the NEXT range actually
+      // starts, globally — using `nextTail`'s real length rather than the
+      // nominal `overlapMs`, since `overlapTail` clamps to what the range
+      // actually has (a range shorter than `overlapMs` yields a shorter
+      // tail). A segment starting before this is only partially covered by
+      // that lead-in, so withholding it would risk losing the part outside
+      // it for good.
+      const leadInStartMs = nextTailEndMs - (nextTail.length / sampleRate) * 1000;
+
+      const local = await deps.transcribeFile(buffer, { onProgress, signal: deps.signal });
+      const global = offsetSegments(local, bufferStartMs);
+      const committed = commitSegments(global, committedUntilMs, { cutMs, leadInStartMs });
+      committedUntilMs = committed.committedUntilMs;
+
+      for (const block of committed.blocks) {
+        await emit(block);
+      }
+
+      pending = committed.deferred;
+      tail = nextTail;
+      tailEndMs = nextTailEndMs;
+    },
+
+    async flush(): Promise<void> {
+      await emitPending();
+    },
+  };
 }

@@ -21,15 +21,12 @@
  * truncated or mis-heard with too little trailing context — gets a second,
  * better-contexted chance in the next window. But naively emitting every
  * segment from every window would then emit that boundary content TWICE.
- * `commitSegments` fixes this with TIMESTAMP-based dedup rather than fuzzy
- * text-diffing: Whisper's timestamps are real audio-relative positions, so
- * a segment re-transcribed in two consecutive windows lands at ~the same
- * GLOBAL time in both. Tracking a monotonic `committedUntilMs` boundary and
- * only emitting segments whose midpoint falls at or after it means the
- * overlap region's content is emitted from whichever window transcribes it
- * FIRST (i.e., the earlier window's tail) and silently skipped when the next
- * window re-transcribes the identical timespan — no string comparison, no
- * brittle "does this text roughly match" heuristic.
+ *
+ * That handling now lives in `rangeWindowing.ts` (plan 011, KTD7), because the
+ * ranged post-hoc path has the identical problem at its range seams and a
+ * second implementation of it would drift. `offsetSegments` and
+ * `commitSegments` are re-exported here so this driver's public surface — and
+ * its tests — are unchanged by the move; see that file for the rationale.
  *
  * Realitäts-Grenze: everything here is pure logic + injected fakes (timers,
  * `transcribe`, `emitBlock`) — there is no GPU/model/worker access in this
@@ -40,6 +37,7 @@
  * backlog behavior) is the U8 manual milestone, not this unit.
  */
 import type { TranscribeOptions, TranscriptSegment } from '../worker/model/transcriptionEngine';
+import { commitSegments, offsetSegments } from './rangeWindowing';
 import type { FinalSegment } from './recordingCoordinator';
 
 /** 16 kHz mono PCM everywhere (CLAUDE.md) — the fixed sample rate assumed by every ms<->sample conversion below. */
@@ -52,55 +50,10 @@ export const DEFAULT_OVERLAP_MS = 2_000;
 export const DEFAULT_TICK_INTERVAL_MS = 1_000;
 
 /**
- * Adds `windowStartMs` to every segment's `startMs`/`endMs`, turning
- * Whisper's window-LOCAL timestamps (0-based within the transcribed buffer)
- * into GLOBAL (whole-recording) timestamps. Pure — no side effects, no
- * dependency on driver state.
+ * Moved to `rangeWindowing.ts` and re-exported here: this driver is still a
+ * consumer, and the ranged post-hoc path is now the second one (KTD7).
  */
-export function offsetSegments(local: TranscriptSegment[], windowStartMs: number): TranscriptSegment[] {
-  return local.map((segment) => ({
-    text: segment.text,
-    startMs: segment.startMs + windowStartMs,
-    endMs: segment.endMs + windowStartMs,
-  }));
-}
-
-/**
- * The overlap-dedup core (see this file's header comment for the full
- * rationale). Given a window's segments already converted to GLOBAL
- * timestamps, keeps only the segments that represent genuinely NEW content —
- * i.e. whose MIDPOINT (`(startMs + endMs) / 2`) falls at or after
- * `committedUntilMs`. A segment whose midpoint is still before that boundary
- * is content the driver already committed from an earlier window's tail (the
- * overlap region re-transcribed); dropping it by timestamp rather than by
- * comparing text is what makes this dedup robust to Whisper re-wording or
- * re-punctuating the same audio slightly differently on a second pass.
- *
- * After collecting the kept segments (in their original order), advances
- * `committedUntilMs` to the maximum `endMs` among them — the new boundary
- * for the NEXT call. If nothing was kept (e.g. the whole window still falls
- * inside the already-committed region), `committedUntilMs` is returned
- * unchanged; there is nothing new to advance past.
- *
- * Pure — no side effects; caller decides what to do with `blocks` (emit
- * them) and `committedUntilMs` (store it for the next tick).
- */
-export function commitSegments(
-  globalSegments: TranscriptSegment[],
-  committedUntilMs: number,
-): { blocks: FinalSegment[]; committedUntilMs: number } {
-  const blocks: FinalSegment[] = [];
-  let maxEndMs = committedUntilMs;
-
-  for (const segment of globalSegments) {
-    const midpointMs = (segment.startMs + segment.endMs) / 2;
-    if (midpointMs < committedUntilMs) continue; // already-committed overlap region — a duplicate of earlier output
-    blocks.push({ text: segment.text, startMs: segment.startMs, endMs: segment.endMs });
-    if (segment.endMs > maxEndMs) maxEndMs = segment.endMs;
-  }
-
-  return { blocks, committedUntilMs: blocks.length > 0 ? maxEndMs : committedUntilMs };
-}
+export { commitSegments, offsetSegments } from './rangeWindowing';
 
 /**
  * Drops leading samples of `pcm` older than `keepFromMs`, returning the

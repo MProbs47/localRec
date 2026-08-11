@@ -75,12 +75,12 @@ class FakeFileHandle implements FallbackFileHandle {
   }
 
   async createWritable(options: { keepExistingData: boolean }): Promise<WritableFileStreamLike> {
-    if (!options.keepExistingData) {
-      throw new Error('test fake only supports keepExistingData: true (that is what the plan requires)');
-    }
     this.createWritableCalls++;
-    // The swap starts as a copy of the committed file (keepExistingData).
-    let swap = this.#committed.slice();
+    // keepExistingData: true copies the committed file into the swap (normal
+    // append-mode reopen); keepExistingData: false (Fix A1's truncate) starts
+    // the swap empty, so an immediate close() with no writes commits an empty
+    // file — exactly the real Chromium truncate-via-swap mechanic.
+    let swap = options.keepExistingData ? this.#committed.slice() : new Uint8Array(0);
     return {
       write: async (params) => {
         if (this.failNextWrite) {
@@ -125,9 +125,18 @@ class FakeDirectoryHandle implements DirectoryHandleLike {
     this.requestResult = options.requestResult ?? 'granted';
   }
 
-  async getFileHandle(name: string): Promise<FileHandleLike> {
+  async getFileHandle(name: string, options?: { create?: boolean }): Promise<FileHandleLike> {
     let handle = this.files.get(name);
     if (!handle) {
+      // Matches the real `FileSystemDirectoryHandle.getFileHandle`: without
+      // `{ create: true }` a missing name is a NotFoundError rejection, not an
+      // auto-vivified empty file — Fix A2's `readFile` depends on telling
+      // "never written here" apart from a real read failure via exactly this.
+      if (!options?.create) {
+        const err = new Error(`NotFoundError: no file named "${name}" in this fake directory`);
+        err.name = 'NotFoundError';
+        throw err;
+      }
       handle = new FakeFileHandle();
       this.files.set(name, handle);
     }
@@ -448,6 +457,132 @@ describe('FileSystemAccessSink: append position bookkeeping (test scenario 3)', 
 });
 
 // ============================================================================
+// openFile({truncate: true}) (Fix A1, plan 011): a fixed output name
+// (DEFAULT_BASE_NAME) is not per-session-unique, so without an explicit
+// truncate a second recording into the same folder/fallback would
+// concatenate onto a previous one's bytes — fatal for `.webm` (mediabunny
+// demuxes only the FIRST WebM document in a file). Covers both sinks, the
+// unchanged append default, and the degrade path's explicit non-truncation.
+// ============================================================================
+
+describe('openFile({truncate: true}) (Fix A1)', () => {
+  it('FileSystemAccessSink: without options, openFile still appends — unchanged default', async () => {
+    const dir = new FakeDirectoryHandle();
+    const sink = new FileSystemAccessSink(dir, undefined, commitByCountOnly(8));
+
+    const first = await sink.openFile('session.txt');
+    await first.append(encode('first|'));
+    await first.close();
+
+    const second = await sink.openFile('session.txt'); // no options -> append, exactly like before this fix
+    await second.append(encode('second'));
+    await second.close();
+
+    expect(decode(dir.files.get('session.txt')!.bytes)).toBe('first|second');
+  });
+
+  it('FileSystemAccessSink: {truncate: true} empties a previously-written file before the new session appends', async () => {
+    const dir = new FakeDirectoryHandle();
+    // Two separate sink instances over the SAME folder — exactly what two
+    // successive RecordingCoordinator.start() calls produce (each calls
+    // createSink() fresh; the folder/its files are what persists).
+    const sinkA = new FileSystemAccessSink(dir, undefined, commitByCountOnly(8));
+    const fileA = await sinkA.openFile('transkript.webm');
+    await fileA.append(encode('meeting-A-bytes'));
+    await fileA.close();
+    expect(decode(dir.files.get('transkript.webm')!.bytes)).toBe('meeting-A-bytes');
+
+    const sinkB = new FileSystemAccessSink(dir, undefined, commitByCountOnly(8));
+    const fileB = await sinkB.openFile('transkript.webm', { truncate: true });
+    await fileB.append(encode('meeting-B-bytes'));
+    await fileB.close();
+
+    // Meeting A's bytes are gone, not concatenated in front of B's — the
+    // whole point: the file IS meeting B now, by construction.
+    expect(decode(dir.files.get('transkript.webm')!.bytes)).toBe('meeting-B-bytes');
+  });
+
+  it('FallbackSink: {truncate: true} empties a previously-written OPFS file before the new session appends', async () => {
+    const { opener, handles } = fakeFallbackFileOpener();
+    const sinkA = new FallbackSink(opener);
+    const fileA = await sinkA.openFile('transkript.webm');
+    await fileA.append(encode('meeting-A-bytes'));
+    await fileA.close();
+
+    // A fresh FallbackSink over the SAME opener/handles — the OPFS file
+    // itself survives a reload, unlike the sink object wrapping it.
+    const sinkB = new FallbackSink(opener);
+    const fileB = await sinkB.openFile('transkript.webm', { truncate: true });
+    await fileB.append(encode('meeting-B-bytes'));
+    await fileB.close();
+
+    expect(decode(handles.get('transkript.webm')!.bytes)).toBe('meeting-B-bytes');
+  });
+
+  /**
+   * `FallbackSink` caches one writer per name and hands the SAME one back on a
+   * reopen — correct for the live `.txt`/`.srt` writers, but it would defeat
+   * truncate for the one-shot speaker export, which reopens the same name to
+   * write the whole document again ("Neu erkennen"). A truncating reopen
+   * therefore closes the cached writer and replaces it.
+   */
+  it('FallbackSink: a truncating reopen of an already-open name replaces it instead of appending', async () => {
+    const { opener, handles } = fakeFallbackFileOpener();
+    const sink = new FallbackSink(opener);
+
+    const first = await sink.openFile('transkript-sprecher.txt', { truncate: true });
+    await first.append(encode('erste-erkennung'));
+    await first.close();
+
+    const second = await sink.openFile('transkript-sprecher.txt', { truncate: true });
+    expect(second).not.toBe(first); // not the cached writer, which would append
+    await second.append(encode('zweite-erkennung'));
+    await second.close();
+
+    expect(decode(handles.get('transkript-sprecher.txt')!.bytes)).toBe('zweite-erkennung');
+    // Still reachable through the sink's own read/download path.
+    expect(await (await sink.readFile('transkript-sprecher.txt')).text()).toBe('zweite-erkennung');
+  });
+
+  it('FallbackSink: without options, openFile still appends — unchanged default', async () => {
+    const { opener, handles } = fakeFallbackFileOpener();
+    const sink = new FallbackSink(opener);
+    const first = await sink.openFile('session.txt');
+    await first.append(encode('first|'));
+    await first.close();
+
+    expect(decode(handles.get('session.txt')!.bytes)).toBe('first|');
+  });
+
+  /**
+   * The degrade path (`FileSystemAccessSink.#openFallbackFile`) must NEVER
+   * truncate: it is rerouting an in-progress recording's writes, not opening
+   * a new one, and the fallback file it opens may already hold bytes from an
+   * EARLIER degrade this same session replayed there. Truncating on open
+   * would discard those already-replayed bytes out from under the reroute.
+   */
+  it('the degrade path never truncates the fallback file — pre-existing fallback bytes survive the reroute', async () => {
+    const dir = new FakeDirectoryHandle();
+    const { opener, handles } = fakeFallbackFileOpener();
+    // Pre-seed the fallback file as if an earlier degrade already wrote to it.
+    const preHandle = new FakeFileHandle();
+    const seed = await preHandle.createWritable({ keepExistingData: true });
+    await seed.write({ type: 'write', position: 0, data: encode('earlier-fallback-bytes|') });
+    await seed.close();
+    handles.set('session.txt', preHandle);
+
+    const sink = new FileSystemAccessSink(dir, opener, commitByCountOnly(1));
+    const file = await sink.openFile('session.txt');
+    dir.files.get('session.txt')!.failNextWrite = true;
+    await file.append(encode('new-chunk')); // triggers a degrade -> #openFallbackFile -> FallbackSink.openFile(name), no options
+
+    expect(sink.degraded).toBe(true);
+    const downloads = await sink.collectFallbackDownloads();
+    expect(decode(new Uint8Array(await downloads.get('session.txt')!.arrayBuffer()))).toBe('earlier-fallback-bytes|new-chunk');
+  });
+});
+
+// ============================================================================
 // R7 Grenzfall (test scenario 4): revoked permission -> clean fallback,
 // no data loss, at both the router level and mid-session.
 // ============================================================================
@@ -503,6 +638,91 @@ describe('R7 Grenzfall: revoked permission -> clean fallback, no data loss', () 
     const fallbackText = decode(new Uint8Array(await downloads.get('session.txt')!.arrayBuffer()));
     expect(fallbackText).toBe('failed-chunk|after-degrade');
     expect(handles.get('session.txt')).toBeDefined();
+  });
+
+  /**
+   * Fix A2. The read-back (plan 011, U1 step 12) has to answer with what was
+   * actually recorded, and after a mid-session degrade the two halves live in
+   * two places, truncated at OPPOSITE ends: the folder copy is intact from
+   * byte 0 but stops at the moment of the failure (missing the tail); the
+   * fallback holds only what `#degrade()` replayed — `#uncommitted` — because
+   * `#degrade()` opens a brand-new fallback file and never copies the
+   * folder's already-committed bytes into it, so the fallback is missing the
+   * HEAD (no EBML header — not decodable on its own). Preferring one source
+   * over the other (the old rule here) loses whichever half that source
+   * doesn't have; concatenating folder-then-fallback is the only reading that
+   * reconstructs the actual recording.
+   */
+  it('readFile concatenates the folder\'s committed prefix with the fallback\'s degrade-onward bytes, in order', async () => {
+    const dir = new FakeDirectoryHandle();
+    const { opener } = fakeFallbackFileOpener();
+    const sink = new FileSystemAccessSink(dir, opener, commitByCountOnly(1));
+    const file = await sink.openFile('audio.webm');
+
+    await file.append(encode('before|'));
+    dir.files.get('audio.webm')!.failNextWrite = true;
+    await file.append(encode('after-degrade'));
+    await file.close();
+
+    expect(sink.degraded).toBe(true);
+    // The folder copy really is short — this is exactly why concatenation,
+    // not a single winner, is required.
+    expect(decode(dir.files.get('audio.webm')!.bytes)).toBe('before|');
+    expect(decode(new Uint8Array(await (await sink.readFile('audio.webm')).arrayBuffer()))).toBe('before|after-degrade');
+  });
+
+  it('readFile falls through to the folder for a file that never degraded, even in a session where another one did', async () => {
+    const dir = new FakeDirectoryHandle();
+    const { opener } = fakeFallbackFileOpener();
+    const sink = new FileSystemAccessSink(dir, opener, commitByCountOnly(1));
+
+    const degraded = await sink.openFile('session.txt');
+    await degraded.append(encode('a'));
+    dir.files.get('session.txt')!.failNextWrite = true;
+    await degraded.append(encode('b'));
+
+    const healthy = await sink.openFile('audio.webm');
+    await healthy.append(encode('whole recording'));
+    await healthy.close();
+
+    expect(sink.degraded).toBe(true);
+    expect(decode(new Uint8Array(await (await sink.readFile('audio.webm')).arrayBuffer()))).toBe('whole recording');
+  });
+
+  it('readFile returns fallback-only bytes when the folder copy has become unreachable (handle gone) but the fallback holds everything written', async () => {
+    const dir = new FakeDirectoryHandle();
+    const { opener } = fakeFallbackFileOpener();
+    const sink = new FileSystemAccessSink(dir, opener, commitByCountOnly(1));
+    const file = await sink.openFile('session.txt');
+
+    dir.files.get('session.txt')!.failNextWrite = true;
+    await file.append(encode('only-in-fallback'));
+    expect(sink.degraded).toBe(true);
+
+    // Simulate the folder handle going away entirely (the file header's "handle
+    // gone" degrade trigger) — `getFileHandle` without `{create:true}` now
+    // NotFoundErrors for this name, so the folder source contributes nothing.
+    dir.files.delete('session.txt');
+
+    const result = await sink.readFile('session.txt');
+    expect(decode(new Uint8Array(await result.arrayBuffer()))).toBe('only-in-fallback');
+  });
+
+  it('readFile still throws when neither the folder nor the fallback ever held that name', async () => {
+    const dir = new FakeDirectoryHandle();
+    const sink = new FileSystemAccessSink(dir, undefined, commitByCountOnly(8));
+    await expect(sink.readFile('never-written.txt')).rejects.toThrow();
+  });
+
+  it('a genuine folder read failure (not "absent") still propagates rather than being swallowed as "try the fallback"', async () => {
+    const dir = new FakeDirectoryHandle();
+    const boom = new Error('permission revoked mid-read');
+    dir.getFileHandle = async () => {
+      throw boom;
+    };
+    const sink = new FileSystemAccessSink(dir, undefined, commitByCountOnly(8));
+
+    await expect(sink.readFile('session.txt')).rejects.toBe(boom);
   });
 
   it('a failing periodic close() also degrades, replaying the whole uncommitted window to the fallback (no data loss)', async () => {
@@ -637,6 +857,16 @@ describe('FallbackSink (R7/AE1: internal crash-safe collection + end-of-session 
 
     await file.close();
     expect(decode(handle.bytes)).toBe('xxxxxxx');
+  });
+
+  it('readFile hands back a committed file — the read-back the post-hoc pass uses instead of an in-memory copy', async () => {
+    const { opener } = fakeFallbackFileOpener();
+    const sink = new FallbackSink(opener);
+    const file = await sink.openFile('audio.webm');
+    await file.append(encode('recording'));
+    await file.close();
+
+    expect(decode(new Uint8Array(await (await sink.readFile('audio.webm')).arrayBuffer()))).toBe('recording');
   });
 
   it('a write failure on the fallback propagates to the caller — there is nowhere further to degrade to', async () => {

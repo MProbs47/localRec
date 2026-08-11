@@ -27,6 +27,14 @@
  * Lösung"). The transcript is mirrored to both the files (export truth) and
  * `SessionStore` (crash recovery) on purpose — those serve different jobs.
  *
+ * That single audio channel became load-bearing beyond crash recovery with
+ * plan 011: the `.webm` this coordinator writes is now also what the post-hoc
+ * pipeline READS BACK, a range at a time, when a recording is transcribed or
+ * diarized after the fact. So it is not merely a backstop that happens to
+ * exist — it is the recording's one durable copy and the pipeline's one input,
+ * which is exactly why a second channel would be worse than useless and why a
+ * failed write here must reach the user rather than being swallowed (R22).
+ *
  * Realitäts-Grenze: `createSink` (`showDirectoryPicker`), `startRecorder`
  * (`MediaRecorder`) and the real OPFS behind the sink cannot run under
  * Vitest — they are injected, so the ordering/lifecycle logic here is tested
@@ -72,6 +80,19 @@ export interface RecordingCoordinatorDeps {
   /** Injectable timers (tests). Default to `window.setInterval`/`clearInterval`. */
   setIntervalImpl?: (handler: () => void, ms: number) => number;
   clearIntervalImpl?: (id: number) => void;
+  /**
+   * A failure to PERSIST — an audio chunk or a transcript segment that could
+   * not be written (R22). Both sites used to drop these on the floor: the audio
+   * write was `void`-ed fire-and-forget and the segment write had an empty
+   * catch. A recording that is no longer being written while the run happily
+   * continues is exactly the failure this hook exists to make impossible, so it
+   * reports WHILE it is happening rather than at the end.
+   *
+   * The coordinator keeps going either way: a refused write must not end a
+   * recording that is otherwise fine, which is why this is a report and not a
+   * throw.
+   */
+  onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void;
 }
 
 export const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
@@ -101,6 +122,8 @@ export class RecordingCoordinator {
   #txt: TxtWriter | null = null;
   #srt: SrtWriter | null = null;
   #audio: AudioWriter | null = null;
+  /** Whether THIS session opened a `.webm` at all — `#audio` is cleared by `stop()`, and the read-back happens after that. */
+  #wroteAudio = false;
   #recorder: RecorderHandle | null = null;
   #sessionId: string | null = null;
   #outputName: string | null = null;
@@ -167,6 +190,49 @@ export class RecordingCoordinator {
   }
 
   /**
+   * The recording this coordinator just wrote, read back from the `.webm` file
+   * (plan 011, U1 step 12 — R1/R16).
+   *
+   * **Why read it back rather than keep it.** The caller used to assemble the
+   * post-hoc input from every `MediaRecorder` chunk it had teed into an array
+   * as they arrived. That array is the whole recording in memory: for a four
+   * hour session it is hundreds of megabytes held for the entire run, and it is
+   * precisely the allocation R1 exists to remove. The bytes are already on
+   * disk, written chunk by chunk as the recording happened, so the file IS the
+   * recording — and reading it back is what makes the ranged reader's memory
+   * bound apply to the app's OWN recordings and not just to imports.
+   *
+   * **"The file IS the recording" is not free (Fix A1).** `#base` is the fixed
+   * `DEFAULT_BASE_NAME`, not a per-session-unique name, and both sinks open in
+   * append mode by default — so without help, a SECOND recording into the same
+   * folder/fallback would append its bytes onto whatever the FIRST one left in
+   * `<base>.webm`, and this read-back would hand the post-hoc pipeline the
+   * first recording's audio (mediabunny demuxes only the first WebM document
+   * in a file) mislabeled as the second. `start()` closes that gap by opening
+   * the `.webm` with `{ truncate: true }` (see there), so this method's
+   * guarantee actually holds: whatever is at `<base>.webm` when this runs was
+   * written entirely by THIS session, because nothing else could still be in
+   * front of it. The price is explicit: a second recording into the same
+   * folder overwrites the first recording's `.webm` — but the first's bytes,
+   * concatenated behind the second's without truncation, were never
+   * independently decodable anyway, so nothing reachable is actually lost.
+   *
+   * `null` only when no recorder ever ran (no `MediaRecorder`, or the
+   * imported-file path) — there is genuinely no audio then. A `.webm` that WAS
+   * written and cannot be read back rejects: the plan makes that a stop
+   * condition, because the alternative is falling back to the in-memory copy
+   * this replaced, which would keep the allocation alive for the one case where
+   * everything else already went wrong.
+   *
+   * Call it only after `stop()` has resolved: the writers commit on close, so a
+   * read before that is missing the tail.
+   */
+  async readRecordedAudio(): Promise<Blob | null> {
+    if (!this.#sink || !this.#wroteAudio) return null;
+    return this.#sink.readFile(`${this.#base}.webm`);
+  }
+
+  /**
    * Opens output + persistence + wake lock for a new recording and starts the
    * audio recorder. The sink is opened first so a `showDirectoryPicker()`
    * inside `createSink` still sees the caller's user gesture. Rejects (leaving
@@ -182,6 +248,17 @@ export class RecordingCoordinator {
    * output. Identical behavior to before whenever a recorder DOES start (the
    * `.webm` file still opens, still receives every chunk) — this is purely
    * additive for the no-recorder case.
+   *
+   * **Fix A1: every file this session opens is `{ truncate: true }`.** `#base`
+   * never changes across recordings, so an append-mode open would silently
+   * grow this recording onto whatever a PREVIOUS recording into the same
+   * folder left in that name. For the `.webm` that is a correctness bug — the
+   * wrong recording is read back, see `readRecordedAudio`'s doc. For
+   * `.txt`/`.srt` it is milder but still wrong output: two transcripts back to
+   * back in one file, with nothing marking where one recording ends and the
+   * next begins. One rule for all three is also one rule to remember: what is
+   * in the output folder under this base name belongs to the recording that
+   * just ran.
    */
   async start(startRecorder: RecorderStarter): Promise<void> {
     // Aggregate guard: a new recording is only legal from a settled phase, and
@@ -197,9 +274,15 @@ export class RecordingCoordinator {
       const sink = await this.#deps.createSink();
       this.#sink = sink;
       this.#outputName = sink.name ?? null;
+      // truncate: true, exactly like the `.webm` below (Fix A1): `#base` never
+      // changes, so an append-mode open would grow this session's transcript
+      // onto whatever a PREVIOUS recording into the same folder left there.
+      // Unlike the audio that stayed merely readable rather than correct — two
+      // transcripts back to back in one file, with nothing marking where one
+      // recording ends and the next begins.
       const [txtFile, srtFile] = await Promise.all([
-        sink.openFile(`${this.#base}.txt`),
-        sink.openFile(`${this.#base}.srt`),
+        sink.openFile(`${this.#base}.txt`, { truncate: true }),
+        sink.openFile(`${this.#base}.srt`, { truncate: true }),
       ]);
       this.#txt = new TxtWriter(txtFile);
       this.#srt = new SrtWriter(srtFile);
@@ -210,11 +293,23 @@ export class RecordingCoordinator {
       // null` on purpose (there is no live mic to capture). Only open the
       // `.webm` file once there is actually a recorder writing to it.
       this.#recorder = startRecorder((blob) => {
-        void this.#audio?.writeChunk(blob);
+        // Not fire-and-forget any more (R22): a chunk the disk refused means
+        // the recording is no longer being saved, and the user has to learn
+        // that while there is still a recording to rescue.
+        void this.#audio?.writeChunk(blob).catch((error: unknown) => {
+          this.#deps.onPersistenceFailure?.({ what: 'audio', error });
+        });
       });
+      this.#wroteAudio = false;
       if (this.#recorder) {
-        const webmFile = await sink.openFile(`${this.#base}.webm`);
+        // truncate: true (Fix A1) — see the U20b addendum above and
+        // `readRecordedAudio`'s doc: `#base` is fixed, so without this a
+        // second recording into the same folder would append onto (not
+        // replace) the previous one's `.webm`, and the read-back would return
+        // the WRONG recording.
+        const webmFile = await sink.openFile(`${this.#base}.webm`, { truncate: true });
         this.#audio = new AudioWriter(webmFile);
+        this.#wroteAudio = true;
       }
 
       // Persistence: open the crash-recoverable session.
@@ -259,7 +354,12 @@ export class RecordingCoordinator {
     // own promise so a direct `await handleFinal(...)` still sees this write's
     // result (the unit tests rely on that).
     const done = this.#writeChain.then(() => this.#writeSegment(segment));
-    this.#writeChain = done.catch(() => {});
+    this.#writeChain = done.catch((error: unknown) => {
+      // Keeps the chain non-rejecting so one failed write cannot break the
+      // drain — but the failure is reported rather than swallowed (R22). The
+      // caller's own `done` still rejects, so an awaiting caller is unaffected.
+      this.#deps.onPersistenceFailure?.({ what: 'transcript', error });
+    });
     return done;
   }
 
@@ -332,6 +432,13 @@ export class RecordingCoordinator {
         // it; the wake lock is still released and the phase still settles below.
         // eslint-disable-next-line no-console
         console.error('[recording] durable flush/close failed on stop — session left recoverable:', error);
+        // Reported on the SAME channel as the two live write paths, not only to
+        // the console. This is the last thing that happens to a recording, so
+        // "the tail was not saved" is exactly the moment a user still has the
+        // chance to do something about it — and the console is not a channel a
+        // user reads. The two `handleFinal`/chunk paths have reported here all
+        // along; this one being console-only was the inconsistency.
+        this.#deps.onPersistenceFailure?.({ what: 'transcript', error });
       }
     }
 

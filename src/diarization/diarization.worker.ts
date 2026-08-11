@@ -1,10 +1,19 @@
 /**
  * U15 diarization worker (KTD13/KTD15) — the composition root that wires the
  * REAL models behind `PyannoteWeSpeakerEngine` and exposes a tiny Comlink
- * surface (`initialize` / `diarizeAudio`). Post-hoc only: the main thread runs
- * this AFTER stop/import (U18/U21), when live inference is done and there is no
- * GPU contention (KTD15) — so a plain Comlink return (not a raw block stream)
- * is all this needs.
+ * surface. Post-hoc only: the main thread runs this AFTER stop/import
+ * (U18/U21), when live inference is done and there is no GPU contention
+ * (KTD15) — so a plain Comlink return (not a raw block stream) is all this
+ * needs.
+ *
+ * **The ranged surface is a trio, not one call** (plan 011, U4). Ranges are
+ * produced on the main thread while `segment`/`embedBatch` live only here, and
+ * an async iterable does not cross Comlink — so the accumulation lives in this
+ * worker's scope: `beginRangedDiarization` resets it, `segmentAndEmbedRange`
+ * adds one range's segments (already offset onto the recording's clock), and
+ * `finishDiarization` clusters over all of them at once (KTD6). The reset is
+ * explicit because this worker outlives a run: a second run that inherited the
+ * first's embeddings would report the wrong speakers with no visible cause.
  *
  * This file holds the two model integrations the rest of the diarization code
  * is deliberately kept free of, so they live in exactly one place:
@@ -49,7 +58,12 @@ import { AutoModelForAudioFrameClassification, AutoProcessor, type ProgressCallb
 import { PyannoteWeSpeakerEngine } from './pyannoteWeSpeakerEngine';
 import { PYANNOTE_SEGMENTATION_MODEL_ID, type RawSpeechRegion } from './segmentation';
 import { WeSpeakerEmbedder, WESPEAKER_MODEL_ID, type OrtSessionLike, type OrtTensorLike } from './embedding';
-import { diarize, type DiarizeOptions } from './diarize';
+import {
+  createRangedDiarizer,
+  type FinishDiarizationOptions,
+  type RangedDiarizerOptions,
+} from './diarize';
+import { createRunTokenGate, type DiarizationRunToken } from './runToken';
 import type { SpeakerTimeline } from './types';
 import { buildHfResolveUrl } from '../storage/modelCache';
 import { fetchOrtModelCached } from '../storage/ortModelCache';
@@ -154,10 +168,14 @@ const engine = new PyannoteWeSpeakerEngine({
 });
 
 export interface DiarizationWorkerApi {
-  /** Loads both diarization models (reports combined 0..1 progress). Idempotent-ish: safe to call once before the first diarizeAudio. */
+  /** Loads both diarization models (reports combined 0..1 progress). Idempotent-ish: safe to call once before the first range. */
   initialize(onProgress: (fraction: number) => void): Promise<void>;
-  /** Runs the full post-hoc pipeline over one decoded 16 kHz mono recording → global speaker timeline. */
-  diarizeAudio(pcm: Float32Array, options: DiarizeOptions): Promise<SpeakerTimeline>;
+  /** Starts a ranged run, discarding whatever a previous run left behind, and returns that run's token. */
+  beginRangedDiarization(options?: RangedDiarizerOptions): Promise<DiarizationRunToken>;
+  /** Segments and embeds one range of the run `token` names, offsetting its segments by `rangeStartMs` onto the recording's clock. */
+  segmentAndEmbedRange(token: DiarizationRunToken, pcm: Float32Array, rangeStartMs: number): Promise<void>;
+  /** Clusters every range accumulated for the run `token` names and returns the speaker timeline (KTD6). */
+  finishDiarization(token: DiarizationRunToken, options: FinishDiarizationOptions): Promise<SpeakerTimeline>;
 }
 
 /**
@@ -174,6 +192,16 @@ function stageError(stage: string, error: unknown): Error {
   return new Error(head + tail);
 }
 
+/**
+ * The current ranged run's accumulation. Worker-scoped because the worker
+ * outlives a run; replaced wholesale by `beginRangedDiarization`, never reused
+ * across runs.
+ */
+let rangedRun = createRangedDiarizer(engine);
+
+/** Which run `rangedRun` belongs to — see `runToken.ts` for the confusion this prevents. */
+const runs = createRunTokenGate();
+
 const api: DiarizationWorkerApi = {
   async initialize(onProgress) {
     try {
@@ -182,18 +210,31 @@ const api: DiarizationWorkerApi = {
       throw stageError('initialize', error);
     }
   },
-  async diarizeAudio(pcm, options) {
+  async beginRangedDiarization(options) {
+    rangedRun = createRangedDiarizer(engine, options);
+    return runs.next();
+  },
+  async segmentAndEmbedRange(token, pcm, rangeStartMs) {
+    runs.require(token, 'segmentAndEmbedRange');
     try {
-      return await diarize(pcm, engine, options);
+      await rangedRun.segmentAndEmbedRange(pcm, rangeStartMs);
     } catch (error) {
-      throw stageError(`diarizeAudio(pcm=${pcm.length})`, error);
+      throw stageError(`segmentAndEmbedRange(pcm=${pcm.length}, startMs=${rangeStartMs})`, error);
+    }
+  },
+  async finishDiarization(token, options) {
+    runs.require(token, 'finishDiarization');
+    try {
+      return rangedRun.finish(options);
+    } catch (error) {
+      throw stageError('finishDiarization', error);
     }
   },
 };
 
 // #11: give an escaped throw / unawaited rejection a diagnosable log line
-// instead of a silent stall. (diarizeAudio already wraps its own failures into
-// a rejected RPC via stageError; these catch anything outside that path.)
+// instead of a silent stall. (Each API method already wraps its own failures
+// into a rejected RPC via stageError; these catch anything outside that path.)
 self.addEventListener('error', (event) => {
   // eslint-disable-next-line no-console
   console.error('[diarization.worker] uncaught error:', event.message ?? event);

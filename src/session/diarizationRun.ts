@@ -1,24 +1,25 @@
 /**
- * The shared post-hoc annotation pipeline (KTD16) that BOTH entry points use:
- * live recording after stop (U18) and file import after batch transcription
- * (U21). Both converge here — the only difference is the source of the audio
- * (a decoded PCM the import path already holds, or the recorded `.webm` the
- * live path must decode first).
+ * The shared post-hoc annotation wrapper (KTD16) that BOTH entry points use:
+ * an import, whose speaker pass rides along on the same range pass as the
+ * transcription (R2), and a meeting's on-demand "Sprecher erkennen", which runs
+ * a second pass of its own (R17). Both converge here — the only difference is
+ * where the timeline came from, which is why this module takes a `runPass`
+ * thunk rather than audio.
  *
- * decode?(→pcm) → worker.initialize(download models) → worker.diarizeAudio
- * (segment→embed→cluster) → align the transcript against the speaker timeline.
- * The diarization worker is INJECTED (a Comlink proxy in the app), so this
- * whole orchestration is unit-testable with a fake worker — no models, no GPU.
+ * worker.initialize(download models) → one ranged pass (segment→embed per
+ * range, cluster once at the end) → align the transcript against the speaker
+ * timeline. Everything model-shaped is INJECTED, so this orchestration is
+ * unit-testable with plain fakes — no models, no GPU, no audio.
  *
- * SD-3 (graceful): any failure — models absent/undownloaded, decode error,
- * inference error — resolves to `diarized: false` with every segment's speaker
- * `null` (i.e. the plain transcript, unchanged), never a throw. The caller
- * inspects `diarized`/`error` to decide UX (offer download vs. retry), but the
- * transcript is always intact.
+ * SD-3 (graceful): any failure — models absent/undownloaded, an unreadable
+ * range, inference error — resolves to `diarized: false` with every segment's
+ * speaker `null` (i.e. the plain transcript, unchanged), never a throw. The
+ * caller inspects `diarized`/`error` to decide UX (offer download vs. retry),
+ * but the transcript is always intact.
  */
-import type { DiarizationWorkerApi } from '../diarization/diarization.worker';
 import { alignTranscript, type AlignedSegment, type TimedTextSegment } from '../diarization/align';
 import type { ClusterOptions } from '../diarization/clustering';
+import type { FinishDiarizationOptions } from '../diarization/diarize';
 import type { SpeakerTimeline } from '../diarization/types';
 
 /**
@@ -60,17 +61,19 @@ export const DEFAULT_CLUSTER_THRESHOLD = 0.5;
  */
 
 export interface DiarizationRunDeps {
-  /** Comlink proxy to the diarization worker (`diarization.worker.ts`). */
-  worker: Pick<DiarizationWorkerApi, 'initialize' | 'diarizeAudio'>;
-  /** Decodes the recorded blob to 16 kHz mono PCM (U14). Required only when `audio` is given instead of `pcm`. */
-  decode?: (audio: Blob) => Promise<Float32Array>;
+  /** Downloads/loads the diarization models, reporting 0..1 — production: `engine.diarizer().initialize`. */
+  initialize: (onProgress: (fraction: number) => void) => Promise<void>;
+  /**
+   * Runs ONE ranged pass over the recording and returns the speaker timeline.
+   * Production: `postHocRun` with only the diarization consumer configured.
+   * Taking a thunk rather than audio is what lets an import reuse the pass its
+   * transcription already ran (R2) while a meeting runs a second one (R17),
+   * with one set of failure semantics for both.
+   */
+  runPass: (options: FinishDiarizationOptions) => Promise<SpeakerTimeline>;
 }
 
 export interface DiarizationRunInput {
-  /** Already-decoded 16 kHz mono PCM (import path holds this). */
-  pcm?: Float32Array;
-  /** Recorded audio blob to decode first (live path). One of `pcm`/`audio` is required. */
-  audio?: Blob;
   /** The finalized transcript to annotate. */
   segments: readonly TimedTextSegment[];
   /** Clustering config; defaults to auto with `DEFAULT_CLUSTER_THRESHOLD`. */
@@ -94,9 +97,31 @@ export interface DiarizationRunResult {
   error?: unknown;
 }
 
-/** SD-3 fallback result: the plain transcript, no speakers. */
-function fallback(segments: readonly TimedTextSegment[], error?: unknown): DiarizationRunResult {
+/** SD-3 fallback result: the plain transcript, no speakers. Exported because the import path builds its own result and must fail the same way. */
+export function diarizationFallback(segments: readonly TimedTextSegment[], error?: unknown): DiarizationRunResult {
   return { aligned: alignTranscript(segments, []), timeline: [], diarized: false, error };
+}
+
+/** A successful result: the transcript aligned against the timeline the pass produced. */
+export function diarizationResult(
+  segments: readonly TimedTextSegment[],
+  timeline: SpeakerTimeline,
+): DiarizationRunResult {
+  return { aligned: alignTranscript(segments, timeline), timeline, diarized: true };
+}
+
+/**
+ * The clustering decisions, resolved once so both entry points make them
+ * identically — an import's ride-along pass and a meeting's second pass must
+ * not disagree about the threshold or the share floor.
+ */
+export function resolveFinishOptions(
+  input: Pick<DiarizationRunInput, 'clustering' | 'knownSpeakerCount'>,
+): FinishDiarizationOptions {
+  return {
+    clustering: input.clustering ?? { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
+    knownSpeakerCount: input.knownSpeakerCount,
+  };
 }
 
 /**
@@ -109,20 +134,10 @@ export async function runDiarization(
   onProgress: (fraction: number) => void = () => {},
 ): Promise<DiarizationRunResult> {
   try {
-    let pcm = input.pcm;
-    if (!pcm) {
-      if (!input.audio || !deps.decode) throw new Error('runDiarization: need `pcm`, or `audio` + a `decode` dep');
-      pcm = await deps.decode(input.audio);
-    }
-
-    await deps.worker.initialize(onProgress);
-    const timeline = await deps.worker.diarizeAudio(pcm, {
-      clustering: input.clustering ?? { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
-      knownSpeakerCount: input.knownSpeakerCount,
-    });
-
-    return { aligned: alignTranscript(input.segments, timeline), timeline, diarized: true };
+    await deps.initialize(onProgress);
+    const timeline = await deps.runPass(resolveFinishOptions(input));
+    return diarizationResult(input.segments, timeline);
   } catch (error) {
-    return fallback(input.segments, error);
+    return diarizationFallback(input.segments, error);
   }
 }

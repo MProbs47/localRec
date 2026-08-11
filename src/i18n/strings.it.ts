@@ -101,6 +101,7 @@ export const it: Record<StringKey, string> = {
   'localeSwitch.label': "Lingua dell'interfaccia",
 
   'transcript.jumpToLive': '↓ LIVE',
+  'transcript.rangeGap': '[— sezione illeggibile; qui manca dell’audio —]',
 
   'meeting.recordingLabel': 'Registrazione in corso',
   'meeting.recordingHint':
@@ -271,4 +272,22 @@ export const it: Record<StringKey, string> = {
   'mobile.fact1': 'localRec registra quando sei pronto — direttamente sul tuo dispositivo.',
   'mobile.fact2':
     "Registrazione, trascrizione e rilevamento dei parlanti vengono elaborati tutti sul tuo dispositivo — niente viene caricato, non ci sono account e non c'è nessuna analisi dei dati.",
+
+  // --- Plan 011 / U11: run visibility ---------------------------------------
+  // A run of ~3 hours has to be legible: a problem that does NOT end the run
+  // needs a channel of its own (R19/R22), and the speaker step needs a clock
+  // and a fraction instead of dots that never end (R20).
+  'errorBoundary.headline': 'La schermata è andata in crash. La registrazione su disco è intatta.',
+  'runStatus.dismissLabel': 'Chiudi messaggio',
+  "runStatus.audioWriteFailed": "Attenzione: l'audio non viene più salvato.",
+  'runStatus.transcriptWriteFailed': 'Attenzione: la trascrizione non viene più salvata.',
+  'runStatus.rangeFailed': '{count} sezioni su {total} sono illeggibili — l’elaborazione è proseguita e le lacune sono segnalate nella trascrizione.',
+  'runStatus.emptyRanges': '{count} sezioni su {total} non contenevano audio decodificabile — la trascrizione è vuota in quei punti.',
+  'runStatus.annotationBusy': 'Il riconoscimento dei parlanti è già in corso — una seconda passata non può essere eseguita contemporaneamente.',
+  'runStatus.recordingUnreadable': 'Non è stato possibile rileggere il file registrato — la trascrizione e l’audio sono salvati, ma il riconoscimento dei parlanti non è possibile per questa registrazione.',
+  'runStatus.unexpected': 'Errore imprevisto in background: {error}',
+  'annotation.rangeProgress': 'Sezione {done} di {total}',
+  'annotation.stalled': 'Il riconoscimento dei parlanti non risponde più.',
+  'annotation.workerBusy': 'Il riconoscimento dei parlanti sta ancora chiudendo una passata abbandonata — non può ancora partirne una nuova. Ricarica la pagina se non si risolve da solo.',
+  'annotation.workerRecreated': 'Il riconoscimento dei parlanti è stato riavviato dopo un blocco — questa passata è stata abbandonata. Riprova.',
 };

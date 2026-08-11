@@ -1,9 +1,16 @@
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa';
 import { CSP_HEADER_STRING } from './src/trust/csp';
+import {
+  READER_PACKAGE,
+  checkEmittedReaderChunk,
+  checkReaderIsPrecached,
+  checkReaderPackage,
+  type ScannedFile,
+} from './src/trust/dependencyIntegrity';
 
 /**
  * `vite-plugin-pwa` options, exported by name so tests can assert on the
@@ -43,6 +50,14 @@ import { CSP_HEADER_STRING } from './src/trust/csp';
  * time it is fetched (during the one online first-run model load), then served
  * from cache forever after — including offline (the `runtimeCaching` rule
  * just below).
+ *
+ * **The "one online first load" caveat is narrower than it used to be** (plan
+ * 011, R11). It applies to the models and to the ONNX Runtime WASM above, and
+ * to nothing else: IMPORTING A FILE no longer depends on any of it. The ranged
+ * reader is ordinary JavaScript in the precached app shell — no binary to
+ * fetch, no asset path a library could resolve against a CDN — so an import
+ * works offline from the very first load. `checkReaderIntegrity` below is what
+ * keeps that true across a dependency bump instead of merely asserting it.
  */
 export const pwaOptions: Partial<VitePWAOptions> = {
   registerType: 'autoUpdate',
@@ -202,14 +217,99 @@ export function checkBuildOutput(files: readonly BuiltFile[]): BuildOutputReport
   return { problems, largest };
 }
 
-/** Every file under `dir`, recursively, with sizes and POSIX-relative paths. */
-function collectFiles(dir: string, root = dir): BuiltFile[] {
+/**
+ * A string that only the reader's own code contains, used to find which emitted
+ * chunk it landed in. A thrown-error message rather than an identifier:
+ * minification mangles names but keeps string literals.
+ */
+const READER_CODE_MARKER = 'planeIndex out of range';
+
+/**
+ * Recursively walks `dir`, turning each file whose name passes `match` into
+ * one result via `toResult`. The one recursive walk `collectTextFiles`,
+ * `collectBinaries` and `collectFiles` below all used to duplicate on their
+ * own — same directory-entry recursion, same POSIX-relative-path handling —
+ * differing only in which files they kept and what they turned each one
+ * into. Parameterizing both of those instead of the walk itself is what lets
+ * all three keep their exact previous behaviour as thin one-liners.
+ */
+function walk<T>(dir: string, root: string, match: (name: string) => boolean, toResult: (full: string, path: string) => T): T[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) return collectFiles(full, root);
-    if (!entry.isFile()) return [];
-    return [{ path: relative(root, full).split('\\').join('/'), bytes: statSync(full).size }];
+    if (entry.isDirectory()) return walk(full, root, match, toResult);
+    if (!entry.isFile() || !match(entry.name)) return [];
+    return [toResult(full, relative(root, full).split('\\').join('/'))];
   });
+}
+
+/** Every text file under `dir`, recursively, with POSIX-relative paths. */
+function collectTextFiles(dir: string, root = dir, extensions = ['.js', '.mjs', '.cjs']): ScannedFile[] {
+  return walk(
+    dir,
+    root,
+    (name) => extensions.some((ext) => name.endsWith(ext)),
+    (full, path) => ({ path, text: readFileSync(full, 'utf-8') }),
+  );
+}
+
+/** Every `.wasm` under `dir`, recursively — R12's "no binary" half. */
+function collectBinaries(dir: string, root = dir): string[] {
+  return walk(
+    dir,
+    root,
+    (name) => name.endsWith('.wasm'),
+    (_full, path) => path,
+  );
+}
+
+/**
+ * R12's build-time enforcement (plan 011, U8): scans the reader package as
+ * installed, the chunk it was bundled into, and the precache manifest that has
+ * to carry that chunk. Returns problems; the guard turns them into a failed
+ * build.
+ */
+export function checkReaderIntegrity(outDir: string, packageDir: string): string[] {
+  const problems: string[] = [];
+
+  // The ESM under `dist/modules` is what the bundler consumes; `.d.ts` files
+  // are types, never run, and their prose trips every substring rule.
+  const packageModules = resolve(packageDir, 'dist/modules');
+  problems.push(
+    ...(existsSync(packageModules)
+      ? checkReaderPackage(collectTextFiles(packageModules, packageDir, ['.js', '.mjs', '.cjs']), collectBinaries(packageDir))
+      : [`${READER_PACKAGE} is not installed at ${packageDir} — the R12 scan cannot confirm anything.`]),
+  );
+
+  const assetsDir = resolve(outDir, 'assets');
+  const chunks = existsSync(assetsDir) ? collectTextFiles(assetsDir, resolve(outDir), ['.js']) : [];
+  const readerChunks = chunks.filter((chunk) => chunk.text.includes(READER_CODE_MARKER));
+
+  if (readerChunks.length === 0) {
+    problems.push(
+      `No emitted chunk contains the reader (looked for ${JSON.stringify(READER_CODE_MARKER)}). ` +
+        'Either the reader stopped being bundled — in which case importing a file is broken — or the marker went stale.',
+    );
+    return problems;
+  }
+
+  const swPath = resolve(outDir, 'sw.js');
+  const serviceWorker = existsSync(swPath) ? readFileSync(swPath, 'utf-8') : '';
+  for (const chunk of readerChunks) {
+    problems.push(...checkEmittedReaderChunk(chunk.path, chunk.text));
+    problems.push(...checkReaderIsPrecached(serviceWorker, chunk.path));
+  }
+
+  return problems;
+}
+
+/** Every file under `dir`, recursively, with sizes and POSIX-relative paths. */
+function collectFiles(dir: string, root = dir): BuiltFile[] {
+  return walk(
+    dir,
+    root,
+    () => true,
+    (full, path) => ({ path, bytes: statSync(full).size }),
+  );
 }
 
 /**
@@ -225,6 +325,10 @@ function buildOutputGuard(outDir = 'dist'): Plugin {
     enforce: 'post',
     closeBundle() {
       const { problems, largest } = checkBuildOutput(collectFiles(resolve(outDir)));
+      // R11/R12: the reader ships as ordinary JavaScript in the precached
+      // shell, with no binary and no network call. Enforced here, against the
+      // artifact, so a version bump cannot quietly break the offline promise.
+      problems.push(...checkReaderIntegrity(resolve(outDir), resolve('node_modules', READER_PACKAGE)));
 
       if (problems.length > 0) {
         throw new Error(

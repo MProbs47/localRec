@@ -154,6 +154,7 @@ export const en = {
   // `LiveTranscript.tsx`'s "jump back to newest" button — device chrome
   // (rule 4), kept in all-caps like `device.recBadge`.
   'transcript.jumpToLive': '↓ LIVE',
+  'transcript.rangeGap': '[— this section could not be read; audio is missing here —]',
 
   // `MeetingRecordingView.tsx`.
   'meeting.recordingLabel': 'Recording',
@@ -379,4 +380,22 @@ export const en = {
   'mobile.fact1': "localRec records when you're ready — directly on your own device.",
   'mobile.fact2':
     'Recording, transcription, and speaker detection all run on your own device — nothing is uploaded, there are no accounts, and no analytics.',
+
+  // --- Plan 011 / U11: run visibility ---------------------------------------
+  // A run of ~3 hours has to be legible: a problem that does NOT end the run
+  // needs a channel of its own (R19/R22), and the speaker step needs a clock
+  // and a fraction instead of dots that never end (R20).
+  'errorBoundary.headline': 'The display crashed. The recording on disk is untouched.',
+  'runStatus.dismissLabel': 'Dismiss message',
+  'runStatus.audioWriteFailed': 'Careful: audio is no longer being saved.',
+  'runStatus.transcriptWriteFailed': 'Careful: the transcript is no longer being saved.',
+  'runStatus.rangeFailed': '{count} of {total} sections could not be read — the run continued, and the gaps are marked in the transcript.',
+  'runStatus.emptyRanges': '{count} of {total} sections held no decodable audio — the transcript is empty there.',
+  'runStatus.annotationBusy': 'Speaker detection is already running — a second pass cannot run at the same time.',
+  'runStatus.recordingUnreadable': 'The recorded file could not be read back — the transcript and the audio are saved, but speaker detection is not possible for this recording.',
+  'runStatus.unexpected': 'Unexpected background error: {error}',
+  'annotation.rangeProgress': 'Section {done} of {total}',
+  'annotation.stalled': 'Speaker detection has stopped responding.',
+  'annotation.workerBusy': 'Speaker detection is still clearing up an abandoned pass — a new one cannot start yet. Reload the page if this does not clear on its own.',
+  'annotation.workerRecreated': 'Speaker detection was restarted after a stall — this pass was abandoned. Try again.',
 } satisfies Record<string, string>;

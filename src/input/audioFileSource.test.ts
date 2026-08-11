@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   hasShowOpenFilePicker,
+  IMPORT_ACCEPT,
   pickAudioFile,
   type AudioFileSourceEnvLike,
   type FileInputLike,
@@ -82,7 +83,7 @@ describe('pickAudioFile — File System Access path', () => {
     expect(result?.blob).toBe(file); // the real Blob is handed through untouched — no re-wrapping/decoding
   });
 
-  it('(Deckt IM-2) passes an audio/* accept filter to the picker, never opening it to arbitrary files', async () => {
+  it('(Deckt IM-2) passes an audio+video accept filter to the picker, never opening it to arbitrary files', async () => {
     let seenOptions: unknown;
     const env: AudioFileSourceEnvLike = {
       showOpenFilePicker: async (options) => {
@@ -94,8 +95,31 @@ describe('pickAudioFile — File System Access path', () => {
     await pickAudioFile({ env });
 
     expect(seenOptions).toMatchObject({
-      types: [{ accept: { 'audio/*': expect.any(Array) } }],
+      types: [{ accept: { 'audio/*': expect.any(Array), 'video/*': expect.any(Array) } }],
     });
+  });
+
+  /**
+   * R18: a meeting exported from Teams or Zoom arrives as a video file.
+   * Refusing it at the picker would leave the user with no on-device path,
+   * so the container list has to include the video ones — the reader takes
+   * the primary audio track from them.
+   */
+  it('(Deckt R18) offers the video containers a meeting export actually arrives in', async () => {
+    let seenOptions: { types?: { accept: Record<string, string[]> }[] } | undefined;
+    const env: AudioFileSourceEnvLike = {
+      showOpenFilePicker: async (options) => {
+        seenOptions = options;
+        return [new FakeFileHandle(makeFile('x.mp4'))];
+      },
+    };
+
+    await pickAudioFile({ env });
+
+    const video = seenOptions?.types?.[0].accept['video/*'] ?? [];
+    expect(video).toEqual(expect.arrayContaining(['.mp4', '.mov', '.mkv']));
+    const audio = seenOptions?.types?.[0].accept['audio/*'] ?? [];
+    expect(audio).toEqual(expect.arrayContaining(['.m4a', '.webm']));
   });
 
   it('resolves to null (not a throw) when the user cancels via AbortError', async () => {
@@ -125,6 +149,17 @@ describe('pickAudioFile — File System Access path', () => {
 });
 
 describe('pickAudioFile — <input type=file> fallback', () => {
+  it('(Deckt R18) the <input> fallback accepts video files too', async () => {
+    const input = new FakeFileInput();
+    const picked = pickAudioFile({ env: {}, createFileInput: () => input });
+
+    expect(input.accept).toBe(IMPORT_ACCEPT);
+    expect(IMPORT_ACCEPT).toContain('video/*');
+
+    input.simulateChange([makeFile('meeting.mp4', 'bytes', 'video/mp4')]);
+    expect((await picked)?.name).toBe('meeting.mp4');
+  });
+
   it('is used when showOpenFilePicker is absent from the env', async () => {
     const fakeInput = new FakeFileInput();
     const resultPromise = pickAudioFile({ env: {}, createFileInput: () => fakeInput });

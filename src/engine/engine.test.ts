@@ -53,13 +53,17 @@ function fakeTranscriptionApi(): FakeTranscriptionApi {
 
 interface FakeDiarizationApi {
   initialize: ReturnType<typeof vi.fn>;
-  diarizeAudio: ReturnType<typeof vi.fn>;
+  beginRangedDiarization: ReturnType<typeof vi.fn>;
+  segmentAndEmbedRange: ReturnType<typeof vi.fn>;
+  finishDiarization: ReturnType<typeof vi.fn>;
 }
 
 function fakeDiarizationApi(): FakeDiarizationApi {
   return {
     initialize: vi.fn(async () => {}),
-    diarizeAudio: vi.fn(async () => []),
+    beginRangedDiarization: vi.fn(async () => 'run-1'),
+    segmentAndEmbedRange: vi.fn(async () => {}),
+    finishDiarization: vi.fn(async () => []),
   };
 }
 
@@ -68,21 +72,50 @@ function buildEngine(overrides?: {
   transcriptionApi?: FakeTranscriptionApi;
   diarizationApi?: FakeDiarizationApi;
   hasWebGpu?: () => boolean;
+  diarizationWatchdogMs?: number;
+  diarizationFinishWatchdogMs?: number;
 }) {
   const transcriptionWorker = fakeWorker();
   const transcriptionApi = overrides?.transcriptionApi ?? fakeTranscriptionApi();
-  const diarizationWorker = fakeWorker();
+  // Pre-create the FIRST diarization worker eagerly (mirrors the old fixed
+  // `diarizationWorker` fixture — a plain unused object is harmless, and
+  // tests that never call `diarizer()` still need something to assert
+  // `.terminate` was never called on). Every diarization-worker CREATION
+  // past the first (i.e. `#recreateDiarizationWorker` building a fresh one
+  // after a stall) lazily appends a new fake — the stall-recreation tests
+  // below need to tell that second worker apart from the first.
+  const diarizationWorkers: ReturnType<typeof fakeWorker>[] = [fakeWorker()];
+  let diarizationWorkersCreated = 0;
+  const createDiarizationWorker = () => {
+    const worker = diarizationWorkers[diarizationWorkersCreated] ?? (diarizationWorkers[diarizationWorkersCreated] = fakeWorker());
+    diarizationWorkersCreated += 1;
+    return worker;
+  };
   const diarizationApi = overrides?.diarizationApi ?? fakeDiarizationApi();
 
   const deps: EngineDeps = {
     createTranscriptionWorker: () => transcriptionWorker,
     wrapTranscriptionApi: () => transcriptionApi as unknown as ReturnType<NonNullable<EngineDeps['wrapTranscriptionApi']>>,
-    createDiarizationWorker: () => diarizationWorker,
+    createDiarizationWorker,
     wrapDiarizationApi: () => diarizationApi as unknown as ReturnType<NonNullable<EngineDeps['wrapDiarizationApi']>>,
     hasWebGpu: overrides?.hasWebGpu ?? (() => true),
+    diarizationWatchdogMs: overrides?.diarizationWatchdogMs,
+    diarizationFinishWatchdogMs: overrides?.diarizationFinishWatchdogMs,
   };
   const engine = new Engine(deps);
-  return { engine, transcriptionWorker, transcriptionApi, diarizationWorker, diarizationApi };
+  return {
+    engine,
+    transcriptionWorker,
+    transcriptionApi,
+    // Back-compat for every existing test: `diarizer()` is called at most
+    // once before any stall, so "the" diarization worker is the first one
+    // built — same object the old fixed-`diarizationWorker` field used to be.
+    get diarizationWorker() {
+      return diarizationWorkers[0];
+    },
+    diarizationWorkers,
+    diarizationApi,
+  };
 }
 
 describe('Engine readiness FSM', () => {
@@ -537,19 +570,37 @@ describe('Engine diarizer()', () => {
     expect(typeof diarizationApi.initialize.mock.calls[0][0]).toBe('function');
   });
 
-  it('diarizeAudio forwards pcm + options and returns the timeline', async () => {
+  it('the ranged trio forwards each range and returns the clustered timeline', async () => {
     const diarizationApi = fakeDiarizationApi();
     const timeline = [{ startMs: 0, endMs: 1, speaker: 0 }];
-    diarizationApi.diarizeAudio.mockResolvedValue(timeline);
+    diarizationApi.finishDiarization.mockResolvedValue(timeline);
     const { engine } = buildEngine({ diarizationApi });
+    const diarizer = engine.diarizer();
 
+    await diarizer.beginRangedDiarization();
+    const first = new Float32Array([1, 2, 3]);
+    const second = new Float32Array([4, 5, 6]);
+    await diarizer.segmentAndEmbedRange('run-1', first, 0);
+    await diarizer.segmentAndEmbedRange('run-1', second, 600_000);
+
+    const options = { clustering: { mode: 'auto' as const, distanceThreshold: 0.7 } };
+    expect(await diarizer.finishDiarization('run-1', options)).toBe(timeline);
+
+    expect(diarizationApi.beginRangedDiarization).toHaveBeenCalledTimes(1);
+    expect(diarizationApi.segmentAndEmbedRange.mock.calls.map((call) => call[2])).toEqual([0, 600_000]);
+    expect(diarizationApi.finishDiarization.mock.calls[0][1]).toBe(options);
+  });
+
+  it('transfers each range to the diarization worker, as the transcription side does', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    const { engine } = buildEngine({ diarizationApi });
     const pcm = new Float32Array([1, 2, 3]);
-    const options = { clustering: { mode: 'auto' as const, distanceThreshold: 0.7, minClusterSize: 12 } };
-    const result = await engine.diarizer().diarizeAudio(pcm, options);
 
-    expect(result).toBe(timeline);
-    expect(diarizationApi.diarizeAudio.mock.calls[0][0]).toBe(pcm);
-    expect(diarizationApi.diarizeAudio.mock.calls[0][1]).toBe(options);
+    await engine.diarizer().segmentAndEmbedRange('run-1', pcm, 0);
+
+    // The worker takes ownership — which is exactly why `postHocRun` hands the
+    // second consumer a copy rather than the original.
+    expect(diarizationApi.segmentAndEmbedRange.mock.calls[0][1]).toBe(pcm);
   });
 });
 
@@ -670,5 +721,190 @@ describe('Engine dispose()', () => {
     engine.diarizer();
     engine.dispose();
     expect(diarizationWorker.terminate).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * R20, "no phase waits forever". The diarization worker had neither an error
+ * listener nor a stall watchdog, so a crash or a GPU-driver deadlock left the
+ * speaker step spinning its dots indefinitely — which, over a three-hour run,
+ * is indistinguishable from "still working".
+ */
+describe('Engine: the diarization worker cannot hang forever (R20)', () => {
+  it('rejects a step that never answers, instead of leaving it pending', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.segmentAndEmbedRange.mockImplementation(() => new Promise(() => {})); // never settles
+    const { engine } = buildEngine({ diarizationApi, diarizationWatchdogMs: 20 });
+
+    await expect(engine.diarizer().segmentAndEmbedRange('run-1', new Float32Array(4), 0)).rejects.toThrow();
+  });
+
+  it('does not fire during a step that answers in time', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.segmentAndEmbedRange.mockImplementation(
+      () => new Promise((resolve) => setTimeout(resolve, 5)),
+    );
+    const { engine } = buildEngine({ diarizationApi, diarizationWatchdogMs: 200 });
+    const diarizer = engine.diarizer();
+
+    // A whole multi-range run at the healthy cadence must pass untouched — a
+    // watchdog that fires during normal work is worse than none.
+    for (let i = 0; i < 5; i++) {
+      await expect(diarizer.segmentAndEmbedRange('run-1', new Float32Array(4), i * 600_000)).resolves.toBeUndefined();
+    }
+  });
+
+  it('rejects every in-flight step when the worker dies outright', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.finishDiarization.mockImplementation(() => new Promise(() => {}));
+    const { engine, diarizationWorker } = buildEngine({ diarizationApi, diarizationWatchdogMs: 60_000 });
+
+    const pending = engine.diarizer().finishDiarization('run-1', { clustering: { mode: 'auto', distanceThreshold: 0.5 } });
+    diarizationWorker.crash('diarization worker died');
+
+    await expect(pending).rejects.toThrow('diarization worker died');
+  });
+
+  it('rejects an in-flight step when the engine is disposed under it', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.segmentAndEmbedRange.mockImplementation(() => new Promise(() => {}));
+    const { engine } = buildEngine({ diarizationApi, diarizationWatchdogMs: 60_000 });
+
+    const pending = engine.diarizer().segmentAndEmbedRange('run-1', new Float32Array(4), 0);
+    engine.dispose();
+
+    await expect(pending).rejects.toThrow();
+  });
+});
+
+/**
+ * P1 code-review follow-up on the R20 watchdog (plan 011, U11): the Comlink
+ * call the watchdog races against is NOT cancellable, so losing the race
+ * only stops the CALLER from waiting — the worker keeps computing. Without
+ * the fixes below, `App.tsx`'s `runAnnotation` (whose `finally` clears
+ * `annotationInFlightRef` — "no concurrent passes on one ORT session" — the
+ * instant the watchdog rejects) would let a retry start a SECOND inference
+ * on the SAME worker while the first was still running, and every retry
+ * after that first stall would keep re-entering the exact same wedged
+ * worker, doomed to fail identically.
+ */
+describe('Engine: a diarization stall busies the worker and forces a fresh one (P1 follow-up)', () => {
+  it('refuses a second run while a step is genuinely still in flight', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.segmentAndEmbedRange.mockImplementation(() => new Promise(() => {})); // still computing
+    // A budget long enough that the watchdog is NOT what ends this test — the
+    // point here is the live worker, not the stall path.
+    const { engine } = buildEngine({ diarizationApi, diarizationWatchdogMs: 60_000 });
+    const diarizer = engine.diarizer();
+
+    void diarizer.segmentAndEmbedRange('run-1', new Float32Array(4), 0);
+    await Promise.resolve();
+
+    // This is the invariant `App.tsx`'s `annotationInFlightRef` comment names:
+    // never two inferences against one live ORT session.
+    // Localised (see `annotation.workerBusy`): matched on the German copy the
+    // user actually sees, not on an English sentence that no longer exists.
+    await expect(diarizer.beginRangedDiarization()).rejects.toThrow(/abgebrochenen Durchgang/);
+  });
+
+  it('terminates the wedged worker on a stall and builds a fresh one on the next diarizer() call', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.segmentAndEmbedRange.mockImplementation(() => new Promise(() => {})); // never settles
+    const { engine, diarizationWorkers } = buildEngine({ diarizationApi, diarizationWatchdogMs: 20 });
+
+    await expect(engine.diarizer().segmentAndEmbedRange('run-1', new Float32Array(4), 0)).rejects.toThrow();
+
+    // The stall must have terminated the FIRST worker outright — racing the
+    // call against a timer alone never stops it from computing.
+    expect(diarizationWorkers).toHaveLength(1);
+    expect(diarizationWorkers[0].terminate).toHaveBeenCalledTimes(1);
+
+    // The cached handle was dropped too, so the next diarizer() call must
+    // construct a brand-new worker rather than reuse the wedged one.
+    engine.diarizer();
+    expect(diarizationWorkers).toHaveLength(2);
+    expect(diarizationWorkers[1]).not.toBe(diarizationWorkers[0]);
+    expect(diarizationWorkers[1].terminate).not.toHaveBeenCalled();
+  });
+
+  /**
+   * The half of this fix that is easy to get backwards. Terminating the worker
+   * is what MAKES a retry safe — the session the busy flag was protecting no
+   * longer exists — so the stall must leave the user able to try again. An
+   * earlier version of this fix kept the flag set after termination, reasoning
+   * that nothing can prove the abandoned GPU work stopped. The consequence was
+   * that the abandoned Comlink promise could never settle, so the flag would
+   * never clear, and ONE stall would refuse speaker detection until a page
+   * reload. That is the same defect with a politer message.
+   */
+  it('lets the user retry after a stall, on the fresh worker', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    // Never settles: exactly the real case, where `terminate()` sends no
+    // closing message and the abandoned call can never answer.
+    diarizationApi.segmentAndEmbedRange.mockImplementation(() => new Promise(() => {}));
+    const { engine } = buildEngine({ diarizationApi, diarizationWatchdogMs: 20 });
+
+    await expect(engine.diarizer().segmentAndEmbedRange('run-1', new Float32Array(4), 0)).rejects.toThrow();
+
+    // The retry button must work. `beginRangedDiarization`'s default fake
+    // resolves — a still-set busy flag would reject here instead.
+    await expect(engine.diarizer().beginRangedDiarization()).resolves.toBe('run-1');
+  });
+
+  it('a worker crash also frees the lock, so a retry is possible after one too', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.segmentAndEmbedRange.mockImplementation(() => new Promise(() => {}));
+    const { engine, diarizationWorkers } = buildEngine({ diarizationApi, diarizationWatchdogMs: 60_000 });
+    const diarizer = engine.diarizer();
+
+    const pending = diarizer.segmentAndEmbedRange('run-1', new Float32Array(4), 0);
+    await Promise.resolve();
+    diarizationWorkers[0].crash('diarization worker died');
+    await expect(pending).rejects.toThrow('diarization worker died');
+
+    await expect(engine.diarizer().beginRangedDiarization()).resolves.toBe('run-1');
+  });
+});
+
+/**
+ * Code-review finding on the same diff: `finishDiarization` (whole-recording
+ * clustering, KTD6) was racing against the PER-RANGE watchdog budget, though
+ * that budget's own doc comment reasons only about a per-range segment+embed
+ * step. Clustering scales far worse (measured ~25 s at 4000 segments in a
+ * container, and the shape of the algorithm is roughly cubic in segment
+ * count) — the shared 15-minute budget was never obviously right for it.
+ */
+describe('Engine: finishDiarization gets its own, larger watchdog budget', () => {
+  it('does not use the per-range budget: an answer that would blow the per-range budget still resolves under the finish budget', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    const timeline = [{ startMs: 0, endMs: 1, speaker: 0 }];
+    // Answers later than the (tiny, test-only) per-range budget, but well
+    // inside the (larger, test-only) finish budget.
+    diarizationApi.finishDiarization.mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve(timeline), 30)),
+    );
+    const { engine } = buildEngine({
+      diarizationApi,
+      diarizationWatchdogMs: 10, // would have fired well before the 30 ms answer
+      diarizationFinishWatchdogMs: 200,
+    });
+
+    await expect(
+      engine.diarizer().finishDiarization('run-1', { clustering: { mode: 'auto', distanceThreshold: 0.5 } }),
+    ).resolves.toBe(timeline);
+  });
+
+  it('still fires its own watchdog when clustering itself stalls past the finish budget', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.finishDiarization.mockImplementation(() => new Promise(() => {})); // never settles
+    const { engine } = buildEngine({
+      diarizationApi,
+      diarizationWatchdogMs: 60_000, // large — must not be what fires here
+      diarizationFinishWatchdogMs: 20,
+    });
+
+    await expect(
+      engine.diarizer().finishDiarization('run-1', { clustering: { mode: 'auto', distanceThreshold: 0.5 } }),
+    ).rejects.toThrow();
   });
 });

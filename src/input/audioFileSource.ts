@@ -1,14 +1,16 @@
 /**
  * U19 (IM-2, KTD16's "Eingang #2"): the file-import entry point. Turns a
  * user's own file-picker gesture into a `Blob` + display name — nothing
- * else. It does not decode, does not touch the network, does not know about
+ * else. Audio AND video containers (R18) — a meeting exported from Teams or
+ * Zoom arrives as video, and the ranged reader takes its primary audio track.
+ * It does not decode, does not touch the network, does not know about
  * `audioDecode.ts` or the worker; it exists purely so `ImportView`/`App.tsx`
  * have something to call that returns "the audio the user picked, or
- * nothing" and can hand the result to U20's post-hoc pipeline seam
- * (`decodeAudioBlobTo16kMonoPcm`, KTD16 — "ab der Dekodierung ist der Pfad
- * identisch"). Staying this narrow is deliberate: the moment this file
- * started reading bytes or resampling anything, it would duplicate
- * `audioDecode.ts`'s job and break KTD16's one-shared-pipeline promise.
+ * nothing" and can hand the result to the post-hoc pipeline seam
+ * (`openFileRangeSource`, KTD16 — "ab dem Lesen ist der Pfad identisch").
+ * Staying this narrow is deliberate: the moment this file started reading
+ * bytes or resampling anything, it would duplicate the reader's job and break
+ * KTD16's one-shared-pipeline promise.
  *
  * **Two ways to get a file, feature-detected — same discipline as
  * `fileSink.ts` (KTD7-style: no user-facing switch, the browser decides).**
@@ -16,8 +18,8 @@
  * `fileSink.ts`'s `showDirectoryPicker`) is preferred where present — it
  * returns a real `File` without ever needing the file to be attached to the
  * DOM. Everywhere else (Firefox/Safari, or a future non-Chromium target),
- * a programmatic `<input type="file" accept="audio/*">` is the universal
- * fallback every browser supports. Both paths resolve to the same
+ * a programmatic `<input type="file">` carrying `IMPORT_ACCEPT` is the
+ * universal fallback every browser supports. Both paths resolve to the same
  * `PickedAudioFile | null` shape, so `ImportView` never needs to know which
  * one ran.
  *
@@ -61,7 +63,7 @@ export interface PickedAudioFile {
 /**
  * The exact structural slice of a real `File` this module needs —
  * deliberately not the ambient DOM `File` type, same discipline as
- * `audioDecode.ts`'s `DecodedAudioLike` for a real `AudioBuffer`. A real
+ * `pcmRangeSource.ts`'s `DecodedSampleLike` for a real decoded packet. A real
  * `File` (from either picker path) satisfies this structurally: it already
  * *is* a `Blob` (ambient type, used the same way throughout this codebase —
  * e.g. `fileSink.ts`/`audioDecode.ts` — so it isn't re-shimmed here) plus a
@@ -97,12 +99,29 @@ export function hasShowOpenFilePicker(env: AudioFileSourceEnvLike = getGlobalEnv
 /** Extensions offered to `showOpenFilePicker`'s `audio/*` accept filter — a representative, not exhaustive, list; the browser's own audio-file heuristics (MIME sniffing) do the real gating. */
 const AUDIO_FILE_EXTENSIONS = ['.wav', '.mp3', '.m4a', '.aac', '.ogg', '.oga', '.webm', '.flac'];
 
+/**
+ * Video containers the picker also accepts (R18). A meeting exported from
+ * Teams or Zoom arrives as video, and refusing it at the file picker would
+ * leave the user with no on-device path at all — the reader takes the primary
+ * audio track and never touches the video one. `.webm` appears only in the
+ * audio list above; it is one container either way.
+ */
+const VIDEO_FILE_EXTENSIONS = ['.mp4', '.mov', '.m4v', '.mkv'];
+
+/** The `<input type="file">` fallback's filter, matching the two lists above. */
+export const IMPORT_ACCEPT = 'audio/*,video/*';
+
 async function pickViaFileSystemAccess(
   env: AudioFileSourceEnvLike,
 ): Promise<PickedAudioFile | null> {
   try {
     const handles = await env.showOpenFilePicker!({
-      types: [{ description: 'Audiodatei', accept: { 'audio/*': AUDIO_FILE_EXTENSIONS } }],
+      types: [
+        {
+          description: 'Audio- oder Videodatei',
+          accept: { 'audio/*': AUDIO_FILE_EXTENSIONS, 'video/*': VIDEO_FILE_EXTENSIONS },
+        },
+      ],
       multiple: false,
     });
     const handle = handles[0];
@@ -144,7 +163,7 @@ export interface FileInputLike {
 function createDefaultFileInput(): FileInputLike {
   const input = document.createElement('input');
   input.type = 'file';
-  input.accept = 'audio/*';
+  input.accept = IMPORT_ACCEPT;
   input.style.position = 'fixed';
   input.style.top = '-1000px';
   input.style.left = '-1000px';
@@ -157,6 +176,9 @@ function createDefaultFileInput(): FileInputLike {
 function pickViaInputFallback(createFileInput: () => FileInputLike): Promise<PickedAudioFile | null> {
   return new Promise((resolve) => {
     const input = createFileInput();
+    // The filter is a routing decision, not an element-creation detail — set
+    // here so it holds for any injected element, not just the real one.
+    input.accept = IMPORT_ACCEPT;
     let settled = false;
 
     const settle = (result: PickedAudioFile | null) => {

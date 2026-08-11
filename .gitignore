@@ -35,6 +35,13 @@ logs/
 .devcontainer/
 skills-lock.json
 
+# Vendorierter Referenzcode: Lesestoff für Agenten, kein Baustein. Nichts im
+# Produkt importiert daraus (siehe docs/VENDORED.md), mediabunny kommt als
+# npm-Pin und effect ist gar keine Abhängigkeit — versioniert waren die beiden
+# Ordner 95 % aller Dateien und ~75 MB, darunter Testvideos. Wer sie braucht,
+# klont sie sich lokal; die Revisionen stehen in docs/VENDORED.md.
+repos/
+
 # Models & large local artifacts (never commit the 2.5 GB model)
 *.onnx
 *.onnx_data
@@ -45,6 +52,16 @@ test/
 
 # Planung & Protokolle: Arbeitsmaterial, nicht Produkt. Bleiben lokal —
 # im Repo dokumentieren sich Entscheide über README.md, CONTEXT.md und die
-# Kommentare am Code. (Für den Public-Launch entfernt; in der Git-Historie
-# bis zum geplanten filter-repo-Lauf noch vorhanden.)
-docs/
+# Kommentare am Code.
+#
+# `docs/*` statt `docs/`, weil Git eine Datei nicht wieder einschliessen kann,
+# solange ihr Ordner ausgeschlossen ist. Drei Dinge dürfen mit: `solutions/`
+# (festgehaltene Lernen, gegen den Baum geprüft), `debug/` (Diagnose-
+# protokolle echter Geräteläufe — ohne Audio, Transkript oder Benutzerpfade)
+# und `VENDORED.md`, auf das AGENTS.md verweist — der Verweis soll bei einem
+# frischen Klon nicht ins Leere zeigen.
+# Alles andere unter docs/ — plans, handoff, ui, review-flaggen — bleibt lokal.
+docs/*
+!docs/solutions/
+!docs/debug/
+!docs/VENDORED.md

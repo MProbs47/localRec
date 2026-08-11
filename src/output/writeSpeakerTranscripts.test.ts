@@ -41,12 +41,21 @@ class FakeFileSink implements FileSink {
   readonly kind = 'fallback' as const;
   readonly files = new Map<string, FakeAppendableFile>();
   readonly openedNames: string[] = [];
+  /** The `options` each name was last opened with — these files are rewritten whole, so they must be opened truncating. */
+  readonly openOptions = new Map<string, { truncate?: boolean } | undefined>();
 
-  async openFile(name: string): Promise<AppendableFile> {
+  async openFile(name: string, options?: { truncate?: boolean }): Promise<AppendableFile> {
     this.openedNames.push(name);
+    this.openOptions.set(name, options);
     const file = new FakeAppendableFile();
     this.files.set(name, file);
     return file;
+  }
+
+  async readFile(name: string): Promise<Blob> {
+    const file = this.files.get(name);
+    if (!file) throw new Error(`no such file: ${name}`);
+    return new Blob([file.text()]);
   }
 }
 
@@ -81,6 +90,27 @@ describe('writeSpeakerTranscripts (U18/U21, SD-2/SD-3)', () => {
 
     expect(txt.closed).toBe(true);
     expect(srt.closed).toBe(true);
+  });
+
+  /**
+   * The names are fixed, `AppendableFile` appends, and this call writes the
+   * WHOLE document — so without truncate a re-run ("Neu erkennen" with a
+   * stated speaker count, or a second recording annotated into the same
+   * folder) left two complete speaker transcripts in one file.
+   */
+  it('opens both speaker files truncating, so a re-run replaces rather than appends', async () => {
+    const sink = new FakeFileSink();
+    const segments = [seg('hallo', 0, 1000, 0), seg('gut danke', 1000, 2000, 1)];
+
+    await writeSpeakerTranscripts(sink, segments);
+    await writeSpeakerTranscripts(sink, segments);
+
+    expect(sink.openOptions.get('transkript-sprecher.txt')).toEqual({ truncate: true });
+    expect(sink.openOptions.get('transkript-sprecher.srt')).toEqual({ truncate: true });
+    // The fake hands out a fresh file per open, so this asserts the second run
+    // wrote a whole document rather than a doubled one — the real sinks make
+    // that true by emptying the file first.
+    expect(sink.files.get('transkript-sprecher.txt')!.text()).toBe(formatTranscriptTextWithSpeakers(segments));
   });
 
   it('honors a custom baseName', async () => {

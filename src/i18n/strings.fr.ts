@@ -101,6 +101,7 @@ export const fr: Record<StringKey, string> = {
   'localeSwitch.label': "Langue de l'interface",
 
   'transcript.jumpToLive': '↓ LIVE',
+  'transcript.rangeGap': '[— section illisible ; de l’audio manque ici —]',
 
   'meeting.recordingLabel': 'Enregistrement en cours',
   'meeting.recordingHint':
@@ -276,4 +277,22 @@ export const fr: Record<StringKey, string> = {
   'mobile.fact1': 'localRec enregistre quand tu es prêt — directement sur ton appareil.',
   'mobile.fact2':
     "Enregistrement, transcription et détection des locuteurs sont calculés sur ton appareil — rien n'est envoyé sur internet, il n'y a pas de comptes et aucune analyse.",
+
+  // --- Plan 011 / U11: run visibility ---------------------------------------
+  // A run of ~3 hours has to be legible: a problem that does NOT end the run
+  // needs a channel of its own (R19/R22), and the speaker step needs a clock
+  // and a fraction instead of dots that never end (R20).
+  "errorBoundary.headline": "L'affichage a planté. L'enregistrement sur le disque est intact.",
+  'runStatus.dismissLabel': 'Fermer le message',
+  "runStatus.audioWriteFailed": "Attention : l'audio n'est plus enregistré.",
+  "runStatus.transcriptWriteFailed": "Attention : la transcription n'est plus enregistrée.",
+  'runStatus.rangeFailed': '{count} sections sur {total} sont illisibles — le traitement a continué et les lacunes sont signalées dans la transcription.',
+  'runStatus.emptyRanges': '{count} sections sur {total} ne contenaient aucun audio décodable — la transcription est vide à ces endroits.',
+  'runStatus.annotationBusy': 'La détection des locuteurs est déjà en cours — une seconde passe ne peut pas tourner en même temps.',
+  'runStatus.recordingUnreadable': 'Le fichier enregistré n’a pas pu être relu — la transcription et l’audio sont enregistrés, mais la détection des locuteurs est impossible pour cet enregistrement.',
+  'runStatus.unexpected': 'Erreur inattendue en arrière-plan : {error}',
+  'annotation.rangeProgress': 'Section {done} sur {total}',
+  'annotation.stalled': 'La détection des locuteurs ne répond plus.',
+  'annotation.workerBusy': 'La détection des locuteurs termine encore une passe abandonnée — une nouvelle ne peut pas démarrer. Recharge la page si cela ne se résout pas tout seul.',
+  'annotation.workerRecreated': 'La détection des locuteurs a été redémarrée après un blocage — cette passe est abandonnée. Réessaie.',
 };
