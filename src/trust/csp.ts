@@ -3,7 +3,7 @@
  * connect-src allow-list is locked to exactly the documented Hugging Face
  * hosts below, nothing else).
  *
- * "Nichts verlässt das Gerät": after the one-time model download, every
+ * "Nothing leaves the device": after the one-time model download, every
  * outgoing connection must be technically blocked, not just promised.
  *
  * `index.html`'s <meta http-equiv="Content-Security-Policy"> and
@@ -29,7 +29,8 @@
  * `cdn-lfs*.huggingface.co` hosts. A `connect-src` that listed only
  * `huggingface.co` + the `cdn-lfs*` hosts therefore silently blocked those
  * redirects — which is exactly what made the diarization model download fail
- * on first use (the meeting-mode "Sprecher-Erkennung übersprungen"): Whisper
+ * on first use (the meeting-mode "Sprecher-Erkennung übersprungen" —
+ * "speaker detection skipped"): Whisper
  * had been cached in an earlier session so it never re-fetched, hiding the
  * gap. The regional Xet hostname varies (and HF adds more), so a single
  * `https://*.hf.co` wildcard is the robust, region-agnostic allowance —

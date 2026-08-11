@@ -90,7 +90,7 @@ export interface OpusRecorderOptions {
  * top level — see the file header for why that matters for the Node-side
  * typecheck. Not itself unit-tested (there is no real `MediaRecorder` to
  * fetch under Vitest); only ever called from `startOpusRecorder`, which is
- * the documented "Realitätsgrenze" manual-milestone surface.
+ * the documented reality boundary manual-milestone surface.
  */
 function getMediaRecorderCtor(): MediaRecorderCtorLike {
   return (globalThis as unknown as { MediaRecorder: MediaRecorderCtorLike }).MediaRecorder;
@@ -100,7 +100,7 @@ function getMediaRecorderCtor(): MediaRecorderCtorLike {
  * Starts a parallel MediaRecorder capture on `stream` and returns the
  * recorder so the caller can `stop()` it later. Not unit-testable
  * end-to-end (`MediaRecorder`/`MediaStream` don't exist outside a real
- * browser — plan's "Realitäts-Grenze"); `selectRecorderMimeType` above
+ * browser — plan's reality boundary); `selectRecorderMimeType` above
  * carries the tested logic this function delegates to.
  */
 export function startOpusRecorder(

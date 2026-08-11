@@ -51,8 +51,8 @@ export type ClusterOptions =
        * threshold cut, any cluster with fewer than this many segments is
        * absorbed into its nearest LARGE cluster (by centroid cosine distance)
        * rather than surviving as its own speaker. This is what stops short,
-       * noisily-embedded interjection segments ("Ja", "oder?") from each
-       * becoming a spurious singleton speaker. Omit/≤1 to disable.
+       * noisily-embedded interjection segments ("Ja", "oder?" — "yes",
+       * "right?") from each becoming a spurious singleton speaker. Omit/≤1 to disable.
        */
       minClusterSize?: number;
     }

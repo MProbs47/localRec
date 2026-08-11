@@ -6,12 +6,13 @@
  *
  * - `FileSystemAccessSink` — Chromium-desktop's File System Access API.
  *   `createFileSink()`/`restoreFileSink()` obtain a `DirectoryHandleLike`
- *   (R5's "Ordner wählen") and every `openFile(name)` grows a real file at
- *   that location as `append()` is called (R6's live-mirror).
+ *   (R5's "Ordner wählen" / "choose folder") and every `openFile(name)`
+ *   grows a real file at that location as `append()` is called (R6's
+ *   live-mirror).
  * - `FallbackSink` — everywhere else (Firefox/Safari/iOS, or a live-mirror
  *   file that lost write permission mid-session). Collects bytes durably in
- *   OPFS and offers them back as `Blob`s for an end-of-session "Speichern
- *   unter" (R7, AE1). Crucially, `FallbackSink` runs on the MAIN thread —
+ *   OPFS and offers them back as `Blob`s for an end-of-session save-as
+ *   (R7, AE1). Crucially, `FallbackSink` runs on the MAIN thread —
  *   it's constructed by `createFileSink()`/`restoreFileSink()` from
  *   `App.tsx` and used directly by `RecordingCoordinator`, never inside a
  *   Worker. Per the OPFS spec, `createSyncAccessHandle()` (what
@@ -26,9 +27,9 @@
  *   writer, pointed at the OPFS root instead of a user-chosen folder,
  *   instead of keeping a second, sync-handle-based write path (DRY).
  *   `OpfsAudioAppender`/`SyncAccessHandleLike` stay exactly as documented in
- *   `../storage/opfsAudio` — they remain the correct Worker-side Andockpunkt
- *   for a future `transcription.worker.ts` audio change; this file no longer
- *   uses them at all.
+ *   `../storage/opfsAudio` — they remain the correct Worker-side attachment
+ *   point for a future `transcription.worker.ts` audio change; this file
+ *   no longer uses them at all.
  *
  * **Interface shape, and why it's this small (must carry U10).** Both sinks
  * implement exactly `openFile(name): Promise<AppendableFile>` where
@@ -37,14 +38,14 @@
  * `AppendableFile`, and call `append()` per finalized chunk — they never
  * see which concrete sink they're holding, or whether a write silently
  * degraded to the fallback mid-session (see `SelfHealingAppendableFile`
- * below). This mirrors `ModelEngine`'s austauschbarkeit discipline (KTD1):
+ * below). This mirrors `ModelEngine`'s interchangeability discipline (KTD1):
  * no feature only one implementation has (e.g. OPFS-specific Blob
  * assembly) leaks into the shared interface.
  *
  * **`close()`-rhythm = a commit *window*, not per-append (KTD7 crash-safety
  * vs. 4h-perf, critical path).** A `FileSystemWritableFileStream` buffers to
  * a swap file until `close()` commits it — an object left open across a
- * crash loses everything written to it, so the plan's "regelmässig close()"
+ * crash loses everything written to it, so the plan's "close() regularly"
  * matters. But `createWritable({ keepExistingData: true })` makes Chromium
  * copy the **entire existing file** into that swap on every open (O(current
  * size)); reopening once per `append()` would be O(n²) copying over a
@@ -88,7 +89,7 @@
  * hardware-milestone tuning point — the constants are lean starting guesses,
  * not calibrated numbers.
  *
- * **R7 Grenzfall — permission revoked mid-session, no data loss.** If any
+ * **R7 edge case — permission revoked mid-session, no data loss.** If any
  * live-mirror operation throws — a `write()`, or the periodic window
  * `close()` (revoked permission, handle gone, etc.) — `append()`/`close()`
  * does NOT propagate the error to the caller. It transparently reroutes to
@@ -108,7 +109,7 @@
  * propagates to the caller instead of silently rerouting (there is no
  * fallback-of-the-fallback; see that class's constructor doc).
  *
- * **Handle persistence (R6-Fortsetzung über Reload).** `DirectoryHandleLike`
+ * **Handle persistence (R6 continuation across reload).** `DirectoryHandleLike`
  * values are structured-clonable in a real browser (the plan's own note),
  * so `IndexedDbDirectoryHandleRepository` just `put()`/`get()`s the handle
  * itself in a small dedicated IndexedDB store (own DB, not mixed into
@@ -118,7 +119,7 @@
  * `requestPermission` if the answer is `'prompt'`, and falls back cleanly
  * (no throw) if the answer is ever `'denied'`.
  *
- * **Realitätsgrenze — why the reload test is split in two.** `fake-indexeddb`
+ * **Reality boundary — why the reload test is split in two.** `fake-indexeddb`
  * clones values with Node's real `structuredClone` (see
  * `cloneValueForInsertion` in the fake-indexeddb source), which silently
  * *drops* prototype methods from a cloned class instance (only own
@@ -434,7 +435,7 @@ class FallbackAppendableFile implements AppendableFile {
 }
 
 /**
- * R7/AE1's "intern crash-sicher aufnehmen → am Ende Speichern unter". Every
+ * R7/AE1's "record crash-safely in-app, then offer a save-as at the end". Every
  * named file gets its own OPFS-backed commit-window writer (see file header
  * for why this is `SelfHealingAppendableFile`, not `OpfsAudioAppender` — that
  * class's `createSyncAccessHandle()` is Worker-only, and this sink runs on
@@ -511,7 +512,7 @@ export class FallbackSink implements FileSink {
     return this.#files.has(name);
   }
 
-  /** Every file opened so far, as `Blob`s — the R7 "Speichern unter" offer. Empty if nothing was ever written. */
+  /** Every file opened so far, as `Blob`s — the R7 save-as offer. Empty if nothing was ever written. */
   async collectDownloads(): Promise<Map<string, Blob>> {
     const result = new Map<string, Blob>();
     for (const [name, file] of this.#files) {
@@ -526,7 +527,7 @@ export class FallbackSink implements FileSink {
 // The real per-file backing store for `FallbackSink`: the OPFS root
 // directory's own `getFileHandle()`/`removeEntry()`, structurally narrowed
 // the same way `opfsAudio.ts` narrows its Worker-side Andockpunkt. Not
-// reachable from any test — no OPFS in Node/Vitest (same Realitätsgrenze as
+// reachable from any test — no OPFS in Node/Vitest (same reality boundary as
 // `opfsAudio.ts`); real OPFS `createWritable()` throughput/crash behavior is
 // this unit's own documented manual milestone.
 
@@ -546,7 +547,8 @@ async function defaultFallbackFileOpener(name: string): Promise<FallbackFileHand
 }
 
 /**
- * S2 (privacy hardening, F2) — the in-app "Alle Aufnahmen löschen" wipe's
+ * S2 (privacy hardening, F2) — the in-app "Alle Aufnahmen löschen"
+ * ("delete all recordings") wipe's
  * OPFS half. `FallbackSink` writes its files directly at the OPFS root
  * (see `defaultFallbackFileOpener` above — there is no dedicated
  * subdirectory, unlike `modelCache.ts`'s `models/<setId>/`), so this deletes
@@ -707,7 +709,7 @@ export class FileSystemAccessSink implements FileSink {
   }
 }
 
-// --- Directory-handle persistence (R6-Fortsetzung über Reload) ------------
+// --- Directory-handle persistence (R6 continuation across reload) ------------
 //
 // A small, dedicated IndexedDB store — deliberately not mixed into
 // `sessionStore.ts` (this unit's brief). Same narrow `IDB*Like` structural
@@ -854,30 +856,28 @@ async function ensureReadWritePermission(dir: DirectoryHandleLike): Promise<Perm
 }
 
 /**
- * R5's "Ordner wählen": the fresh-choice entry point. Feature-detects
- * (KTD7 — no user switch); where the API is missing, returns a
+ * R5's "Ordner wählen" ("choose folder"): the fresh-choice entry point.
+ * Feature-detects (KTD7 — no user switch); where the API is missing, returns a
  * `FallbackSink` straight away (R7, nothing to choose). Where it's present,
  * triggers `showDirectoryPicker()` (a real user-gesture-gated call in
  * production; injected via `deps.env` in tests), persists the resulting
- * handle for the next reload (R6-Fortsetzung), and returns the live-mirror
+ * handle for the next reload (R6 continuation), and returns the live-mirror
  * sink (R6, AE1).
  *
- * **`mode: 'readwrite'` ist Pflicht, nicht Kosmetik** (Testperson-Bug,
- * 2026-07-27: «Failed to execute 'getFileHandle' … User activation is
- * required to request permissions»). Ohne die Option vergibt der Browser
- * nur Leserecht; der ERSTE Schreibzugriff (`openFile` →
- * `getFileHandle(..., { create: true })`) fordert die Erlaubnis dann
- * implizit nach — und eine Erlaubnisabfrage braucht eine frische
- * Nutzeraktion (Chrome: ~5 s nach dem Klick). Beim Import liegt zwischen
- * Dateiklick und erstem Schreibzugriff das Dekodieren der ganzen Datei
- * (`importPipeline.ts`: decode → `coordinator.start()`), bei einer grossen
- * Datei also mehr als dieses Fenster: der Import starb mit obiger Meldung.
- * Mit `readwrite` fragt der Browser einmal im Klick auf «Ordner wählen» —
- * dort ist die Aktivierung garantiert da — und jeder spätere Schreibzugriff
- * ist gedeckt (nebenbei entfällt die zweite Systemabfrage beim
- * Aufnahme-Start). `queryPermission`/`requestPermission` in
- * `ensureReadWritePermission` fragen aus demselben Grund schon immer nach
- * `'readwrite'`.
+ * **`mode: 'readwrite'` is mandatory, not cosmetic** (tester bug, 2026-07-27:
+ * «Failed to execute 'getFileHandle' … User activation is required to request
+ * permissions»). Without the option the browser grants read access only; the
+ * FIRST write (`openFile` → `getFileHandle(..., { create: true })`) then asks
+ * for permission implicitly — and a permission prompt needs fresh user
+ * activation (Chrome: ~5 s after the click). On the import path, decoding the
+ * file sits between the file click and the first write (`importPipeline.ts`:
+ * decode → `coordinator.start()`), which for a large file is longer than that
+ * window: the import died with the message above. With `readwrite` the browser
+ * asks once, inside the click on «Ordner wählen» ("choose folder"), where
+ * activation is guaranteed to be present, and every later write is covered (as
+ * a bonus, the second system prompt at recording start disappears).
+ * `queryPermission`/`requestPermission` in `ensureReadWritePermission` have
+ * always asked for `'readwrite'` for the same reason.
  */
 export async function createFileSink(deps: FileSinkDependencies = {}): Promise<FileSink> {
   const env = deps.env ?? getGlobalEnv();
@@ -891,7 +891,7 @@ export async function createFileSink(deps: FileSinkDependencies = {}): Promise<F
 }
 
 /**
- * R6-Fortsetzung über Reload: tries to continue a previously chosen output
+ * R6 continuation across reload: tries to continue a previously chosen output
  * folder without re-prompting the picker. Returns `undefined` when there is
  * nothing to continue (API unavailable, or no folder was ever chosen yet in
  * this browser profile) — the caller's normal `createFileSink()` flow

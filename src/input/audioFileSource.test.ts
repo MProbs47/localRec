@@ -1,4 +1,4 @@
-// Realitätsgrenze: neither `showOpenFilePicker` nor a real `<input
+// Reality boundary: neither `showOpenFilePicker` nor a real `<input
 // type=file>` dialog exist in Node/Vitest (see `audioFileSource.ts`'s file
 // header). Every fake below implements exactly the narrow structural
 // interface the production router depends on, so the feature-detection /
@@ -83,7 +83,7 @@ describe('pickAudioFile — File System Access path', () => {
     expect(result?.blob).toBe(file); // the real Blob is handed through untouched — no re-wrapping/decoding
   });
 
-  it('(Deckt IM-2) passes an audio+video accept filter to the picker, never opening it to arbitrary files', async () => {
+  it('(Covers IM-2) passes an audio+video accept filter to the picker, never opening it to arbitrary files', async () => {
     let seenOptions: unknown;
     const env: AudioFileSourceEnvLike = {
       showOpenFilePicker: async (options) => {
@@ -105,7 +105,7 @@ describe('pickAudioFile — File System Access path', () => {
    * so the container list has to include the video ones — the reader takes
    * the primary audio track from them.
    */
-  it('(Deckt R18) offers the video containers a meeting export actually arrives in', async () => {
+  it('(Covers R18) offers the video containers a meeting export actually arrives in', async () => {
     let seenOptions: { types?: { accept: Record<string, string[]> }[] } | undefined;
     const env: AudioFileSourceEnvLike = {
       showOpenFilePicker: async (options) => {
@@ -149,7 +149,7 @@ describe('pickAudioFile — File System Access path', () => {
 });
 
 describe('pickAudioFile — <input type=file> fallback', () => {
-  it('(Deckt R18) the <input> fallback accepts video files too', async () => {
+  it('(Covers R18) the <input> fallback accepts video files too', async () => {
     const input = new FakeFileInput();
     const picked = pickAudioFile({ env: {}, createFileInput: () => input });
 

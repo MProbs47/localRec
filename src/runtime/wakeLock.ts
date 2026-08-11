@@ -6,7 +6,7 @@
  * long session loses the lock the first time the user checks another tab.
  *
  * `navigator.wakeLock` is browser-only and doesn't exist in Node/Vitest
- * (this file's "Realitäts-Grenze" — the plan calls the real lock a manual
+ * (this file's reality boundary — the plan calls the real lock a manual
  * milestone). Same fix as `recorder.ts`/`opfsAudio.ts`: the real API is
  * reached only through a narrow, structural, **injectable** interface
  * (`WakeLockProviderLike`/`WakeLockSentinelLike`), so `WakeLockController`

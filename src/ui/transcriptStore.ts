@@ -1,6 +1,6 @@
 /**
  * Finalized-transcript store, deliberately kept outside React's render path
- * (U8/R14: "Transkript-State ausserhalb des React-Render-Pfads"). A
+ * (U8/R14: transcript state belongs outside the React render path). A
  * `useSyncExternalStore`-shaped store (`subscribe`/`getSnapshot`) so
  * `LiveTranscript.tsx` can append tens of thousands of segments over a
  * long session without funnelling every one through a React state setter —

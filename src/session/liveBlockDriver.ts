@@ -13,7 +13,7 @@
  * accumulates incoming audio into a rolling buffer and periodically
  * transcribes the NOT-YET-COMMITTED tail, emitting each new result as one
  * already-finished block. No interim text, no token callback — just blocks
- * appearing every `windowMs` or so (KD2, "einfache Blöcke").
+ * appearing every `windowMs` or so (KD2, "simple blocks").
  *
  * The overlap/dedup problem this solves: each tick transcribes a window that
  * OVERLAPS the previous one (by `overlapMs`) so a word or sentence spoken
@@ -28,7 +28,7 @@
  * `commitSegments` are re-exported here so this driver's public surface — and
  * its tests — are unchanged by the move; see that file for the rationale.
  *
- * Realitäts-Grenze: everything here is pure logic + injected fakes (timers,
+ * Reality boundary: everything here is pure logic + injected fakes (timers,
  * `transcribe`, `emitBlock`) — there is no GPU/model/worker access in this
  * environment. U5 (later) instantiates this class for real: `transcribe`
  * bound to a loaded `WhisperEngine.transcribe` with `{ language: 'de', task:

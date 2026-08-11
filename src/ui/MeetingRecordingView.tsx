@@ -4,6 +4,7 @@ import { RecordingDots } from './RecordingDots';
 /**
  * Plan 003 record-only meeting — the in-call screen. No live transcript (the
  * meeting isn't transcribed until after stop), just a calm "AUFNAHME LÄUFT"
+ * ("recording in progress")
  * with cumulative blinking dots. The VU meter beside the panel shows the level.
  *
  * U8: moved out of `App.tsx` verbatim.

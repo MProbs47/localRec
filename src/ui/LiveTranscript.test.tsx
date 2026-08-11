@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Per the plan's explicitly documented "Realitäts-Grenze" (U8): jsdom has
+ * Per the plan's explicitly documented reality boundary (U8): jsdom has
  * no real layout engine, so `@tanstack/react-virtual`'s size measurement
  * (`offsetWidth`/`offsetHeight`) reads 0 for every element unless mocked.
  * These tests fix a deterministic container size (via a prototype-level
@@ -237,5 +237,5 @@ describe('LiveTranscript (U8: virtualized finalized log + independent interim li
 
 // Pixel-exact virtualized scroll smoothness at tens of thousands of
 // segments (real browser layout/compositing) is the plan's declared manual
-// milestone (U8 "Realitäts-Grenze") — not reproducible in jsdom and
+// milestone (U8 reality boundary) — not reproducible in jsdom and
 // intentionally not attempted here.

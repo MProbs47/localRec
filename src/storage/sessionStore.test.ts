@@ -1,4 +1,4 @@
-// Realitätsgrenze: IndexedDB doesn't exist in Node/Vitest — `fake-indexeddb`
+// Reality boundary: IndexedDB doesn't exist in Node/Vitest — `fake-indexeddb`
 // is the standard, spec-compliant shim (compound keys included), so
 // everything below exercises this file's real batch/dedup/query logic
 // against a real IndexedDB implementation, nothing mocked away.

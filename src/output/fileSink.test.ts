@@ -1,4 +1,4 @@
-// Realitätsgrenze: neither the File System Access API nor OPFS exist in
+// Reality boundary: neither the File System Access API nor OPFS exist in
 // Node/Vitest (see `fileSink.ts`'s header). Every fake below implements
 // exactly the narrow structural interface the production code depends on,
 // so the router/append/permission-fallback logic in `fileSink.ts` runs for
@@ -262,7 +262,7 @@ describe('createFileSink (test scenario 1, AE1)', () => {
 
 // ============================================================================
 // Handle persistence across a simulated reload (test scenario 2, R6-Fortsetzung).
-// Split per the file header's documented Realitätsgrenze:
+// Split per the file header's documented Reality boundary:
 //  (a) the IndexedDB store itself, exercised for real via fake-indexeddb;
 //  (b) the router's permission-recheck behavior, via an injected in-memory
 //      repository holding a fully functional fake handle.
@@ -883,7 +883,7 @@ describe('FallbackSink (R7/AE1: internal crash-safe collection + end-of-session 
 // ============================================================================
 // deleteFallbackArtifacts (S2, privacy hardening [F2]) — the in-app wipe's
 // OPFS half. Real OPFS `removeEntry` behavior against the fixed
-// `transkript*` names is this file's own documented Realitätsgrenze (no OPFS
+// `transkript*` names is this file's own documented Reality boundary (no OPFS
 // in Node/Vitest, same as `defaultFallbackFileOpener`/`FallbackSink`'s real
 // Andockpunkt above) — the one thing every environment (including this test
 // run, which has no OPFS) can prove is the quiet-resolve contract the plan

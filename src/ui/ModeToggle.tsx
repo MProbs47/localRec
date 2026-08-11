@@ -1,6 +1,7 @@
 /**
  * U19 (IM-2) + Plan 003 U3/U4: the landing-page switch between the input
- * sources — "Lokale Aufnahme" (the U12 one-button mic path), "Datei laden"
+ * sources — "Lokale Aufnahme" ("local recording", the U12 one-button mic path),
+ * "Datei laden" ("load file")
  * (U19 import) and, on capable browsers, "Online Meeting" (Plan 003's
  * mic+system-audio meeting mode). Purely presentational and controlled —
  * like `RecordButton`/`VuMeter`, it holds no state of its own; `App.tsx`

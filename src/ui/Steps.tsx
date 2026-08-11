@@ -25,17 +25,20 @@ interface StepsProps {
 /**
  * The three-line status list by the line-in jack (§3). It carries checklists
  * that share the same visual language but adapt to the active `mode` (U20b):
- *  - **Record setup** (idle → recording): Modell geladen · Speicherort · Aufnahme.
+ *  - **Record setup** (idle → recording): «Modell geladen · Speicherort · Aufnahme»
+ *    ("model loaded · save location · recording").
  *    "Speicherort" is only ✓ once a folder is actually chosen (it isn't before
  *    the first record — the picker appears then), so it honestly tells the user
  *    a folder choice is coming (§4) instead of a premature checkmark.
- *  - **Import setup** (idle → importing): Modell geladen · Speicherort ·
- *    Datei transkribieren — the import path chooses the folder BEFORE the file
+ *  - **Import setup** (idle → importing): «Modell geladen · Speicherort ·
+ *    Datei transkribieren» ("model loaded · save location · transcribe
+ *    file") — the import path chooses the folder BEFORE the file
  *    (the gesture trap, U20b decision A), and step 03 becomes the running
  *    transcription while `deviceState === 'importing'`.
  *  - **Finalize** (stopped): the headline reflects how we got here (recording
- *    stopped vs. import finished), then wird gespeichert / gespeichert in
- *    «Ordner» · fertig (§7). The middle/last lines flip to ✓ when `finalizing`
+ *    stopped vs. import finished), then «wird gespeichert» / «gespeichert in
+ *    «Ordner» · fertig» ("saving" / "saved in «folder» · done", §7). The
+ *    middle/last lines flip to ✓ when `finalizing`
  *    clears (imports finalize synchronously, so they land already done).
  *
  * U8: moved out of `App.tsx` verbatim, together with `StepRow` — this has real
@@ -125,7 +128,8 @@ export function Steps({
     // captures mic + system audio. After stop, the recording runs through the
     // shared post-hoc pipeline (`deviceState === 'importing'`) — step 03 shows
     // that work (hardware test 01, finding: the big screen said "Transkription
-    // läuft" while this list still read "Meeting aufnehmen").
+    // läuft" ("transcription running") while this list still read "Meeting
+    // aufnehmen" ("record meeting")).
     const transcribing = deviceState === 'importing';
     return (
       <div className="steps" aria-hidden="true">

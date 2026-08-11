@@ -1,6 +1,7 @@
 /**
  * The "Online Meeting" landing screen (Plan 003 U4). Folder-first (KTD-M6):
- * until an output folder is chosen it offers only "Ordner wählen" — its own
+ * until an output folder is chosen it offers only "Ordner wählen"
+ * ("choose folder") — its own
  * gesture, the SAME handler the import path uses — because the later
  * start-click spends its one user gesture on `getDisplayMedia`'s picker and
  * can't also open the folder picker. Once the folder is set, it shows the

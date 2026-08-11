@@ -25,7 +25,7 @@ import {
 
 // --- Fakes -----------------------------------------------------------------
 // No real OPFS/fetch/storage.estimate in Node/Vitest (this repo's stated
-// Realitäts-Grenze) — these fakes drive the exact same position-tracking,
+// reality boundary) — these fakes drive the exact same position-tracking,
 // Range-header, and sentinel logic a real browser would, mirroring
 // opfsAudio.test.ts's in-memory `SyncAccessHandleLike` fake pattern.
 

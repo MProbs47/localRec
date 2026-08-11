@@ -39,7 +39,7 @@
  * failures, the
  * head-slice sniff and the scan progress are all exercised for real by fakes.
  * Only `openMediabunnyInput` at the bottom — the `new Input(...)` call itself —
- * is the documented Realitätsgrenze.
+ * is the documented reality boundary.
  */
 import { AudioSampleSink, ALL_FORMATS, BlobSource, Input } from 'mediabunny';
 import {

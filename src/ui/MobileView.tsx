@@ -1,45 +1,44 @@
 import { t } from '../i18n';
 import { DemoLoop } from './DemoLoop';
-// Tokens (§2), Reset und die Klassen der Tippschleife (`.screen__lines`,
-// `.screen__cursor` samt Blink-Keyframe und der
-// `prefers-reduced-motion`-Regel darüber) — dieselbe Quelle wie das Gerät,
-// damit es EIN Designsystem bleibt und nicht zwei.
+// Tokens (§2), the reset, and the typing loop's classes (`.screen__lines`,
+// `.screen__cursor` with its blink keyframe and the `prefers-reduced-motion`
+// rule above it) — the same source the device uses, so this stays ONE design
+// system rather than two.
 import './theme.css';
 import './mobile.css';
 
 /**
- * Die Handy-Ansicht: was localRec ist, für jemanden, der den LinkedIn-Post auf
- * dem Telefon öffnet.
+ * The phone view: what localRec is, for someone opening the LinkedIn post on
+ * their phone.
  *
- * Warum eine eigene Ansicht und nicht ein Media-Query am Gerät (Owner-Entscheid
- * 2026-07-26, mit Foto vom Gerät): die Desktop-Komposition ist abgenommen und
- * soll unangetastet bleiben. Sie ist auch von der Bauweise her nicht
- * schrumpfbar — Kopf, Bühne und Fuss sind absolut in die drei Viewport-Ecken
- * verankert, damit das Display beim ready→recording-Morph wachsen kann, und
- * auf 390px stapeln diese Ecken übereinander. Eine zweite Ansicht ist hier
- * die kleinere Lösung als ein Umbau der ersten.
+ * Why a view of its own rather than a media query on the device (owner
+ * decision 2026-07-26, with a photo of the device): the desktop composition is
+ * signed off and is to stay untouched. It also cannot shrink by construction —
+ * head, stage and foot are absolutely anchored to the three viewport corners so
+ * the display can grow during the ready→recording morph, and at 390px those
+ * corners stack on top of each other. A second view is the smaller solution
+ * here than rebuilding the first.
  *
- * KEINE Interaktion (Owner-Entscheid, dieselbe Runde): kein Knopf, kein Menü,
- * kein Sprachwähler, kein Weg in die App. Diese Datei enthält deshalb keinen
- * State, keinen Handler und kein `<button>` — was hier steht, wird gelesen.
- * Zwei Folgen, beide gewollt:
- *   - Die Sprache kommt allein aus `navigator.languages` (`main.tsx` setzt sie
- *     vor dem ersten Render), darum braucht diese Ansicht kein `useLocale()`:
- *     zur Laufzeit kann sich hier nichts mehr ändern.
- *   - Vom Telefon führt kein Weg in die Aufnahme. Wer es doch versuchen will,
- *     braucht „Desktop-Website" im Browsermenü.
+ * NO interaction (owner decision, same round): no button, no menu, no language
+ * picker, no way into the app. This file therefore holds no state, no handler
+ * and no `<button>` — what stands here is read, not operated. Two consequences,
+ * both intended:
+ *   - Language comes from `navigator.languages` alone (`main.tsx` sets it
+ *     before the first render), so this view needs no `useLocale()`: nothing
+ *     here can change at runtime.
+ *   - There is no path from the phone into a recording. Anyone who wants to try
+ *     anyway needs "Desktop site" from the browser menu.
  *
- * Kopie: Wortmarke und die zwei Untertitelzeilen kommen wörtlich vom Gerät, die
- * vier Zeilen der Tippschleife ebenso.
+ * Copy: the wordmark and the two subtitle lines are taken verbatim from the
+ * device, as are the typing loop's four lines.
  *
- * Die zwei Fakten und der Hinweis sind eigene Schlüssel (`mobile.*`) — und das
- * ist eine Korrektur (Owner, 2026-07-26): zuerst standen hier `info.what1/3/4`
- * aus dem Info-Fenster, aber die sind aus der LAUFENDEN App heraus geschrieben
- * («rechnen alle hier, auf diesem Gerät», «die Dateien im Ordner, den du
- * gewählt hast») und auf einer Seite, die nichts aufnimmt und keinen Ordner
- * kennt, sind sie falsch. `info.what4` fällt darum ganz weg statt umformuliert
- * zu werden. Das Info-Fenster am Desktop behält seinen Text unverändert: dort
- * stimmt er.
+ * The two facts and the hint are keys of their own (`mobile.*`) — and that is a
+ * correction (owner, 2026-07-26). At first `info.what1/3/4` from the info
+ * dialog stood here, but those are written from inside the RUNNING app ("all of
+ * this computes here, on this device", "the files in the folder you chose"),
+ * and on a page that records nothing and knows no folder they are simply wrong.
+ * `info.what4` is therefore dropped entirely rather than reworded. The desktop
+ * info dialog keeps its text unchanged: there it is correct.
  */
 export function MobileView() {
   return (
@@ -54,10 +53,10 @@ export function MobileView() {
         <p className="mobile__lead">{t('header.subtitleFlightMode')}</p>
       </header>
 
-      {/* Das Gerät bei der Arbeit — dieselbe `DemoLoop`, die am Desktop im
-          Display tippt, im selben doppelten Bezel. `DemoLoop` setzt sein
-          `aria-hidden` selbst; die Aussage dahinter steht als echter Text in
-          der Faktenliste unten, nichts geht Screenreadern verloren. */}
+      {/* The device at work — the same `DemoLoop` that types in the desktop
+          display, inside the same double bezel. `DemoLoop` sets its own
+          `aria-hidden`; the point it makes also stands as real text in the fact
+          list below, so nothing is lost to screen readers. */}
       <div className="mobile__panel">
         <div className="mobile__screen">
           <DemoLoop />

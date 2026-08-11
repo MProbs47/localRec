@@ -10,7 +10,7 @@ import {
 
 // --- Fakes -----------------------------------------------------------------
 // No real Cache Storage or network in Node/Vitest (this repo's stated
-// Realitäts-Grenze) — these drive the exact clone/consume ordering a real
+// reality boundary) — these drive the exact clone/consume ordering a real
 // `Response` enforces, mirroring modelCache.test.ts's fake-fetch pattern.
 
 /** A body that may be read exactly once, like a real `Response`. */

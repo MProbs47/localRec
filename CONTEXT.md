@@ -198,6 +198,10 @@ A merged contiguous region of the Speaker Timeline attributed to one speaker.
 
 ### Promises
 
+**Reality boundary**:
+The documented line where automated tests stop and only real hardware can answer. Node/Vitest has no WebGPU, no OPFS, no `AudioContext`, no File System Access API and no Wake Lock, so the modules touching them wrap the real API behind a narrow injectable interface, test their own logic against a fake, and name what is left to a manual milestone. Naming it is the point: an untested edge that is *declared* can be checked on the device, while one that is merely absent looks like coverage.
+_Avoid_: "can't be tested" (it can — the boundary says by whom, not that it is impossible)
+
 **Offline Promise**:
 The commitment that after the first load the app works fully without a network — transcription *and* speaker identification. It is enforced rather than asserted: the build scans the produced artifact for any dependency that carries a network interface (`src/trust/dependencyIntegrity.ts`), and every model must load through the caching layer. A model loaded straight from a URL bypasses that layer and breaks the promise without anything failing at runtime.
 _Avoid_: "works offline" (understates that it is enforced, not hoped for)

@@ -1,10 +1,10 @@
 /**
- * Bauplatz für die geplante Modellverwaltung (R19/U11): zeigt Status/Grösse
- * jedes verwalteten Modell-Sets und eine "Modell löschen"-Aktion, delegiert
- * an `modelCache.ts` (KTD1-Disziplin — diese Komponente hat kein eigenes
- * OPFS-/Fetch-Wissen). Bewusst noch nicht in `App.tsx` verdrahtet — reine
- * Komponente ohne Aufrufer, bis die Modellverwaltung als Feature drankommt.
- * Funktional-neutral (semantische Klassennamen, kein Styling — U12's Job).
+ * Scaffolding for the planned model management (R19/U11): shows status and
+ * size of every managed model set plus a delete action, delegating to
+ * `modelCache.ts` (KTD1 discipline — this component carries no OPFS or fetch
+ * knowledge of its own). Deliberately not wired into `App.tsx` yet — a pure
+ * component with no caller until model management is taken on as a feature.
+ * Functionally neutral (semantic class names, no styling — that is U12's job).
  *
  * **Listable, not list-built.** `entries` is an array so a later, second
  * model set (U18's diarization models, KTD15 — "getrennt verwaltet") can be

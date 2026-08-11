@@ -1,4 +1,4 @@
-// Realitätsgrenze: `AudioContext`/`AudioWorkletNode`/`MediaStream` don't exist
+// Reality boundary: `AudioContext`/`AudioWorkletNode`/`MediaStream` don't exist
 // under Vitest's default `node` environment — every fake below implements
 // exactly the narrow structural interface `liveCapture.ts` depends on
 // (`LiveCaptureAudioContextLike`, `WorkletNodeLike`), mirroring

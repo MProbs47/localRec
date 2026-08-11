@@ -35,7 +35,7 @@ describe('MeetingRecordingView', () => {
   it('keeps saying the recording is running — the warning never implies it stopped', () => {
     const { container, getByText } = render(<MeetingRecordingView micSilent />);
 
-    // The headline still reads "Aufnahme läuft" …
+    // The headline still reads "Aufnahme läuft" ("recording in progress") …
     expect(container.querySelector('.meeting-recording__label')?.textContent).toContain('Aufnahme läuft');
     // … and the warning itself says so a second time, so nobody reads it as "stopped".
     expect(getByText(/Aufnahme läuft weiter/)).not.toBeNull();

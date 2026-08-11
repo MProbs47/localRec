@@ -21,7 +21,7 @@ export interface StoppedScreenProps {
   store: TranscriptStore;
   /** Phase D (U18): the speaker-labeled result — when set, shows `SpeakerView` instead of the plain `LiveTranscript`. */
   aligned: AlignedSegment[] | null;
-  /** Phase D (U18/U21): the post-hoc annotate stage status — drives the visible "Sprecher werden erkannt …" line. */
+  /** Phase D (U18/U21): the post-hoc annotate stage status — drives the visible "Sprecher werden erkannt …" ("detecting speakers …") line. */
   annotation: 'idle' | 'running' | 'done' | 'skipped';
   /** Phase D (U18): why diarization was skipped (error message), or null on the clean/empty skip. */
   annotationError: string | null;

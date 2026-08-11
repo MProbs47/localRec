@@ -1,8 +1,10 @@
 /**
  * U19 (IM-2, KTD16): the import screen shown inside the device's `.screen`
- * display when the landing-page `ModeToggle` is set to "Datei laden" (see
+ * display when the landing-page `ModeToggle` is set to "Datei laden"
+ * ("load file", see
  * `App.tsx`'s `renderScreen()`, which swaps this in for the `ready`-state
- * demo loop). One button — "Datei wählen" — invokes `audioFileSource.ts`'s
+ * demo loop). One button — "Datei wählen" ("choose file") — invokes
+ * `audioFileSource.ts`'s
  * `pickAudioFile()`; once a file is picked, its name is shown and its
  * `Blob` is handed to `onFileSelected`, the U20 handoff seam (see
  * `App.tsx`'s `handleFileSelected`).
@@ -49,7 +51,8 @@
  * constraint prefers one order — it forbids one *click* opening two dialogs,
  * not this sequence. So the file picker is now the screen's first and only
  * affordance; once a file is picked and no folder is set yet, the screen
- * turns into "Speicherort wählen" (the second gesture, `onChooseFolder`),
+ * turns into "Speicherort wählen" ("choose save location", the second
+ * gesture, `onChooseFolder`),
  * and `App.tsx` starts the parked import as soon as that folder resolves.
  * When a folder is ALREADY set (second import of the same session), the
  * file click alone starts the run — one step shorter than before.

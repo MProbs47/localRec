@@ -46,10 +46,10 @@ export function RecordButton({ recording, processing = false, disabled = false, 
     >
       <span className="record-button__ring">
         {recording || processing ? (
-          // Läuft: rotes abgerundetes Quadrat = Stopp (§5)
+          // Running: red rounded square = stop (§5)
           <span className="record-button__square" />
         ) : (
-          // Ruhe: schwarzer Kreis mit rotem Play-Dreieck darin
+          // Idle: black circle with a red play triangle inside it
           <span className="record-button__dot-outer">
             <span className="record-button__play" />
           </span>

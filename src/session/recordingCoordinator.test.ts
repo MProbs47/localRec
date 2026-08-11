@@ -2,7 +2,7 @@
  * U12a: the recording lifecycle wiring. Exercises `RecordingCoordinator`'s
  * ordering/persistence/output logic against a real `SessionStore`
  * (fake-indexeddb) plus in-memory fakes for the hardware edges (sink files,
- * recorder, wake lock) — the same Realitätsgrenze the subsystems document.
+ * recorder, wake lock) — the same Reality boundary the subsystems document.
  */
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

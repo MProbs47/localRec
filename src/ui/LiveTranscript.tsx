@@ -13,8 +13,8 @@
  *     rows the virtualizer decides to mount/update — not the whole log.
  *  2. **Interim line** (`.transcript__interim`) — a single separate
  *     element outside the virtualized log, driven by the `interimText`
- *     prop and updated independently of it (§6: "Nur die letzte Zeile ist
- *     veränderlich"). Prop changes are coalesced to at most one DOM write
+ *     prop and updated independently of it (§6: only the last line is
+ *     mutable). Prop changes are coalesced to at most one DOM write
  *     per animation frame (`useCoalescedText` below) rather than one state
  *     update per delta — on top of, not instead of, `TranscriptChannel`'s
  *     own ~150ms throttle (KTD2/U4).
@@ -25,8 +25,8 @@
  * and adds a `transcript--reduced-motion` class so a later stylesheet
  * (theme.css, U12) can gate the cursor-blink animation off — this
  * component owns behavior, not the actual blink/typewriter visuals, which
- * are U12's styling layer per the plan's UI-Design section ("DU vergibst
- * nur semantische CSS-Klassen... kein Hardcoding von Hex-Farben/Fonts").
+ * are U12's styling layer per the plan's UI design section: assign
+ * semantic CSS classes only, never hard-code hex colours or fonts.
  *
  * a11y (§9): `.transcript__final` is `aria-live="polite"` so finalized text
  * is announced; `.transcript__interim` is `aria-hidden` so in-progress
@@ -272,8 +272,8 @@ const TranscriptRow = memo(function TranscriptRow({ segment, index, offsetPx, me
 
 /**
  * Buffers rapid `text` changes into at most one state update per animation
- * frame (§6: "Neue Zeichen werden gebündelt pro Bildframe... geschrieben,
- * nicht einzeln über State-Updates").
+ * frame (§6: new characters are written in one batch per animation frame, not
+ * individually through state updates).
  */
 function useCoalescedText(text: string): string {
   const [displayed, setDisplayed] = useState(text);

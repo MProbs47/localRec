@@ -6,7 +6,8 @@
  * permission dialog — pop the folder picker. Two system dialogs in a row, in
  * the wrong order, with nothing on screen explaining either. Users didn't
  * understand what was being asked. Now the setup is one deliberate step of its
- * own ("Speicherort wählen", which also asks for the mic right after the
+ * own ("Speicherort wählen" / "choose save location", which also asks for
+ * the mic right after the
  * picker closes), and the red button does nothing but START — instantly, with
  * no dialog in the way.
  *
@@ -14,7 +15,8 @@
  * record button overlaps the screen's bottom edge, so a full-width line down
  * there is half-hidden behind it (hardware test 02, finding 3).
  *
- * The screen used to also carry S2's red "Alle Aufnahmen löschen" button as
+ * The screen used to also carry S2's red "Alle Aufnahmen löschen"
+ * ("delete all recordings") button as
  * `children` in the same row grid; that action is now the "clear with
  * refresh" engraving under the display (owner feedback, 2026-07-26 — see
  * `App.tsx`'s `handleClearAndRefresh`), so the row is back to its two

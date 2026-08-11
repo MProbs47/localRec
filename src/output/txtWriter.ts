@@ -1,8 +1,8 @@
 /**
  * U10 (R9): turns finalized transcript segments into the `.txt` output —
- * "durchgehender Lesetext ohne Segment-Artefakte" (continuous reading text,
- * no visible segment markers/indices), appended incrementally through the
- * U9 `fileSink` as each segment finalizes.
+ * continuous reading text with no visible segment markers or indices,
+ * appended incrementally through the U9 `fileSink` as each segment
+ * finalizes.
  *
  * Split the same way `segmentation.ts`/`progress.ts` split pure decision
  * logic from I/O: `formatTranscriptText` is the pure "write everything at

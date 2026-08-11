@@ -1,4 +1,4 @@
-// Realitätsgrenze: `FileSystemSyncAccessHandle` is Worker-only and doesn't
+// Reality boundary: `FileSystemSyncAccessHandle` is Worker-only and doesn't
 // exist in Node/Vitest at all. `FakeSyncAccessHandle` below is an in-memory
 // stand-in implementing exactly `SyncAccessHandleLike` — the plan's
 // explicitly requested injectable seam — so `OpfsAudioAppender`'s real

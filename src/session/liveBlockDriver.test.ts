@@ -7,7 +7,7 @@
  * "fires a tick" by calling that captured function directly and can `await`
  * it to deterministically observe one full transcribe->commit->emit->prune
  * cycle — no real timers, no GPU, no worker (see `liveBlockDriver.ts`'s
- * header comment for the Realitäts-Grenze).
+ * header comment for the reality boundary).
  */
 import { describe, expect, it } from 'vitest';
 import {

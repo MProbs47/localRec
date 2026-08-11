@@ -79,8 +79,8 @@ export class SystemAudioError extends Error {
 
 /**
  * The one request this module makes — a named constant so the test can nail
- * it down (owner feedback 2026-07-27: "je weniger Schritte der User machen
- * muss").
+ * it down (owner feedback 2026-07-27: the fewer steps the user has to take,
+ * the better).
  *
  * `audio: true` + a video surface is the load-bearing part (KTD-M1). The
  * other three only pre-sort the dialog, and each is a *wish* the browser may

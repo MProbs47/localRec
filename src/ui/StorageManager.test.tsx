@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * U11: `StorageManager`'s status display + "Modell löschen" action, proven
+ * U11: `StorageManager`'s status display + "Modell löschen" ("delete model") action, proven
  * against `modelCache.ts` fakes. Asserts the delete button actually drives
  * `modelCache.ts`'s `deleteModelSet` (not just a local UI flag) and that a
  * missing model set renders as such rather than crashing.

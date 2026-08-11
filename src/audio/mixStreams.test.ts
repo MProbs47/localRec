@@ -1,4 +1,4 @@
-// Realitätsgrenze: `AudioContext`/`AudioWorkletNode`/`MediaStreamAudioSourceNode`
+// Reality boundary: `AudioContext`/`AudioWorkletNode`/`MediaStreamAudioSourceNode`
 // don't exist in Node/Vitest — every fake below implements exactly the
 // narrow structural interface `mixStreams.ts` depends on (`AudioContextLike`,
 // `MediaStreamAudioSourceNodeLike`), so the graph-wiring logic under test

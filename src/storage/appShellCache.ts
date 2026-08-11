@@ -1,5 +1,6 @@
 /**
- * The "und wirklich neu" half of `App.tsx`'s «Löschen & neu laden» engraving:
+ * The "and really new" half of `App.tsx`'s «Löschen & neu laden» ("clear &
+ * reload") engraving:
  * drops the PWA's cached app shell and the service worker holding it, so the
  * reload right after fetches the current build from the network.
  *
@@ -10,9 +11,9 @@
  * running the precached old bundle. The escape hatch browsers offer for this
  * is a hard reload (Ctrl+Shift+R), which most people don't know. The
  * engraving under the display is the one button in this app that already
- * promises «löschen und neu laden»; making it also clear the app-shell cache
- * turns that promise into something a non-technical tester can actually use
- * ("klick das, dann hast du die neue Version") instead of a keyboard trick.
+ * already promises to clear and reload; making it also clear the app-shell
+ * cache turns that promise into something a non-technical tester can actually
+ * use ("click that and you have the new version") instead of a keyboard trick.
  *
  * **What is deliberately kept.** Only the app shell goes — never the
  * expensive downloads:

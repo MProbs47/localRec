@@ -42,7 +42,7 @@
  * avoiding a second independent timer/abstraction for the same signal —
  * KTD6's "heartbeatAt ... periodisch aktualisiert").
  *
- * **Realitätsgrenze:** IndexedDB doesn't exist in Node/Vitest.
+ * **Reality boundary:** IndexedDB doesn't exist in Node/Vitest.
  * `sessionStore.test.ts` uses `fake-indexeddb/auto` (the standard shim,
  * spec-compliant including compound keys) so this file's actual batch
  * rhythm, dedup, and query logic run for real against a real IndexedDB
@@ -214,8 +214,8 @@ export class SessionStore {
 
   /**
    * Explicit liveness ping for stretches with no finalized segments to flush
-   * (e.g. a long silence) — the plan's "heartbeatAt wird periodisch
-   * aktualisiert" independent of the batch rhythm. No-op if the session
+   * (e.g. a long silence) — the plan's periodic `heartbeatAt`
+   * update, independent of the batch rhythm. No-op if the session
    * doesn't exist.
    */
   async heartbeat(id: string, now: number): Promise<void> {
@@ -337,7 +337,7 @@ export class SessionStore {
   }
 
   /**
-   * S2 (privacy hardening, F2) — the in-app "Alle Aufnahmen löschen" wipe:
+   * S2 (privacy hardening, F2) — the in-app "Alle Aufnahmen löschen" ("delete all recordings") wipe:
    * empties BOTH object stores in one transaction, and drops any not-yet-
    * flushed in-memory batch first. That ordering matters — without it, a
    * `flush()` racing (or arriving right after) this call would resurrect the

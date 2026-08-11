@@ -1,5 +1,5 @@
 /**
- * U7 (plan 005, "Architektur-Review; ADR-0001-Fortführung, Engine/View-Split")
+ * U7 (plan 005, "architecture review; ADR-0001 continued, engine/view split")
  * — the model stack (CONTEXT.md **Engine** = Whisper transcription +
  * pyannote/WeSpeaker diarization) behind one deep module. Before this unit
  * the stack was **two worker refs** (`workerApiRef`,

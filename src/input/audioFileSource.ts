@@ -7,7 +7,7 @@
  * `audioDecode.ts` or the worker; it exists purely so `ImportView`/`App.tsx`
  * have something to call that returns "the audio the user picked, or
  * nothing" and can hand the result to the post-hoc pipeline seam
- * (`openFileRangeSource`, KTD16 — "ab dem Lesen ist der Pfad identisch").
+ * (`openFileRangeSource`, KTD16 — from the read onwards the path is identical).
  * Staying this narrow is deliberate: the moment this file started reading
  * bytes or resampling anything, it would duplicate the reader's job and break
  * KTD16's one-shared-pipeline promise.
@@ -52,7 +52,7 @@
  * of every caller re-deriving cancel-vs-failure from a caught exception.
  */
 
-/** What U19 hands to the U20 seam: the picked file's bytes and its name (for the "ausgewählt: «name»" placeholder — see `ImportView.tsx`). Never processed here. */
+/** What U19 hands to the U20 seam: the picked file's bytes and its name (for the "ausgewählt: «name»" / "selected: «name»" placeholder — see `ImportView.tsx`). Never processed here. */
 export interface PickedAudioFile {
   readonly blob: Blob;
   readonly name: string;
@@ -155,7 +155,7 @@ export interface FileInputLike {
 
 /**
  * Real `<input type="file">` Andockpunkt (manual milestone, not unit-tested
- * — same Realitätsgrenze as `fileSink.ts`'s real OPFS/IndexedDB adapters).
+ * — same reality boundary as `fileSink.ts`'s real OPFS/IndexedDB adapters).
  * Appended off-screen (not `display: none` — some browsers won't dispatch a
  * click on a display:none element) so `.click()` reliably opens the native
  * dialog; removed again once `pickViaInputFallback` settles.
@@ -214,7 +214,7 @@ export interface AudioFileSourceDeps {
 }
 
 /**
- * IM-2's "Datei wählen": picks one audio file and resolves to its `Blob` +
+ * IM-2's "Datei wählen" ("choose file"): picks one audio file and resolves to its `Blob` +
  * name, or `null` if the user cancels (the plan's documented Grenzfall — see
  * file header). Never throws. Feature-detects `showOpenFilePicker` first
  * (KTD7-style — no user-facing switch); falls back to a programmatic

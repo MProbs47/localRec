@@ -1,5 +1,5 @@
 /**
- * U6 (plan 005, "Architektur-Review; ADR-0001-Fortführung") — the live
+ * U6 (plan 005, "architecture review; ADR-0001 continued") — the live
  * audio-capture graph behind one deep module (CONTEXT.md "Live Capture").
  * Before this unit the graph was **7 mutable refs**
  * (`audioContextRef`/`mediaStreamRef`/`workletNodeRef`/`feedIntervalRef`/

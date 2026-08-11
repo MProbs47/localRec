@@ -1,4 +1,4 @@
-// Realitätsgrenze: neither Cache Storage nor a service worker exists in
+// Reality boundary: neither Cache Storage nor a service worker exists in
 // Node/Vitest (see `appShellCache.ts`'s header). Both surfaces are injected
 // as narrow structural fakes, so the module's actual keep/delete decision
 // and its never-throws contract run for real against them.

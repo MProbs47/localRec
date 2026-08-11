@@ -1,4 +1,4 @@
-// Realitätsgrenze: `getDisplayMedia`/`MediaStream`/`MediaStreamTrack` don't
+// Reality boundary: `getDisplayMedia`/`MediaStream`/`MediaStreamTrack` don't
 // exist in Node/Vitest — every fake below implements exactly the narrow
 // structural interface `systemAudio.ts` depends on (`SystemAudioDeps`,
 // `MediaStreamLike`, `MediaStreamTrackLike`), so the track-cleanup/error-
@@ -106,7 +106,7 @@ describe('captureSystemAudio (KTD-M1: request video+audio, discard video, keep a
     expect(stream.removedTracks).toEqual(videoTracks);
   });
 
-  it('throws a SystemAudioError with reason "no-audio-track" when no audio track came back (Systemaudio-Häkchen vergessen)', async () => {
+  it('throws a SystemAudioError with reason "no-audio-track" when no audio track came back (the system-audio checkbox was left unticked)', async () => {
     const stream = new FakeMediaStream([new FakeTrack()], []);
 
     const error = await captureSystemAudio(depsWithStream(stream)).catch((e: unknown) => e);

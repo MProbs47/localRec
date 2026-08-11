@@ -5,8 +5,8 @@ import { WakeLockController, type WakeLockProviderLike, type WakeLockSentinelLik
 // held on an actual device is NOT exercised by any automated test in this
 // repo — there is no Wake Lock API in Node/Vitest. Everything below tests
 // `WakeLockController`'s re-request/no-double-hold/release logic against a
-// fake provider, per this file's "kapsle sie hinter einer injizierbaren
-// Schnittstelle" instruction.
+// fake provider, per this file's instruction to wrap it behind an
+// injectable interface.
 
 /** Minimal fake sentinel: `released` flips to `true` only when `release()` is called, or when a test simulates the OS silently dropping it (setting `.released` directly, matching the real spec's live property). */
 class FakeSentinel implements WakeLockSentinelLike {
@@ -175,7 +175,7 @@ describe('getBrowserWakeLockProvider (real-API Andockpunkt)', () => {
   it('returns null when navigator.wakeLock is unavailable, rather than throwing', async () => {
     const { getBrowserWakeLockProvider } = await import('./wakeLock');
     // No `navigator` global exists under `tsconfig.node.json`/Vitest's Node
-    // environment (this file's Realitäts-Grenze) — asserts the graceful
+    // environment (this file's reality boundary) — asserts the graceful
     // `null` fallback path, not the real browser path.
     expect(getBrowserWakeLockProvider()).toBeNull();
   });

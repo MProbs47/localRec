@@ -10,7 +10,7 @@
  * CSP comes from response headers, not the page's meta tag) so the fetch
  * would actually go out; in production, the CSP `connect-src` (see
  * `src/trust/csp.ts`, HF hosts only) would block it and ORT init would break.
- * Either way it violates "nichts verlässt das Gerät".
+ * Either way it violates "nothing leaves the device".
  *
  * The fix: point `wasmPaths` at the Vite-bundled local copies instead of
  * adding jsdelivr to the CSP allowlist. Only the **asyncify** variant is

@@ -1,4 +1,4 @@
-// Realitätsgrenze: `new Worker(new URL(...), {type:'module'})` doesn't run
+// Reality boundary: `new Worker(new URL(...), {type:'module'})` doesn't run
 // under Vitest, so every test constructs `Engine` with injected factories —
 // a fake transcription api (`vi.fn` control surface) driving a captured raw
 // `message` listener (to exercise `onSegment`/the stop-ordering invariant),

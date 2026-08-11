@@ -4,16 +4,16 @@
  * every `RECORDER_TIMESLICE_MS`; this file owns turning that stream into a
  * single growing on-disk file via an OPFS `createSyncAccessHandle` —
  * append-only, same discipline as `sessionStore.ts`'s segment batches (KTD6:
- * "nichts verlässt append-only" applies to audio too, not just text).
+ * append-only is not negotiable for audio either, not just for text).
  *
  * **Why the append-position/flush logic is separated from the real OPFS
  * handle (`SyncAccessHandleLike`).** `createSyncAccessHandle()` only exists
  * in a Worker, and only in a real browser — there is no OPFS in Node/Vitest
- * (plan's explicit "Realitätsgrenze": real OPFS access is a manual
- * milestone, not automatable here). The plan's own execution note asks for
- * exactly this: "kapsle den Handle-Zugriff hinter einer schmalen,
- * injizierbaren Schnittstelle ... sodass die Positions-/Append-Logik von
- * opfsAudio.ts mit einem Fake-Handle testbar ist". `OpfsAudioAppender`
+ * (an explicit reality boundary: real OPFS access is a manual milestone, not
+ * automatable here). The plan's own execution note asks for exactly this:
+ * wrap handle access behind a narrow, injectable interface so that
+ * `opfsAudio.ts`'s position/append logic stays testable against a fake
+ * handle. `OpfsAudioAppender`
  * below only ever calls the four `SyncAccessHandleLike` methods — never
  * reaches for the real global — so `opfsAudio.test.ts` can drive the exact
  * same position-tracking/flush-cadence code path a real worker would, using

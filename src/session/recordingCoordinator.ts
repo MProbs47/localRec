@@ -1,7 +1,7 @@
 /**
  * U12a — the recording-session coordinator: the one place that ties the
  * isolated U6–U10 subsystems into the record→stop lifecycle the one-button UI
- * drives (plan §5, "Die große Integration"). `App.tsx` owns the mic/worker
+ * drives (plan §5, "the big integration"). `App.tsx` owns the mic/worker
  * graph and the visual state machine; this module owns everything that must
  * happen *around* a recording so `App` stays thin and this orchestration stays
  * unit-testable:
@@ -22,9 +22,10 @@
  * `.webm` written through the sink already IS the crash-safe backstop (OPFS in
  * fallback mode, the mirrored file on disk otherwise), so routing recorder
  * chunks a second time into `opfsAudio` would duplicate the audio — the U9
- * review's "U6-Audio vs U9-Fallback-Audio dedupen" concern, resolved here by
- * simply not creating the duplicate (CLAUDE.md: "bei Zweifel die kleinere
- * Lösung"). The transcript is mirrored to both the files (export truth) and
+ * review's concern about deduplicating U6 audio against U9 fallback audio,
+ * resolved here by simply not creating the duplicate (AGENTS.md: when in
+ * doubt, the smaller solution). The transcript is mirrored to both the files
+ * (export truth) and
  * `SessionStore` (crash recovery) on purpose — those serve different jobs.
  *
  * That single audio channel became load-bearing beyond crash recovery with
@@ -35,7 +36,7 @@
  * which is exactly why a second channel would be worse than useless and why a
  * failed write here must reach the user rather than being swallowed (R22).
  *
- * Realitäts-Grenze: `createSink` (`showDirectoryPicker`), `startRecorder`
+ * Reality boundary: `createSink` (`showDirectoryPicker`), `startRecorder`
  * (`MediaRecorder`) and the real OPFS behind the sink cannot run under
  * Vitest — they are injected, so the ordering/lifecycle logic here is tested
  * with fakes while the hardware edges stay a manual milestone.

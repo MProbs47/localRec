@@ -15,7 +15,8 @@
  * dialog, no forms): the close button takes focus on open, `Escape` and a
  * backdrop click both close, and `App.tsx` disables the record button and
  * the device knob while it is open so nothing behind it can be triggered by
- * accident. `onClose` is called by all three paths — the "Zurück" button, the
+ * accident. `onClose` is called by all three paths — the "Zurück" ("back")
+ * button, the
  * backdrop, and `App.tsx`'s keydown effect (`Escape`).
  *
  * Layout mirrors the plan's "Textquellen" section literally: four sections —
@@ -89,7 +90,7 @@ export function InfoView({ onClose }: { onClose: () => void }) {
   return (
     <div className="info-modal" role="dialog" aria-modal="true" aria-label={t('info.buttonLabel')}>
       {/* Dimmed page behind the pop-up. Click-to-close is a convenience, not
-          the only way out — `Escape` and the "Zurück" button are the
+          the only way out — `Escape` and the "Zurück" ("back") button are the
           keyboard-reachable paths, so this stays out of the a11y tree
           instead of becoming a second button with the same name. */}
       <div className="info-modal__backdrop" aria-hidden="true" onClick={onClose} />

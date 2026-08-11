@@ -11,7 +11,7 @@
  * one model's ID or file names. This is what lets a later, second model
  * set (U18's diarization models, KTD15) reuse this exact downloader/store
  * machinery in its own sibling OPFS directory without any change here — the
- * plan's "zweites Modell-Set später ohne Umbau" — without building any
+ * plan's "a second model set later, with no rebuild" — without building any
  * second-set support now (YAGNI: `MODEL_CACHE_ROOT_DIR` below is the only
  * place that would need a peer, and it already takes `modelSetId` as a
  * parameter). The concrete Whisper file list/URL (`WHISPER_MODEL_SET`,
@@ -90,7 +90,7 @@
  * work — but verifying it actually short-circuits `from_pretrained()`'s
  * network fetch requires a real browser's OPFS + Cache-API-shaped `Response`
  * plumbing, which does not exist in Node/Vitest (this repo's stated
- * "Realitäts-Grenze"). Building it untested here would be exactly the kind
+ * reality boundary). Building it untested here would be exactly the kind
  * of code the plan warns against: real-looking but never actually exercised.
  * Per this unit's explicit instructions, that connection is left as a
  * **documented manual milestone**: wire `env.useCustomCache`/`env.customCache`
@@ -178,8 +178,8 @@ export const WHISPER_REQUIRED_BYTES = 1536 * 1024 * 1024;
 
 // --- Concrete model set: Diarization (plan 003 U18/U21, KTD15) -----------
 //
-// The plan's "zweites Modell-Set später ohne Umbau" arriving: same posture as
-// `WHISPER_MODEL_SET` just above — a real descriptor for Variante-A
+// The plan's "a second model set later, with no rebuild" arriving: same posture as
+// `WHISPER_MODEL_SET` just above — a real descriptor for variant A
 // status/size display only, deliberately NOT wired to a live OPFS download
 // here (the diarization worker, `diarization.worker.ts`, loads these two
 // models itself via transformers.js'/onnxruntime-web's own fetch+cache, same
@@ -348,7 +348,7 @@ async function downloadOneFile(
   sentinel.close();
 }
 
-// --- Status readout (StorageManager: "Modell-Status/-Grösse") -------------
+// --- Status readout (StorageManager: model status and size) -------------
 
 /** Sums the current OPFS byte size of every file in `spec` (files that don't exist yet contribute 0) — a status display's "X of ~1.5 GB downloaded" reading (`WHISPER_MODEL_SET`/`WHISPER_REQUIRED_BYTES` above). Not used by any of the download/delete/readiness logic above; purely informational. */
 export async function getModelSetSizeBytes(store: ModelOpfsStore, spec: ModelSetSpec): Promise<number> {
@@ -522,8 +522,8 @@ export class ModelActivityTracker {
  * (`ModelEngine.dispose()`'s documented contract, U2). Reloading afterwards
  * is exactly `ensureModelSetReady()` again: `isModelSetComplete()` still
  * reports `true` (nothing here deleted anything), so it calls no
- * `fetchImpl` at all and goes straight to `engine.warmup()` — "Neuladen =
- * Kopieren aus OPFS, kein erneuter Netz-Download".
+ * `fetchImpl` at all and goes straight to `engine.warmup()` — a reload copies
+ * from OPFS and never re-downloads over the network.
  */
 export function maybeUnloadForInactivity(
   tracker: ModelActivityTracker,

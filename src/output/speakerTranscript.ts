@@ -5,7 +5,7 @@
  * the complete `.txt`/`.srt` from aligned segments — not the live incremental
  * `TxtWriter`/`SrtWriter` path (which stays speaker-unaware).
  *
- * Kept as its own module (the plan's "oder Sprecher-Varianten" option) so the
+ * Kept as its own module (the plan's optional speaker-variant outputs) so the
  * base writers in `txtWriter.ts`/`srtWriter.ts` know nothing about speakers;
  * this module composes their pure cores with the diarization label.
  *

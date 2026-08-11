@@ -8,7 +8,7 @@
 // (status still 'active', no clean close) is detected on next start: (2)
 // recovery restores up to `lastSegmentSeq` without duplicating, and a
 // second resume is idempotent; (3) a clean stop never offers recovery.
-// Uses `fake-indexeddb` (Realitätsgrenze, see `sessionStore.ts`'s header)
+// Uses `fake-indexeddb` (Reality boundary, see `sessionStore.ts`'s header)
 // so these invariants run against a real IndexedDB implementation, not a
 // hand-rolled mock of `SessionStore`.
 import 'fake-indexeddb/auto';

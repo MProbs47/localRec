@@ -6,7 +6,8 @@
  * file reaching `onFileSelected`; a cancelled/failed pick leaving a clean
  * resting state with no half-open pipeline start; and (U20b) the
  * folder-first gate — `hasOutputTarget=false` withholds the file picker
- * entirely, showing only "Ordner wählen" (see `ImportView.tsx`'s header for
+ * entirely, showing only "Ordner wählen" ("choose folder", see
+ * `ImportView.tsx`'s header for
  * why: `showOpenFilePicker`/`showDirectoryPicker` each need their own
  * gesture).
  */
@@ -25,7 +26,7 @@ function file(name: string): PickedAudioFile {
 }
 
 describe('ImportView', () => {
-  it('(Deckt IM-2) a picked file reaches onFileSelected and shows a processing placeholder', async () => {
+  it('(Covers IM-2) a picked file reaches onFileSelected and shows a processing placeholder', async () => {
     const onFileSelected = vi.fn();
     const pickFile = vi.fn().mockResolvedValue(file('interview.wav'));
 
