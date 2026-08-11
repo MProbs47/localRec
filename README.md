@@ -156,10 +156,10 @@ src/
 └── input/             File selection
 ```
 
-**Three good places to start reading:** [`src/App.tsx`](src/App.tsx) for the flow,
-[`CONCEPTS.md`](CONCEPTS.md) for the domain vocabulary (in German — *Aufnahme* recording,
-*Lauf* run, *Bereich* range, *Naht* seam, *Lücke* gap), and [`CONTEXT.md`](CONTEXT.md) for
-the terms the code, the UI and conversation share, plus the decision codes the comments cite.
+**Two good places to start reading:** [`src/App.tsx`](src/App.tsx) for the flow, and
+[`CONTEXT.md`](CONTEXT.md) for the vocabulary — it defines which word means the same thing in
+the code, in the UI and in conversation (Recording, Run, Range, Seam, Gap, Speaker Timeline),
+and resolves the decision codes the comments cite.
 
 **Models.** Transcription uses
 [`whisper-large-v3-turbo`](https://huggingface.co/onnx-community/whisper-large-v3-turbo)

@@ -450,4 +450,5 @@ Fehlermodus an seiner eigenen Stelle eingefangen.
 - `docs/debug/2026-07-25-app-test-race-flakes.md` — der Flake oben, mit Messmethode
 - `docs/debug/2026-07-28-offline-modell-persistenz.md` — Offline-Persistenz, gelöst
 - `docs/VENDORED.md` — Regeln für `repos/`
-- `CONCEPTS.md` — die Begriffe, die dieses Dokument voraussetzt
+- `CONTEXT.md` — die Begriffe, die dieses Dokument voraussetzt (auf Englisch: Recording, Run,
+  Range, Seam, Gap)

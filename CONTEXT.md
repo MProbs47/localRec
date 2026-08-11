@@ -138,6 +138,28 @@ length does not bound what can be imported. Nothing is ever sent anywhere. (`imp
 laden".)
 _Avoid_: upload (implies leaving the device — it never does)
 
+### The run
+
+**Recording**:
+The audio material of one sitting, from its first second to its last, however it reached the device. It is the unit every output file belongs to: a new Recording's transcript, subtitles and speaker export *replace* the previous one's rather than joining them. Distinct from the Recording Session (the live act of capturing) and from Local Recording (a Capture Mode).
+_Avoid_: the file, the audio (neither says what owns the exports)
+
+**Run**:
+One processing of exactly one Recording, start to finish. A Run owns its output files and its Speaker Timeline; nothing from an earlier Run may leak into a later one. At most one Run is valid at any moment — and because diarization outlives individual steps and accumulates partial state, every Run carries a token it presents at each step, so a step from a superseded Run is rejected loudly instead of being counted into the current one. Two interleaved Runs that mixed would otherwise each report a speaker count drawn from two Recordings, with nothing failing anywhere.
+_Avoid_: pass (reserve that for the second, speaker-only pass *within* one Run), session (that is the live Recording Session)
+
+**Range**:
+A contiguous time slice of a Recording, and the unit decoding happens in. The Range exists so peak load is tied to its length instead of the Recording's — a four-hour Recording costs no more memory than a one-hour one. Range boundaries sit on the grid the segmentation model windows on internally; a boundary off that grid would produce a partial, padded window at every Seam. (`range` in code.)
+_Avoid_: chunk, block (both already taken on the live path)
+
+**Seam**:
+Where two consecutive Ranges meet. The Seam is where a sentence can appear twice or break off, and is therefore handled explicitly: a segment reaching across the Seam is held back until the next Range settles whether it delivers that segment whole.
+_Avoid_: boundary, edge (too general to search for)
+
+**Gap**:
+A Range that could not be read, recorded as a visible marker in the result. A Gap is explicitly not an abort: the Run continues, and the marker travels the same path as an ordinary Segment into transcript and subtitles — not merely into a dismissable status line.
+_Avoid_: error, failure (a Gap is a recorded outcome, not an exception)
+
 ### Transcript & persistence
 
 **Segment**:
@@ -169,7 +191,13 @@ The post-hoc pass that labels a completed Transcript with speakers. It is *idle 
 _Avoid_: diarization (that is the underlying technique; Annotation is the run the user triggers)
 
 **Speaker Timeline**:
-Diarization output: time ranges attributed to speaker labels, aligned onto the Transcript.
+Diarization output: time ranges attributed to speaker labels, aligned onto the Transcript. It is produced in two stages — segmenting and embedding run per Range, but clustering runs exactly once over the whole Recording after the last Range, because speaker count and speaking shares can only be decided on the complete picture. It is enrichment, not foundation: if it fails, that costs the speakers and not the Transcript.
 
 **Speaking Turn**:
 A merged contiguous region of the Speaker Timeline attributed to one speaker.
+
+### Promises
+
+**Offline Promise**:
+The commitment that after the first load the app works fully without a network — transcription *and* speaker identification. It is enforced rather than asserted: the build scans the produced artifact for any dependency that carries a network interface (`src/trust/dependencyIntegrity.ts`), and every model must load through the caching layer. A model loaded straight from a URL bypasses that layer and breaks the promise without anything failing at runtime.
+_Avoid_: "works offline" (understates that it is enforced, not hoped for)

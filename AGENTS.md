@@ -2,4 +2,4 @@ This is localRec, a free, open-source PWA that transcribes speech and identifies
 
 For guidance on vendored reference code under repos/, see docs/VENDORED.md.
 
-CONCEPTS.md — shared domain vocabulary (Aufnahme, Lauf, Bereich, Naht, Diarisierung …). Relevant when orienting to the codebase or discussing domain concepts.
+CONTEXT.md — the ubiquitous language (Recording, Run, Range, Seam, Gap, Speaker Timeline …) plus the decision codes the code comments cite. Relevant when orienting to the codebase or discussing domain concepts. The codebase is English-only; keep it that way.
