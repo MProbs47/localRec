@@ -1,41 +1,26 @@
 /**
- * Whisper implementation of `TranscriptionEngine` (KTD1, refactor plan 002
- * U1). Uses transformers.js' `automatic-speech-recognition` pipeline —
- * `onnx-community/whisper-large-v3-turbo`, an ONNX conversion of the
- * original OpenAI weights (MIT-licensed) — on WebGPU, with its
- * built-in long-form chunking doing the heavy lifting: fixed-size windows
- * with no cross-window attention, so RTF stays constant no matter how long
- * the input audio is (unlike the growing-KV-cache streaming engine this
- * replaced, whose cost rose quadratically with session length).
+ * Whisper implementation of `TranscriptionEngine` (KTD1). Uses
+ * transformers.js' `automatic-speech-recognition` pipeline —
+ * `onnx-community/whisper-large-v3-turbo` — on WebGPU, with its built-in
+ * long-form chunking (fixed-size windows, no cross-window attention) keeping
+ * RTF constant regardless of input length.
  *
- * Pipeline injection (testability, see `whisperEngine.test.ts`): the ASR
- * pipeline factory is constructor-injectable via `{ createPipeline }`,
- * defaulting to a thin wrapper around the real `pipeline()` import. Tests
- * pass a fake factory returning a fake callable + `dispose()` pair, so
- * chunk-mapping/config/lifecycle logic is fully exercised with zero GPU,
+ * The ASR pipeline factory is constructor-injectable via `{ createPipeline
+ * }`, so tests exercise chunk-mapping/config/lifecycle logic with zero GPU,
  * model, or network dependency.
  *
- * KTD-W4 WebGPU guardrails (confirmed transformers.js bugs — see plan's
- * "Wichtige technische Entscheide" and "Risiken"):
- * (a) A q8 DECODER on WebGPU produces garbage output
- *     (https://github.com/huggingface/transformers.js/issues/1317).
- *     `q4`/`q4f16`/`fp16` are safe; `BANNED_DECODER_DTYPE` + `#assertSafeDecoderDtype`
- *     below are a defensive backstop against this ever regressing silently.
+ * KTD-W4 WebGPU guardrails (confirmed transformers.js bugs):
+ * (a) A q8 DECODER on WebGPU produces garbage output (issue #1317).
+ *     `BANNED_DECODER_DTYPE` + `#assertSafeDecoderDtype` are a defensive
+ *     backstop against this ever regressing silently.
  * (b) `chunk_length_s` must stay <= 29, NOT 30 — at exactly 30 s,
- *     transformers.js' long-form chunking breaks
- *     (https://github.com/huggingface/transformers.js/issues/1358, open).
+ *     transformers.js' long-form chunking breaks (issue #1358, open).
  *     `MAX_CHUNK_LENGTH_S` + `#safeChunkLengthS()` hard-wire this.
- * (c) q4f16 is the starting dtype for both encoder and decoder; the
- *     Whisper encoder is more quantization-sensitive than the decoder, so
- *     `DTYPE_ENCODER_FP16` is kept as a named, ready-to-swap escalation if
- *     U8's real-hardware CH-de listening test finds q4f16 too lossy. The
- *     default engine always uses `DTYPE_CONFIG`.
  *
- * Reality check for this unit: there is no GPU, model, or network access in
- * this environment. This file must build and structurally match the
- * documented transformers.js ASR pipeline API; it is not executed for real
- * here. Real WebGPU load/warmup/transcription quality is the U8 manual
- * milestone on target hardware (see `whisperEngine.test.ts`'s header note).
+ * Reality check: no GPU, model, or network access in this environment. This
+ * file must structurally match the documented transformers.js ASR pipeline
+ * API; real WebGPU load/warmup/transcription quality is a manual milestone
+ * on target hardware.
  */
 import {
   pipeline,
@@ -53,6 +38,9 @@ import { createProgressAggregator } from './progress';
 
 export const MODEL_ID = 'onnx-community/whisper-large-v3-turbo';
 
+/** Immutable commit SHA `MODEL_ID` is pinned to (owner-supplied 2026-09-02). Changing it changes the download URLs, so every installation re-fetches ~1.5 GB once. */
+export const WHISPER_MODEL_REVISION = '360ebcde2559d60bb474678be3c1de9ef347d01a';
+
 /**
  * KTD-W4(b): long-form chunk window in seconds. MUST stay <= 29 — at
  * exactly 30, transformers.js' long-form chunking breaks (issue #1358,
@@ -65,15 +53,12 @@ export const MAX_CHUNK_LENGTH_S = 29;
 export const STRIDE_LENGTH_S = 5;
 
 /**
- * KTD-W4(c): dtype config — **fp16 encoder + q4f16 decoder**. This is the
- * default that U8's real-hardware CH-de A/B settled on: a full-q4f16 encoder
- * was measurably too lossy on Swiss-German (hallucinated "Vielen Dank" on the
- * opening silence, mangled proper nouns like "Slampoet"→"Islam poet",
- * "Hochdeutsch"→"Rufdurch") because Whisper's audio encoder is far more
- * quantization-sensitive than its decoder. fp16 encoder fixed essentially all
- * of it and still held live RTF < 1 on the target hardware, so it ships as the
- * default (cost: ~1 GB larger download — the fp16 encoder graph vs the q4f16
- * one). The decoder stays q4f16 (never q8 — see `BANNED_DECODER_DTYPE`).
+ * KTD-W4(c): dtype config — **fp16 encoder + q4f16 decoder**. A full-q4f16
+ * encoder was measurably too lossy on Swiss-German (hallucinated text,
+ * mangled proper nouns), because Whisper's audio encoder is far more
+ * quantization-sensitive than its decoder; fp16 fixed that while still
+ * holding live RTF < 1. The decoder stays q4f16 (never q8 — see
+ * `BANNED_DECODER_DTYPE`).
  *
  * The KEYS must be the model's per-session file basenames, NOT `encoder`/
  * `decoder`: transformers.js resolves dtype per file via `dtype[fileName]`
@@ -138,6 +123,7 @@ interface CreatePipelineOptions {
   device: 'webgpu';
   dtype: DtypeConfig;
   progress_callback: ProgressCallback;
+  revision: string;
 }
 
 /** Injectable pipeline factory — see this file's header comment for why. */
@@ -173,12 +159,7 @@ export class WhisperEngine implements TranscriptionEngine {
   #dtype: DtypeConfig;
   #asr: AsrPipelineLike | null = null;
 
-  /**
-   * `dtype` defaults to `DTYPE_CONFIG` (q4f16, KTD-W4(c) start). The worker
-   * (composition root) is the one place that may pass `DTYPE_ENCODER_FP16`
-   * for the U8 CH-de quality A/B — the engine itself stays dtype-agnostic
-   * so the choice lives in exactly one place and unit tests stay pure.
-   */
+  /** `dtype` defaults to `DTYPE_CONFIG`; the engine stays dtype-agnostic so unit tests stay pure. */
   constructor(options?: { createPipeline?: CreateAsrPipeline; dtype?: DtypeConfig }) {
     this.#createPipeline = options?.createPipeline ?? defaultCreatePipeline;
     this.#dtype = options?.dtype ?? DTYPE_CONFIG;
@@ -207,6 +188,7 @@ export class WhisperEngine implements TranscriptionEngine {
       device: 'webgpu',
       dtype: this.#dtype,
       progress_callback,
+      revision: WHISPER_MODEL_REVISION,
     });
   }
 

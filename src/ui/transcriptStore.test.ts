@@ -100,4 +100,33 @@ describe('TranscriptStore (append-only, useSyncExternalStore-shaped, U8/R14)', (
     const segment = store.append({ text: 'no speaker yet', startMs: 0, endMs: 10 });
     expect(segment.speaker).toBeUndefined();
   });
+
+  it('evicts the oldest segments once the display cap is exceeded (R14: fixed capacity, never grows), keeping seq monotonic and exports unaffected by only bounding this display store', () => {
+    const store = new TranscriptStore();
+    const total = 45_000; // past DISPLAY_CAP (40_000) by more than one TRIM_CHUNK (1_000)
+
+    for (let i = 0; i < total; i += 1) {
+      store.append({ text: `segment ${i}`, startMs: i * 10, endMs: i * 10 + 10 });
+    }
+
+    const segments = store.getSnapshot().segments;
+
+    // Bounded, not unbounded growth.
+    expect(store.size).toBeLessThanOrEqual(40_000);
+    expect(segments.length).toBe(store.size);
+
+    // Oldest rows are gone, newest is kept.
+    expect(segments[0]?.text).not.toBe('segment 0');
+    expect(segments.at(-1)?.text).toBe(`segment ${total - 1}`);
+
+    // seq stays monotonically increasing and is never reused across eviction.
+    for (let i = 1; i < segments.length; i += 1) {
+      expect(segments[i]!.seq).toBe(segments[i - 1]!.seq + 1);
+    }
+    expect(segments.at(-1)?.seq).toBe(total - 1);
+
+    // The next append still gets the next seq, unaffected by eviction having happened.
+    const appended = store.append({ text: 'after eviction', startMs: 0, endMs: 10 });
+    expect(appended.seq).toBe(total);
+  });
 });

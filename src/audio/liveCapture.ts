@@ -1,47 +1,16 @@
 /**
- * U6 (plan 005, "architecture review; ADR-0001 continued") — the live
- * audio-capture graph behind one deep module (CONTEXT.md "Live Capture").
- * Before this unit the graph was **7 mutable refs**
- * (`audioContextRef`/`mediaStreamRef`/`workletNodeRef`/`feedIntervalRef`/
- * `systemStreamRef`/`mixTeardownRef`/`rmsRef`) smeared across `App.tsx`'s
- * `startRecording`, `startMeeting` and `teardownAudioPipeline` — duplicated
- * per Capture Mode and untestable through that interface. `LiveCapture`
- * pulls all of it behind one seam, constructed once per mount (`App`'s
- * `liveCaptureRef`, symmetric with `RecordingCoordinator`'s
- * `coordinatorRef`) and reused across recordings.
+ * The live audio-capture graph behind one deep module (CONTEXT.md "Live
+ * Capture"), constructed once per mount and reused across recordings. Both
+ * Capture Modes go through the same `start()` → `connectMixedSources` path
+ * (`mixStreams.ts`); `recordStream` is always the mix destination's
+ * `.stream`, even mic-only. From `start()` on, `LiveCapture` owns both
+ * `mic`/`system` streams — `stop()`, and a failed `start()`, stop both
+ * streams' tracks and close the `AudioContext`.
  *
- * **Comlink-free.** `App` wraps the worker transfer itself
- * (`onPcm: (chunk) => workerApi.feedAudio(Comlink.transfer(chunk,
- * [chunk.buffer]))`); this module just calls `onPcm(chunk)`.
- *
- * **Unified graph, no mode enum.** Both Capture Modes go through the same
- * `start()` → `connectMixedSources` path (`mixStreams.ts`); `recordStream`
- * is ALWAYS the mix destination's `.stream`, even mic-only (Local Recording
- * passes `system` undefined, which `connectMixedSources` already degrades
- * gracefully to a mic-only wire — audio-equivalent to the pre-U6 raw-mic
- * recording, not a literal no-op). Behavior falls out of which options are
- * present: `onPcm` present (Local Recording) → the ring buffer + 200 ms feed
- * interval run; `onPcm` absent (Online Meeting) → PCM is dropped but the
- * worklet's RMS still drives `getLevel()` for the VU meter;
- * `onMicSilence` present (Online Meeting) → the mic-only monitor + its watch
- * run (see `MIC_SILENCE_THRESHOLD` and the owner story behind it).
- *
- * **Ownership handoff at `start()`.** The caller acquires `mic`/`system`
- * (each capture needs its own permission prompt / gesture) and owns them
- * UNTIL `start()` is called; from that call on, `LiveCapture` owns both
- * streams. `stop()` — and a FAILED `start()` — stop BOTH streams' tracks and
- * close the `AudioContext`, mirroring `RecordingCoordinator.start()`'s
- * "rejects, leaving nothing half-open" contract. A failed acquisition
- * BEFORE `start()` is still the caller's own cleanup (`App` keeps that
- * handling for `getUserMedia`/`captureSystemAudio`).
- *
- * Narrow structural interfaces (`AudioContextLike`'s `LiveCapture`
- * superset, `WorkletNodeLike`), not the ambient DOM types — same
- * Node/Vitest-testability reason as `mixStreams.ts`/`recordingCoordinator.ts`
- * (see those files' headers): none of `AudioContext`, `AudioWorkletNode` or
- * `audioWorklet.addModule` exist under Vitest, so the real Web Audio graph
- * stays the plan's documented manual milestone and this module's
- * graph-wiring/feed/teardown ORDERING is exercised against fakes instead.
+ * Narrow structural interfaces, not the ambient DOM types: none of
+ * `AudioContext`, `AudioWorkletNode` or `audioWorklet.addModule` exist under
+ * Vitest, so the real Web Audio graph stays a manual milestone and this
+ * module's wiring/feed/teardown ordering is exercised against fakes.
  */
 import { RingBuffer } from './ringBuffer';
 import { connectMixedSources, type AudioContextLike, type AudioNodeLike } from './mixStreams';
@@ -52,22 +21,20 @@ export const RING_BUFFER_CAPACITY_SAMPLES = 16_000 * 5;
 export const AUDIO_FEED_INTERVAL_MS = 200;
 
 /**
- * Mic-silence watch (owner feedback 2026-07-27) — the three numbers behind
- * `onMicSilence`. A Bluetooth headset can stay in playback-only mode when a
- * call starts: the mic device exists, `getUserMedia` succeeds, and the track
- * delivers pure silence for the whole session. In a meeting that is
- * invisible, because the VU meter shows mic AND remote side summed
- * (`mixStreams.ts`'s `MicMonitorNode`) and the remote side keeps it moving.
+ * Mic-silence watch — the three numbers behind `onMicSilence`. A Bluetooth
+ * headset can stay in playback-only mode when a call starts: the mic device
+ * exists, `getUserMedia` succeeds, and the track delivers pure silence for
+ * the whole session, invisible in a meeting because the VU meter sums mic
+ * and remote.
  *
- * `MIC_SILENCE_THRESHOLD` is peak amplitude, not RMS: a real room floor
- * (fan, breathing, the mic's own noise) peaks well above 0.004 ≈ -48 dBFS,
- * while a dead device sits at exact zero. Deliberately far below anything
- * resembling speech — this must answer "is the device delivering ANYTHING",
- * never "is someone talking", or it would fire at every quiet moment.
+ * `MIC_SILENCE_THRESHOLD` is peak amplitude, not RMS: a real room floor peaks
+ * well above 0.004 ≈ -48 dBFS, while a dead device sits at exact zero — far
+ * below speech, since this must answer "delivering anything", not "is
+ * someone talking".
  *
- * `MIC_SILENCE_GRACE_MS` is how long the watch stays quiet after `start()`.
- * Long enough that a slow device (Bluetooth profile switching takes seconds)
- * isn't accused too early, short enough to still save the recording.
+ * `MIC_SILENCE_GRACE_MS` is how long the watch stays quiet after `start()` —
+ * long enough that slow Bluetooth profile switching isn't accused too early,
+ * short enough to still save the recording.
  */
 export const MIC_SILENCE_THRESHOLD = 0.004;
 export const MIC_SILENCE_GRACE_MS = 8_000;
@@ -161,9 +128,9 @@ function defaultCreateMicMonitor(ctx: LiveCaptureAudioContextLike): MicMonitorNo
  * The live audio-capture graph a Recording Session owns while active — see
  * the file header for the full design. One instance is constructed per
  * mount and reused across recordings (`start()`/`stop()` many times); it is
- * not itself re-entrancy-guarded (the coordinator/`App`'s
- * `RecordingPhase`/`transitionRef` already serialize start/stop at the
- * call site — see `recordingCoordinator.ts`).
+ * not itself re-entrancy-guarded (`SessionController`'s private
+ * exclusive-run guard, published as `busy`, already serializes start/stop at
+ * the call site — see `sessionController.ts`).
  */
 export class LiveCapture {
   readonly #createAudioContext: () => LiveCaptureAudioContextLike;

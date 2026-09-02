@@ -1,0 +1,226 @@
+import type { DeviceState } from './deviceState';
+import type { Mode } from './ModeToggle';
+import { LanguageSelect, type TranscriptionLanguage } from './LanguageSelect';
+import type { TranscriptStore } from './transcriptStore';
+import type { SessionRecord } from '../storage/sessionStore';
+import type { PickedAudioFile } from '../input/audioFileSource';
+import type { EngineSnapshot } from '../engine/engine';
+import type { Problem } from '../session/problem';
+import type { SessionSnapshot } from '../session/sessionController';
+import { IdleScreen, DownloadingScreen, ImportingScreen, ErrorScreen } from './FirstRunScreens';
+import { MicDeniedScreen } from './MicDeniedScreen';
+import { RecoveryScreen } from './RecoveryScreen';
+import { StoppedScreen } from './StoppedScreen';
+import { MeetingView } from './MeetingView';
+import { MeetingRecordingView } from './MeetingRecordingView';
+import { DemoLoop } from './DemoLoop';
+import { ImportView } from './ImportView';
+import { RecordSetupView } from './RecordSetupView';
+import { LiveTranscript } from './LiveTranscript';
+import { t } from '../i18n';
+
+export interface DeviceScreenProps {
+  /** App's device-state machine (`DeviceState`, `App.tsx`) — selects which screen below is shown. */
+  deviceState: DeviceState;
+  /** The model engine's live snapshot (`engine.ts`) — read for `.progress` (downloading) and `.status === 'failed'` (error). */
+  engineSnapshot: EngineSnapshot;
+  /** Elapsed time of the running import, in ms (`ImportingScreen`'s timer). */
+  importElapsedMs: number;
+  /** The at-most-one fatal `Problem` (`../session/problem.ts`, `fatalProblemOf`). */
+  fatalProblem: Problem | null;
+  /** The crashed-session candidate offered on the `recovery` screen, or null (`storage/recovery.ts`). */
+  recoveryCandidate: SessionRecord | null;
+  /** The active landing mode (record/import/meeting, `ModeToggle`) — selects the `ready` screen's branch. */
+  mode: Mode;
+  /** The finalized-transcript store, read by `LiveTranscript`/`StoppedScreen` (`transcriptStore.ts`). */
+  store: TranscriptStore;
+  /**
+   * The session aggregate's snapshot (`SessionController`): forwarded whole
+   * to `StoppedScreen`/`ImportingScreen`/the three `ready`-mode landings,
+   * which each read only the fields they use. The router itself reads only
+   * `output.chosen`, for the `ready`-branch decisions below.
+   */
+  session: SessionSnapshot;
+  /**
+   * The `DIARIZATION_SKIPPED` `Problem` (`../session/problem.ts`,
+   * `diarizationProblemOf`) when diarization was skipped because it errored,
+   * or null on the clean/empty skip.
+   */
+  annotationProblem: Problem | null;
+  /** How long the current speaker step has been running, in ms. */
+  annotationElapsedMs: number;
+  /** The selected transcription language, fed into the shared `LanguageSelect`. */
+  language: TranscriptionLanguage;
+  /** The meeting-mode retry hint surfaced by `MeetingView` (App.tsx's `meetingHint`), or null. */
+  meetingHint: string | null;
+  /** True after the last `getUserMedia` attempt was denied/failed (App.tsx's `startRecording`). */
+  micDenied: boolean;
+  /** True right after a folder was (re)chosen — the "now press" instruction. */
+  setupHint: boolean;
+  /** §1: starts the (user-initiated) model download. */
+  onStartDownload: () => void;
+  /** Resumes a crashed session offered on the `recovery` screen. */
+  onRecover: () => void;
+  /** Discards a crashed session offered on the `recovery` screen. */
+  onDiscard: () => void;
+  /** Runs the on-demand speaker annotation (Phase D, hybrid timing). */
+  onAnnotate: () => void;
+  /** Sets the user-stated speaker count (null = automatic). */
+  onSpeakerCountChange: (count: number | null) => void;
+  /** Firefox/Safari fallback-honesty fix: collects every file the session's sink is holding that never reached a real chosen folder. */
+  collectDownloads?: () => Promise<Map<string, Blob>>;
+  /** SD-2: forwarded to `StoppedScreen`/`SpeakerView` — App.tsx wires it to `controller.renameSpeaker`. */
+  onRenameSpeaker?: (speaker: number, name: string) => void;
+  /** Changes the shared transcription language. */
+  onLanguageChange: (language: TranscriptionLanguage) => void;
+  /** U20: hands a picked import file's Blob to the pipeline. */
+  onFileSelected: (file: PickedAudioFile) => void;
+  /** Opens the folder picker for the import/meeting landings (App.tsx's `handleChooseImportFolder`). */
+  onChooseFolder: () => void;
+  /** Re-attempts the recording in place after a denied mic (App.tsx's `startRecording`). */
+  onRetryMic: () => void;
+  /** Opens the folder picker for the record-mode setup screen (App.tsx's `prepareRecording`). */
+  onPrepareRecording: () => void;
+}
+
+/**
+ * Dispatches directly on `deviceState`/`mode` (App owns both) — each screen
+ * below gets only its own props, no pass-through wrapper.
+ *
+ * Deliberately NOT wrapped in `React.memo` — App's locale re-render
+ * invariant (the comment above its `useLocale()` call) requires every
+ * locale switch to reach every mounted `t()` call, and a memo here would
+ * silently stop that for whichever branch is on screen at the time.
+ */
+export function DeviceScreen({
+  deviceState,
+  engineSnapshot,
+  importElapsedMs,
+  fatalProblem,
+  recoveryCandidate,
+  mode,
+  store,
+  session,
+  annotationProblem,
+  annotationElapsedMs,
+  language,
+  meetingHint,
+  micDenied,
+  setupHint,
+  onStartDownload,
+  onRecover,
+  onDiscard,
+  onAnnotate,
+  onSpeakerCountChange,
+  collectDownloads,
+  onRenameSpeaker,
+  onLanguageChange,
+  onFileSelected,
+  onChooseFolder,
+  onRetryMic,
+  onPrepareRecording,
+}: DeviceScreenProps) {
+  // The model load is user-initiated — nothing is fetched until this.
+  if (deviceState === 'idle') return <IdleScreen onStartDownload={onStartDownload} />;
+
+  if (deviceState === 'downloading') return <DownloadingScreen loadProgress={engineSnapshot.progress} />;
+
+  if (deviceState === 'importing')
+    return <ImportingScreen importPhase={session.processing.phase} importElapsedMs={importElapsedMs} />;
+
+  if (deviceState === 'error') {
+    return <ErrorScreen problem={fatalProblem} onStartDownload={onStartDownload} />;
+  }
+
+  if (deviceState === 'recovery') {
+    return (
+      <RecoveryScreen
+        recoveryCandidate={recoveryCandidate}
+        onRecover={onRecover}
+        onDiscard={onDiscard}
+      />
+    );
+  }
+
+  if (deviceState === 'recording') {
+    // Record-only meeting: no live transcript (see MeetingRecordingView.tsx).
+    // Both mic-silence paths report through the unified error channel
+    // (`RunStatus`) instead of a dedicated prop.
+    if (mode === 'meeting') return <MeetingRecordingView />;
+    // Whisper has no interim tier (KTD-W2); only the finalized log is ever shown.
+    return <LiveTranscript store={store} />;
+  }
+
+  if (deviceState === 'stopped') {
+    return (
+      <StoppedScreen
+        store={store}
+        session={session}
+        annotationProblem={annotationProblem}
+        onAnnotate={onAnnotate}
+        onSpeakerCountChange={onSpeakerCountChange}
+        collectDownloads={collectDownloads}
+        annotationElapsedMs={annotationElapsedMs}
+        onRenameSpeaker={onRenameSpeaker}
+      />
+    );
+  }
+
+  // ready: import screen, meeting screen, or the looping demo, per the
+  // active `mode`. The one shared language dropdown all three landings
+  // mount once the folder is set.
+  const languageControl = <LanguageSelect value={language} onChange={onLanguageChange} />;
+  // A denied mic gets the same dedicated screen in every mode that acquires
+  // one (record + meeting): name why the last attempt didn't start and offer
+  // a one-click in-place retry. Checked before the mode dispatch below so
+  // meeting mode doesn't bypass it via its own `mode === 'meeting'` branch
+  // (ticket #12 — one screen, no per-mode special case). This short-circuits
+  // import mode too; that is safe ONLY because ModeToggle's onChange clears
+  // the flag on every mode switch — that clear is load-bearing.
+  if (micDenied) return <MicDeniedScreen onRetry={onRetryMic} />;
+  if (mode === 'import') {
+    return (
+      <ImportView
+        onFileSelected={onFileSelected}
+        output={session.output}
+        onChooseFolder={onChooseFolder}
+        languageControl={languageControl}
+      />
+    );
+  }
+  if (mode === 'meeting')
+    return (
+      <MeetingView
+        output={session.output}
+        onChooseFolder={onChooseFolder}
+        hint={meetingHint}
+        languageControl={languageControl}
+      />
+    );
+  // Folder-first setup, and the "now press" instruction right after it
+  // (see `RecordSetupView`/`prepareRecording`).
+  if (!session.output.chosen || setupHint) {
+    return (
+      <RecordSetupView
+        output={session.output}
+        onChooseFolder={onPrepareRecording}
+        languageControl={languageControl}
+      />
+    );
+  }
+  // The language dropdown lives here too: a restored-folder session never
+  // passes through `RecordSetupView`, so without it record mode would have
+  // no way to set the transcription language at all.
+  return (
+    <>
+      <DemoLoop />
+      {/* R11 requires the consent sentence before the first possible press
+          of the record button — this fall-through is the second place
+          (besides `RecordSetupView`'s ready branch) where the button is
+          live. Sits above the language dropdown so it stays readable when
+          the record button crowds the screen's bottom edge. */}
+      <p className="consent-note">{t('consent.note')}</p>
+      {languageControl}
+    </>
+  );
+}

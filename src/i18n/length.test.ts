@@ -9,9 +9,9 @@ import { t } from './index';
 import { setLocale } from './locale';
 
 /**
- * The Längen-Guard (KTD13, U4 approach step 5/plan R4): a deterministic test
- * standing in for a screenshot suite. It catches "Französisch sprengt das
- * Layout" (R4) without any screenshot infrastructure.
+ * The length guard (KTD13, U4 approach step 5/plan R4): a deterministic test
+ * standing in for a screenshot suite. It catches "French blows the layout"
+ * (R4) without any screenshot infrastructure.
  *
  * NOT tested here: table completeness. `Record<StringKey, string>` on every
  * `strings.*.ts` module makes a missing/extra key a TypeScript error (KTD2)
@@ -111,7 +111,7 @@ const LAYOUT_CRITICAL_KEYS: readonly StringKey[] = [
 const MAX_LENGTH_FACTOR = 1.8;
 
 describe('length guard (KTD13) — layout-critical keys stay within reach of the German length', () => {
-  // Code-review Befund 6: `en` joined it/fr/es here. R2 makes English the
+  // Code-review finding 6: `en` joined it/fr/es here. R2 makes English the
   // FALLBACK for every unsupported browser language — so it's not just one
   // more locale among five, it's the one every visitor whose browser isn't
   // de/it/fr/es actually sees, which makes it the most-served table with no

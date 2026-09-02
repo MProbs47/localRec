@@ -1,21 +1,15 @@
 import type { StringKey } from './index';
 
 /**
- * Spanish table (U4). `Record<StringKey, string>` — a missing or overtyped
- * key here is a TypeScript error against `en.ts`'s type, which is the
- * completeness proof (KTD2); no separate sync test needed.
+ * Spanish table. `Record<StringKey, string>` — a missing or overtyped key
+ * here is a TypeScript error against `en.ts`'s type, the completeness proof.
  *
- * Register: sachlich, knapp, geräteartig, tú-Form (nie „usted") — wie das
- * deutsche Original in `strings.de.ts`, das für Ton-Fragen die Vorlage
- * bleibt, auch wenn `en.ts` die Typquelle ist.
+ * Register: factual, terse, device-like, tú-form (never "usted") — the
+ * German original in `strings.de.ts` is the tone template.
  *
- * Terminologie (einmal festgelegt, durchgehalten):
- *  - Transkript/Transkription → transcripción
- *  - Sprecher → hablante
- *  - Ordner → carpeta
- *  - Speicherort → ubicación
- *  - Modell → modelo
- *  - Aufnahme (Vorgang) → grabación
+ * Fixed terminology: Transkript → transcripción, Sprecher → hablante,
+ * Ordner → carpeta, Speicherort → ubicación, Modell → modelo, Aufnahme →
+ * grabación.
  */
 export const es: Record<StringKey, string> = {
   'speaker.label': 'Hablante {n}',
@@ -31,22 +25,16 @@ export const es: Record<StringKey, string> = {
   'format.hours': 'H',
   'format.minutes': 'MIN',
 
-  // --- Part b of U3 (`src/App.tsx`) ---------------------------------------
-
   'header.brandLocal': 'local',
   'header.brandRec': 'Rec',
-  // TON, NICHT INFORMATION (Muttersprachler-Kurzblick vorgemerkt) — bewusst
-  // keine wörtliche Übersetzung, sondern dieselbe knappe Haltung.
+  // Tone, not a literal translation — same terse stance as the German original.
   'header.subtitleTagline': 'Transcripción que nunca sale de tu dispositivo',
-  // TON, NICHT INFORMATION (Muttersprachler-Kurzblick vorgemerkt).
   'header.subtitleFlightMode': 'Activa el modo avión. Sigue funcionando.',
 
   'device.micCaption': 'Micrófono',
   'device.recBadge': 'REC',
   'device.status': 'WEBGPU · NET 0',
 
-  'error.modelLoadHeadline': 'No se pudo cargar el modelo.',
-  'error.importFailedHeadline': 'Error en el procesamiento.',
   'error.importFailedDetailFallback': 'No se pudo procesar el audio',
 
   'annotation.unknownErrorFallback': 'error desconocido',
@@ -55,10 +43,7 @@ export const es: Record<StringKey, string> = {
     'No se recibió audio del sistema — al compartir, marca la casilla «Compartir audio» y empieza de nuevo.',
   'meeting.captureFailedHint': 'No se pudo capturar el audio del sistema.',
 
-  // --- Part c of U3 (`src/ui/*.tsx` extraction) ---------------------------
-
-  // TON, NICHT INFORMATION (Muttersprachler-Kurzblick vorgemerkt) — VERSAL
-  // beibehalten (Typewriter zählt Zeichen, siehe DemoLoop.tsx).
+  // ALL CAPS kept — the typewriter in DemoLoop.tsx counts characters.
   'demo.line1': 'NINGÚN DATO SALE JAMÁS DE TU DISPOSITIVO.',
   'demo.line2': 'CARGA EL MODELO UNA VEZ — ~1.5 GB.',
   'demo.line3': 'LUEGO MODO AVIÓN. SIGUE FUNCIONANDO.',
@@ -90,14 +75,12 @@ export const es: Record<StringKey, string> = {
   'setup.chooseFolder': 'Elegir carpeta',
 
   'language.label': 'Idioma de la grabación',
-  // Sprachnamen — byte-identisch über alle fünf Tabellen, siehe en.ts.
+  // Language names — kept byte-identical across all five tables (see en.ts).
   'language.de': 'Deutsch',
   'language.en': 'English',
   'language.it': 'Italiano',
   'language.fr': 'Français',
   'language.es': 'Español',
-
-  // --- U4 part b (`src/ui/LocaleSwitch.tsx`) ------------------------------
 
   'localeSwitch.label': 'Idioma de la interfaz',
 
@@ -107,9 +90,6 @@ export const es: Record<StringKey, string> = {
   'meeting.recordingLabel': 'Grabación en curso',
   'meeting.recordingHint':
     'Se están grabando el micrófono y el audio de la reunión. La transcripción y los hablantes llegan después de detener.',
-  'meeting.micSilentHint':
-    'Sin señal del micrófono — solo se está grabando a la otra persona. La grabación continúa. Revisa el dispositivo de entrada (los auriculares Bluetooth suelen cambiar de modo al empezar una llamada) o vuelve a iniciar la grabación.',
-
   'meeting.needsFolderMessage': 'Elige primero una ubicación — luego inicia la reunión.',
   'meeting.shareInstruction': 'Pulsa «Grabar», luego en el diálogo de compartir elige «Toda la pantalla» y marca «Compartir audio».',
   'meeting.aside': 'Auriculares recomendados — si no, el micrófono capta el altavoz dos veces.',
@@ -133,7 +113,6 @@ export const es: Record<StringKey, string> = {
   'setup.readyNoteWithFolder': 'Ubicación: {folder} Micrófono permitido.',
   'setup.readyNoteDefault': 'Ubicación elegida. Micrófono permitido.',
 
-  // ALL CAPS beibehalten (rule 4, wie im deutschen/englischen Original).
   'recovery.headline': 'GRABACIÓN INTERRUMPIDA — {duration}',
   'recovery.resume': 'Reanudar',
   'recovery.discard': 'Descartar',
@@ -165,9 +144,7 @@ export const es: Record<StringKey, string> = {
   'stopped.speakerCountAriaLabel': 'Número de hablantes',
   'stopped.correctSpeakerCount': 'Corregir número de hablantes:',
   'stopped.speakerCountLabel': 'Número de hablantes:',
-  // Ausgeschrieben statt „Auto" — sonst wäre der Chip-Text byte-identisch
-  // mit dem deutschen Original (Zufallstreffer über die Sprachwurzel), was
-  // der Test unten fälschlich als vergessene Übersetzung werten würde.
+  // Kept as "Auto" — a shared root with the German original, not a forgotten translation.
   'stopped.autoChip': 'Auto',
   'stopped.detectionUnavailable':
     'Detección de hablantes no disponible: {error} — la transcripción está guardada por completo. Detalles en la consola del navegador.',
@@ -178,22 +155,10 @@ export const es: Record<StringKey, string> = {
 
   'vu.label': 'IN',
 
-  // --- U5 (`src/ui/InfoView.tsx`) — Info-Knopf + Info-Ansicht --------------
-  // U5b: echte Übersetzung aus der deutschen Fassung (`strings.de.ts`), die
-  // hier — wie überall in dieser Tabelle — die Vorlage für Ton und Nuance ist.
-  // Ganze Sätze für absolute Laien: der einzige Ort in der App, an dem erklärt
-  // wird, also menschlich, aber nicht geschwätzig.
-  //
-  // Die Sprecherlabels im Prompt unten (`Hablante 1, Hablante 2, …`) folgen
-  // damit derselben UI-Locale und sind wörtlich das, was `speaker.label` oben
-  // in DIESER Tabelle liefert —
-  // eine spanische Sitzung schreibt „Hablante 1" in `transkript-sprecher.txt`,
-  // und der Prompt muss dem Sprachmodell genau diese Datei beschreiben.
-  //
-  // Die Dateinamen `transkript-sprecher.txt`/`transkript.txt` sind die echten,
-  // sprachunabhängigen Namen aus `src/output/` und bleiben unübersetzt;
-  // «Detectar hablantes» in `info.step3` zitiert wörtlich
-  // `stopped.detectSpeakers` aus dieser Tabelle.
+  // The speaker labels in the prompt below (`Hablante 1, Hablante 2, …`) follow this table's own
+  // UI locale and are literally what `speaker.label` above produces — a Spanish session writes
+  // "Hablante 1" into `transkript-sprecher.txt`, and the prompt must describe that exact file.
+  // The filenames themselves stay untranslated (real, language-independent names from `src/output/`).
   'info.buttonLabel': 'Cómo funciona',
   'info.backLabel': 'Atrás',
 
@@ -217,7 +182,7 @@ export const es: Record<StringKey, string> = {
   'info.summaryHeading': 'Al final: pedir un resumen',
   'info.summaryIntro':
     'Para el resumen lo mejor es un modelo de lenguaje grande de tu elección. Aquí tienes dos instrucciones listas para copiar — adjunta el archivo, pega el texto, listo.',
-  // KTD10, nicht verhandelbar.
+  // KTD10, non-negotiable.
   'info.summaryDeviceLimit':
     'Este último paso sale de tu dispositivo — tú decides qué copias y adónde.',
 
@@ -237,18 +202,9 @@ export const es: Record<StringKey, string> = {
   'info.disclaimerText':
     'localRec es una herramienta privada y se ofrece tal como está. La transcripción y la detección de hablantes se generan de forma automática y pueden contener errores — comprueba lo que te importe. Nadie puede responder por daños ni por lo que se haya pasado por alto.',
 
-  // --- Corrección de honestidad del fallback Firefox/Safari
-  // (`RecordSetupView.tsx`/`MeetingView.tsx`/`ImportView.tsx`/`Steps.tsx`/
-  // `StoppedScreen.tsx`) -----------------------------------------------------
-  // Error reportado por el propietario: Firefox no tiene la File System
-  // Access API, así que `createFileSink()` (`fileSink.ts`) siempre resuelve
-  // ahí al `FallbackSink` de OPFS, sin mostrar nunca un selector de
-  // carpeta. Las pantallas de configuración leían eso exactamente como una
-  // carpeta elegida ("Speicherort gewählt"), y los archivos resultantes ya
-  // no tenían forma de salir del navegador. Estas claves sustituyen ese
-  // texto poco honesto allí donde `sinkIsFallback` es verdadero (App.tsx) y
-  // añaden la posibilidad de descargar los archivos al final de la sesión
-  // en `StoppedScreen`.
+  // Firefox has no File System Access API, so `createFileSink()` always resolves to the OPFS
+  // fallback with no folder picker. These keys replace the "folder chosen" copy wherever
+  // `sinkIsFallback` is true (App.tsx).
   'setup.readyNoteFallback':
     'Sin acceso directo a una carpeta en este navegador — los archivos quedan listos para descargar al final. Micrófono permitido.',
   'meeting.fallbackNote':
@@ -261,14 +217,9 @@ export const es: Record<StringKey, string> = {
   'stopped.downloadsNote':
     'Este navegador no permite el acceso directo a una carpeta, así que no se escribió nada automáticamente en el disco. Los archivos están listos para descargar aquí:',
 
-  // --- U6 (`RecordSetupView.tsx`/`MeetingView.tsx`) — aviso de consentimiento
-  // Traducción real del alemán (`strings.de.ts`), misma estructura en dos
-  // miembros separados por dos puntos. Ningún artículo de ley, ninguna
-  // fórmula jurídica — una sola frase que nombra la condición.
   'consent.note':
     'Al iniciar, confirmas: todos los participantes conocen la grabación y están de acuerdo.',
 
-  // --- Vista teléfono (`MobileView.tsx`) — véase el comentario en `en`. -----
   'mobile.runsOnDesktopLabel': 'Ábrelo en un ordenador',
   'mobile.runsOnDesktopBody':
     'La transcripción se calcula en tu propio dispositivo, y para eso hace falta un ordenador con Chrome o Edge. El modelo se descarga allí una sola vez, unos 1,5 GB, y después todo funciona sin conexión.',
@@ -276,21 +227,39 @@ export const es: Record<StringKey, string> = {
   'mobile.fact2':
     'La grabación, la transcripción y la detección de hablantes se calculan todas en tu dispositivo — no se sube nada, no hay cuentas ni análisis de datos.',
 
-  // --- Plan 011 / U11: run visibility ---------------------------------------
-  // A run of ~3 hours has to be legible: a problem that does NOT end the run
-  // needs a channel of its own (R19/R22), and the speaker step needs a clock
-  // and a fraction instead of dots that never end (R20).
   'errorBoundary.headline': 'La pantalla ha fallado. La grabación en el disco está intacta.',
   'runStatus.dismissLabel': 'Cerrar mensaje',
-  'runStatus.audioWriteFailed': 'Atención: el audio ya no se está guardando.',
-  'runStatus.transcriptWriteFailed': 'Atención: la transcripción ya no se está guardando.',
-  'runStatus.rangeFailed': 'No se pudieron leer {count} de {total} secciones — el proceso continuó y los huecos están marcados en la transcripción.',
-  'runStatus.emptyRanges': '{count} de {total} secciones no contenían audio descodificable — la transcripción está vacía en esos tramos.',
-  'runStatus.annotationBusy': 'La detección de hablantes ya está en curso — no puede ejecutarse una segunda pasada al mismo tiempo.',
-  'runStatus.recordingUnreadable': 'No se pudo volver a leer el archivo grabado — la transcripción y el audio están guardados, pero la detección de hablantes no es posible para esta grabación.',
-  'runStatus.unexpected': 'Error inesperado en segundo plano: {error}',
   'annotation.rangeProgress': 'Sección {done} de {total}',
   'annotation.stalled': 'La detección de hablantes ha dejado de responder.',
   'annotation.workerBusy': 'La detección de hablantes aún está limpiando una pasada abandonada — no puede iniciarse una nueva todavía. Recarga la página si no se resuelve solo.',
   'annotation.workerRecreated': 'La detección de hablantes se reinició tras un bloqueo — esta pasada se abandonó. Inténtalo de nuevo.',
+
+  'problem.AUDIO_EMPTY_FILE': 'El archivo seleccionado no contiene audio.',
+  'problem.AUDIO_DECODE_REJECTED':
+    'Este archivo no se pudo abrir, o su códec de audio no se puede descodificar en este navegador.',
+  'problem.AUDIO_NO_AUDIO_TRACK': 'Este archivo no contiene ninguna pista de audio que el lector pueda usar.',
+  // No key for AUDIO_RANGE_READ_FAILED — folds into problem.RANGE_FAILED's count instead.
+  'problem.MODEL_LOAD_FAILED': 'No se pudo cargar el modelo.',
+  'problem.IMPORT_FAILED': 'Error en el procesamiento.',
+  'problem.APP_CRASHED': 'La pantalla ha fallado. La grabación en el disco está intacta.',
+  'problem.RECORDING_UNREADABLE':
+    'No se pudo volver a leer el archivo grabado — la transcripción y el audio están guardados, pero la detección de hablantes no es posible para esta grabación.',
+  'problem.TRANSCRIPT_WRITE_FAILED': 'Atención: la transcripción ya no se está guardando.',
+  'problem.AUDIO_WRITE_FAILED': 'Atención: el audio ya no se está guardando.',
+  'problem.RANGE_FAILED':
+    'No se pudieron leer {count} de {total} secciones — el proceso continuó y los huecos están marcados en la transcripción.',
+  'problem.RANGE_EMPTY':
+    '{count} de {total} secciones no contenían audio descodificable — la transcripción está vacía en esos tramos.',
+  'problem.DIARIZATION_SKIPPED':
+    'La detección de hablantes se omitió para esta sesión — la transcripción en sí no se ve afectada.',
+  'problem.MIC_SILENT':
+    'Sin señal del micrófono — solo se está grabando a la otra persona. La grabación continúa. Revisa el dispositivo de entrada (los auriculares Bluetooth suelen cambiar de modo al empezar una llamada) o vuelve a iniciar la grabación.',
+  'problem.ANNOTATION_BUSY':
+    'La detección de hablantes ya está en curso — no puede ejecutarse una segunda pasada al mismo tiempo.',
+  'problem.RECOVERY_SCAN_FAILED': 'Error inesperado en segundo plano: {error}',
+  'problem.UNEXPECTED_REJECTION': 'Error inesperado en segundo plano: {error}',
+  'problem.UNEXPECTED_ERROR': 'Error inesperado: {error}',
+  'problem.RECORD_START_FAILED': 'No se pudo iniciar la grabación — no se está grabando nada. Inténtalo de nuevo.',
+  'problem.MEETING_START_FAILED':
+    'No se pudo iniciar la grabación de la reunión — no se está grabando nada. Inténtalo de nuevo.',
 };

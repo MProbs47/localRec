@@ -29,9 +29,18 @@ logs/
 *.log
 
 # Agenten- & Container-Werkzeug: lokal, gehört nicht ins Repo
-# (.claude/ deckt die ce-work-Worktrees mit ab; skills-lock.json pinnt nur
+# (.claude/* deckt die ce-work-Worktrees mit ab; skills-lock.json pinnt nur
 # die Skill-Dateien unter .claude/, die hier ohnehin ignoriert werden)
-.claude/
+#
+# Ausnahme `agents/`: die Rollenverteilung (Sonnet implementiert, Opus
+# verfasst die Tests — siehe docs/agents/tdd.md) ist als `model:` im
+# Frontmatter Verkabelung statt Bitte. Nur versioniert gilt sie auch auf einem
+# zweiten Rechner und in einem CI-Lauf; lokal wäre die Regel dokumentiert und
+# ihre Durchsetzung nicht. Muster als `.claude/*` statt `.claude/`, weil Git in
+# ein ausgeschlossenes VERZEICHNIS nicht hinabsteigt und die Ausnahme sonst
+# wirkungslos bliebe.
+.claude/*
+!.claude/agents/
 .devcontainer/
 skills-lock.json
 
@@ -42,7 +51,7 @@ skills-lock.json
 # klont sie sich lokal; die Revisionen stehen in docs/VENDORED.md.
 repos/
 
-# Models & large local artifacts (never commit the 2.5 GB model)
+# Models & large local artifacts (never commit the ~1.5 GB model)
 *.onnx
 *.onnx_data
 models/
@@ -50,18 +59,46 @@ models/
 # Manual validation run outputs (recorded audio + generated transcripts)
 test/
 
-# Planung & Protokolle: Arbeitsmaterial, nicht Produkt. Bleiben lokal —
-# im Repo dokumentieren sich Entscheide über README.md, CONTEXT.md und die
-# Kommentare am Code.
+# Planung & Protokolle: Arbeitsmaterial, nicht Produkt. Bleiben ausserhalb
+# des öffentlichen Spiegels (localRec) — im dortigen Repo dokumentieren sich
+# Entscheide über README.md, CONTEXT.md und die Kommentare am Code. Im
+# privaten recordz-Repo sind sie dagegen versioniert, damit ein
+# Computerwechsel den Arbeitsstand mitnimmt (Owner-Ansage 2026-08-14).
 #
 # `docs/*` statt `docs/`, weil Git eine Datei nicht wieder einschliessen kann,
-# solange ihr Ordner ausgeschlossen ist. Drei Dinge dürfen mit: `solutions/`
+# solange ihr Ordner ausgeschlossen ist. Mit dürfen: `solutions/`
 # (festgehaltene Lernen, gegen den Baum geprüft), `debug/` (Diagnose-
-# protokolle echter Geräteläufe — ohne Audio, Transkript oder Benutzerpfade)
-# und `VENDORED.md`, auf das AGENTS.md verweist — der Verweis soll bei einem
-# frischen Klon nicht ins Leere zeigen.
-# Alles andere unter docs/ — plans, handoff, ui, review-flaggen — bleibt lokal.
+# protokolle echter Geräteläufe — ohne Audio, Transkript oder Benutzerpfade),
+# `VENDORED.md`, auf das AGENTS.md verweist — der Verweis soll bei einem
+# frischen Klon nicht ins Leere zeigen —, `agents/` (Repo-Konfiguration für
+# Agenten-Skills: wo Issues leben, wie die Domänendokumente zu lesen sind.
+# AGENTS.md verweist darauf, und nur versioniert nützt sie einem frischen
+# Klon oder einem Lauf im CI), sowie `plans/`, `ui/`, lose
+# `*.md`-Berichte im Wurzelverzeichnis (z. B. Hygiene-Befunde) und `test/`
+# (Diagnoseskripte + Messwerte, KEIN Audio/Transkript — die verbieten sich
+# über die eigene `test/`-Regel oben weiterhin, siehe [[localrec-datenschutz-
+# aufnahmen]]) — reines Arbeitsmaterial, siehe oben.
+#
+# WICHTIG beim Spiegeln nach public (localRec, Remote nur im Klon des Owners): `plans/`, `ui/`,
+# `test/` und lose `*.md`-Berichte gehören NICHT in den öffentlichen Baum —
+# die read-tree-Prüfung (`git ls-tree -r --name-only public-main | grep -iE
+# 'docs/|\.png$'`) muss weiterhin exakt die zehn freigegebenen Dateien zeigen,
+# sonst vor dem Push explizit aus dem Index entfernen.
 docs/*
 !docs/solutions/
 !docs/debug/
+# Screenshots under debug/ stay local: a captured frame can hold transcript text
+# or user paths, which must never reach the public mirror.
+docs/debug/screenshots/
 !docs/VENDORED.md
+!docs/agents/
+!docs/plans/
+!docs/ui/
+!docs/test/
+!docs/*.md
+
+# Persönliches Repo-Werkstatthandbuch: bleibt lokal, nie veröffentlichen —
+# explizit zusätzlich zur docs/-Regel, damit es auch bei deren Änderung
+# geschützt bleibt.
+docs/repo-erklaert.html
+repo-erklaert.html

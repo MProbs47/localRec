@@ -28,7 +28,7 @@ describe('RecoveryScreen', () => {
     expect(container.textContent).toContain('1H 23MIN');
   });
 
-  it('fires onRecover when "Fortsetzen" is clicked', () => {
+  it('fires onRecover when "Fortsetzen" ("Resume") is clicked', () => {
     const onRecover = vi.fn();
     const { getByRole } = render(
       <RecoveryScreen recoveryCandidate={CANDIDATE} onRecover={onRecover} onDiscard={() => {}} />,
@@ -37,7 +37,7 @@ describe('RecoveryScreen', () => {
     expect(onRecover).toHaveBeenCalledTimes(1);
   });
 
-  it('fires onDiscard when "Verwerfen" is clicked', () => {
+  it('fires onDiscard when "Verwerfen" ("Discard") is clicked', () => {
     const onDiscard = vi.fn();
     const { getByRole } = render(
       <RecoveryScreen recoveryCandidate={CANDIDATE} onRecover={() => {}} onDiscard={onDiscard} />,

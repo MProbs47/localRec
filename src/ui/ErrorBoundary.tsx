@@ -1,19 +1,17 @@
 /**
- * The app had no error boundary anywhere, so a throw during render emptied the
- * root into a blank white page — the worst possible outcome three hours into a
- * run, because it looks identical to a crashed browser and offers nothing to
- * report (plan 011, U11).
- *
- * Renders a message with the same copy-details affordance the error screen
- * already has, so a render failure leaves the machine through the clipboard
- * (the support case that motivated that button involved an organisation whose
- * policy blocks DevTools).
+ * Catches a render throw that would otherwise empty the root into a blank
+ * page, and renders a message with the same copy-details affordance the
+ * error screen has, so a crash still leaves via the clipboard on machines
+ * where DevTools is policy-blocked.
  *
  * A class component on purpose: `componentDidCatch`/`getDerivedStateFromError`
  * have no hook equivalent, which is why this is the one class in the tree.
  */
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { t } from '../i18n';
+import { problemOf } from '../session/problem';
+import { formatProblemReport } from '../diagnostics/report';
+import { buildStamp } from '../diagnostics/build';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -43,11 +41,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     console.error('[render] uncaught error:', error, info.componentStack);
   }
 
+  /** Copies the generalized `APP_CRASHED` report (`formatProblemReport`), the same shape every other error surface produces, including the build stamp. */
   #copy = (): void => {
     const details = this.state.details;
     if (!details) return;
+    const problem = problemOf('APP_CRASHED', { detail: details });
+    const report = formatProblemReport(problem, {
+      build: buildStamp,
+      userAgent: typeof navigator === 'object' ? navigator.userAgent : 'unknown',
+    });
     void navigator.clipboard
-      ?.writeText(details)
+      ?.writeText(report)
       .then(() => this.setState({ copied: true }))
       .catch(() => {
         /* a clipboard the browser refuses is not worth a second error screen */
@@ -60,6 +64,11 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       <div className="first-run first-run--error" role="alert">
         <p className="first-run__message">{t('errorBoundary.headline')}</p>
         <p className="first-run__error-detail">{this.state.details}</p>
+        {/* Every error carries its visible identity — code + build stamp,
+            never translated (codes are English-only support text). */}
+        <p className="first-run__error-code">
+          APP_CRASHED · {buildStamp}
+        </p>
         {/* English, like the error screen's identical button: this is support
             text a user pastes into an issue, and one wording across all
             locales is what makes those pastes comparable. */}

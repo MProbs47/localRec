@@ -1,29 +1,16 @@
 /**
- * U18: the speaker-labeled transcript display + rename UI (SD-2). Sits on
- * top of `align.ts`'s `AlignedSegment[]` — the same post-hoc alignment
- * result `speakerTranscript.ts` renders to `.txt`/`.srt` — so this is a pure
- * display+rename surface, not a second source of truth: it groups
- * consecutive same-speaker segments into turns using the identical rule as
- * `speakerTranscript.ts`'s `formatTranscriptTextWithSpeakers` (join with
- * spaces, skip empty/whitespace-only text, a speaker change starts a new
- * turn), so what's shown on screen and what ends up in the exported file
- * never disagree.
+ * The speaker-labeled transcript display + rename UI (SD-2). Groups
+ * consecutive same-speaker segments into turns using the IDENTICAL rule as
+ * `speakerTranscript.ts`'s `formatTranscriptTextWithSpeakers`, so what's
+ * shown on screen and what ends up in the exported file never disagree.
  *
- * **Names are user-correctable, not absolute truth (KTD13/SD-2).** Speaker
- * indices come from unsupervised clustering — "Sprecher 1"/"Sprecher 2" are
- * `speakerLabel`'s placeholder defaults (`i18n/speakerLabel.ts`), not identities. This
- * component keeps a local `Map<number, string>` of overrides so a rename
- * relabels every turn of that speaker immediately; `onRenameSpeaker` lets
- * `App.tsx` persist the mapping into the export (e.g. re-running
- * `speakerTranscript.ts`'s writers with a custom `SpeakerNameResolver`) —
- * this component itself does no persistence.
+ * Names are user-correctable, not absolute truth: this component keeps a
+ * local `Map<number, string>` of overrides so a rename relabels every turn
+ * immediately; `onRenameSpeaker` lets `App.tsx` persist the mapping into the
+ * export — this component itself does no persistence.
  *
- * SD-3 fallback: a `speaker === null` turn (no diarization timeline —
- * skipped or model absent) renders with no name label at all, so an
- * all-`null` transcript reads exactly like a plain, speaker-unaware one.
- *
- * Functionally-neutral (semantic class names only; theme.css, U12, owns the
- * visuals) — same posture as `LiveTranscript.tsx`/`StorageManager.tsx`.
+ * SD-3 fallback: a `speaker === null` turn renders with no name label at
+ * all, so an all-`null` transcript reads like a plain, speaker-unaware one.
  */
 import { useState, type ChangeEvent } from 'react';
 import type { AlignedSegment } from '../diarization/align';

@@ -12,7 +12,7 @@
  * Wiring the above (creating the `AudioContext`, calling `addModule`,
  * connecting the mic `MediaStreamAudioSourceNode` to this node, piping
  * `node.port` messages into `ringBuffer.ts`) is a later unit's job — see
- * plan U3 "Realitäts-Grenze": `AudioWorkletProcessor`/`registerProcessor`
+ * plan U3 "Realitäts-Grenze" ("reality boundary"): `AudioWorkletProcessor`/`registerProcessor`
  * cannot be instantiated in Node/jsdom, so this file's actual audio
  * behavior is a manual browser milestone, not something Vitest exercises.
  *
@@ -26,7 +26,8 @@
  * bundle (module-worklet `import` support and how a bundler's
  * `new URL(...)`-based worklet asset resolves relative imports both vary
  * across engines/tooling versions) — DRY loses to the worklet isolation
- * boundary here (CLAUDE.md: "bei Zweifel die kleinere Lösung" — the
+ * boundary here (CLAUDE.md: "bei Zweifel die kleinere Lösung" — "when in
+ * doubt, the smaller solution" — the
  * smaller/more robust option is a plain, dependency-free duplicate, not a
  * cross-module import whose bundling is unverified for this Vite version).
  * If the resampling math changes, change it in both places.
@@ -38,7 +39,8 @@
 
 const TARGET_SAMPLE_RATE = 16000;
 
-// VU smoothing time constant (§7: "geglättet über rund 100 ms"). The main
+// VU smoothing time constant (§7: "geglättet über rund 100 ms" — "smoothed
+// over roughly 100 ms"). The main
 // thread reads the resulting `rms` for the VU-meter; the level must reflect
 // the MICROPHONE input, not transcription progress, so it is computed here at
 // the audio source, not downstream of the model.
@@ -48,7 +50,8 @@ const RMS_SMOOTHING_MS = 100;
 // one PCM buffer). Inlined for the same reason as `resampleLinear` below — an
 // AudioWorklet module is a separate, less-proven import graph from the app
 // bundle, so a dependency-free duplicate beats a cross-module import here
-// (CLAUDE.md: "bei Zweifel die kleinere Lösung"). If the math changes, change
+// (CLAUDE.md: "bei Zweifel die kleinere Lösung" — "when in doubt, the smaller
+// solution"). If the math changes, change
 // it in both places. `segmentation.test.ts` is the tested source of truth.
 function computeRms(samples) {
   if (samples.length === 0) return 0;

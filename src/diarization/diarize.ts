@@ -1,24 +1,23 @@
 /**
- * U16 diarization pipeline: turns raw 16 kHz mono PCM into a global speaker
- * timeline by assembling the swappable `DiarizationEngine` (U15) with the pure
- * `clustering.ts` core. Post-hoc only (KTD13) — runs once after stop/import,
- * not streaming.
+ * The diarization pipeline: turns raw 16 kHz mono PCM into a global speaker
+ * timeline by assembling the swappable `DiarizationEngine` with the pure
+ * `clustering.ts` core. Post-hoc only (KTD13) — runs once after stop/import.
  *
  * segment → embed each region → cluster embeddings into global speakers →
  * merge adjacent same-speaker regions into one timeline. The only model work
- * is `engine.segment`/`engine.embedBatch`; everything else is pure, so this
- * whole assembly is testable with a fake engine (`diarize.test.ts`).
+ * is `engine.segment`/`engine.embedBatch`; everything else is pure, so the
+ * whole assembly is testable with a fake engine.
  *
- * Plan 011 made the pipeline RANGED: audio arrives one range at a time, and the
- * segment/embed half runs per range while the clustering half runs once at the
- * end (KTD6). There is no whole-recording entry point any more — a whole file
- * is simply a run with one range, which is what keeps the two from drifting.
+ * RANGED: audio arrives one range at a time, and the segment/embed half runs
+ * per range while the clustering half runs once at the end (KTD6). There is
+ * no whole-recording entry point — a whole file is simply a run with one
+ * range, which is what keeps the two from drifting.
  */
 import { clusterWithDurationGuard, type ClusterOptions } from './clustering';
 import type { DiarizationEngine } from './DiarizationEngine';
 import type { SpeakerTimeline, SpeakerTurn } from './types';
 
-/** 16 kHz — the rate `audio/pcmRangeSource.ts` resamples every range to (plan 011, U1) and the diarization models expect. `audioDecode.ts` only owns the constant and the error taxonomy now; the resampling moved with the whole-file decoder's retirement. */
+/** 16 kHz — the rate `audio/pcmRangeSource.ts` resamples every range to and the diarization models expect. */
 export const DIARIZATION_SAMPLE_RATE = 16000;
 
 /**
@@ -45,13 +44,11 @@ export const DEFAULT_EMBED_BATCH_SIZE = 16;
  * neighbour instead of surviving as its own speaker.
  *
  * This is the RELATIVE replacement for pyannote's absolute `min_cluster_size`,
- * which collapsed a real 2-speaker interview into one (hardware test 01). Its
- * second run then showed the opposite failure — 3 speakers for 2 people — which
- * is what this counters: a genuine second voice in a conversation holds tens of
- * percent of the speech, a cluster split off a few oddly-embedded segments
- * holds a few. 10 % is reasoned from that gap, NOT hardware-calibrated (the
- * only honest label for it until a real run says otherwise) and deliberately
- * one number in one place, easy to move.
+ * which does not transfer to this pipeline: a genuine second voice in a
+ * conversation holds tens of percent of the speech, while a cluster split off
+ * a few oddly-embedded segments holds only a few. 10% is reasoned from that
+ * gap, NOT hardware-calibrated, and deliberately one number in one place,
+ * easy to move.
  */
 export const DEFAULT_MIN_SPEAKER_SHARE = 0.1;
 
@@ -90,7 +87,7 @@ export interface FinishDiarizationOptions {
 }
 
 /**
- * The accumulating pair a ranged run drives (plan 011, U4/KTD6): segment and
+ * The accumulating pair a ranged run drives (KTD6): segment and
  * embed each range as it arrives, then cluster ONCE over the whole recording.
  *
  * **Why the split exists at all.** Ranges are produced on the main thread while
@@ -218,9 +215,8 @@ export function createRangedDiarizer(
       );
 
       // Attach speakers, then merge runs of the same speaker into single turns
-      // (KTD14 "benachbarte gleiche Sprecher verschmelzen"). That merge is also
-      // what lets a turn split by a RANGE boundary come back as one turn, when
-      // both halves cluster to the same speaker (R9).
+      // (KTD14). That merge is also what lets a turn split by a RANGE boundary
+      // come back as one turn, when both halves cluster to the same speaker (R9).
       const turns: SpeakerTurn[] = inTimeOrder.map((segment, i) => ({
         startMs: segment.startMs,
         endMs: segment.endMs,

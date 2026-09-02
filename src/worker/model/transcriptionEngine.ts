@@ -1,32 +1,13 @@
 /**
- * The narrow, implementation-agnostic contract every Whisper-era
- * transcription backend must satisfy (KTD1, refactor plan 002 U1). This is
- * the SWAPPABLE-ENGINE SEAM that replaces `ModelEngine.ts`'s streaming
- * contract (`load` -> `warmup` -> repeat{ `startSession` -> `feed`* ->
- * `endSession` } -> `dispose`), which was built for the earlier stateful,
- * growing-KV-cache session model.
+ * The narrow, implementation-agnostic contract every Whisper transcription
+ * backend must satisfy (KTD1). A Whisper engine is fundamentally BATCH: hand
+ * it a PCM buffer, get back finished text with timestamps, once —
+ * transformers.js' ASR pipeline does long-form chunking internally, so there
+ * is nothing to expose beyond one `transcribe(pcm) -> segments` call.
  *
- * Why this shape is different from `ModelEngine`: Whisper has no
- * cross-window context to stream into. There is no `feed()` accumulating
- * audio into a live session and no `onText` token callback — a Whisper
- * engine is fundamentally BATCH: hand it a PCM buffer, get back finished
- * text with timestamps, once. transformers.js' ASR pipeline already does
- * long-form chunking internally (fixed ~29 s windows, no inter-window
- * attention), so there is nothing left for this contract to expose beyond
- * one `transcribe(pcm) -> segments` call.
- *
- * KTD-W3: Live and file-import use the EXACT SAME `transcribe()` call.
- * The only difference between them lives in the driver, not the engine:
- * - Live (U4, not built yet): a driver periodically slices the tail of a
- *   rolling PCM ring buffer (~10-15 s window) and calls `transcribe()` on
- *   just that slice, appending the result as a finalized text block.
- * - Import (U3, not built yet): a driver decodes an entire file to PCM
- *   once and calls `transcribe()` on the whole buffer; transformers.js'
- *   built-in long-form chunking handles files far longer than one window.
- * Because both drivers call the identical method, Whisper's constant RTF
- * (no growing context => no quadratic slowdown) applies
- * equally to both — the 4h live milestone and long batch imports are the
- * same code path, not two.
+ * KTD-W3: Live and file-import use the EXACT SAME `transcribe()` call — a
+ * live driver slices a rolling PCM window, an import driver decodes the
+ * whole file — so Whisper's constant RTF applies equally to both.
  */
 
 /** One piece of transcribed text with its position in the source audio. */

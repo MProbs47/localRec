@@ -1,47 +1,11 @@
 /**
- * The one range loop in the pipeline (plan 011, KTD13), and the one pass over
- * the audio (R2). It opens a recording as a `PcmRangeSource`, walks the ranges
- * exactly once, feeds every configured consumer from that single pass, and
- * closes everything again.
- *
- * **What this replaced.** The import path decoded the blob and the speaker path
- * decoded the same blob a second time, because `runDiarization` received the
- * `Blob` rather than the PCM. Fixing only the decode would have moved the wall
- * instead of removing it, so both consumers now read from one pass.
- *
- * **Why the loop lives here and nowhere else.** Two range loops — one in the
- * import pipeline, one in the orchestrator — would mean building the first only
- * to dismantle it in the second. So `importPipeline.ts` is a per-range STEP
- * this module calls, not a driver of its own.
- *
- * **Each consumer gets its own copy of the range's PCM.** Both worker entry
- * points transfer buffer ownership (`Comlink.transfer(pcm, [pcm.buffer])` in
- * `transcribeFile` and in `segmentAndEmbedRange`), so whichever ran first would
- * leave the other a zero-length `Float32Array` — an empty transcript or an
- * empty timeline, with nothing thrown at all. The copy is made BEFORE the first
- * consumer can detach the original, and costs one extra range's worth (~38 MB
- * at 600 s) against the memory budget.
- *
- * **A meeting is a two-pass shape by design.** The record-only meeting path
- * transcribes without diarizing; speakers are asked for later, through the
- * on-demand button, which runs this module again with only the diarization
- * consumer. R2 therefore holds PER PASS, not per recording — and that second
- * pass stays within the same memory bound, because it is the same loop.
- *
- * **The single top-level `finally` is deliberate, not just tidy.** Every exit
- * path — failing to open the file, `coordinator.start()` itself failing, or a
- * range failing three hours in — still runs `coordinator.stop()` exactly once
- * and still disposes the reader. `RecordingCoordinator.stop()` is documented
- * idempotent-safe on an inactive coordinator, so calling it unconditionally
- * costs nothing where there is nothing to close, while guaranteeing that where
- * something WAS opened it is torn down: no leaked writers, no session stuck
- * `active` forever (which would surface as a bogus crash-recovery offer on the
- * next app start). The reader's dispose is nested inside its own `finally` so a
- * failing `stop()` cannot leak the input's stream readers on top of whatever
- * already went wrong.
- *
- * The failure itself is never swallowed: it propagates as this function's
- * rejection, so `App.tsx` sees one clean, coded error to show.
+ * The one range loop in the pipeline, and the one pass over the audio (R2).
+ * Opens a recording as a `PcmRangeSource`, walks the ranges exactly once,
+ * feeds every configured consumer from that single pass, and closes
+ * everything again — `importPipeline.ts` is a per-range step this module
+ * calls, not a driver of its own. The top-level `finally` runs
+ * `coordinator.stop()` and the reader's dispose unconditionally on every
+ * exit path, so nothing is ever left open or stuck `active`.
  */
 import type { PcmRangeSource } from '../audio/pcmRangeSource';
 import type { SpeakerTimeline } from '../diarization/types';
@@ -192,20 +156,12 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
     await deps.transcription?.coordinator.start(() => null);
 
     /**
-     * SD-3, restored for the combined pass. The speaker half is an ENRICHMENT
-     * of a transcript, so its failure must cost the speakers and nothing else —
-     * the transcription half stays fatal, because without it there is no output
-     * at all. Before this, one rejection from the diarization worker three
-     * hours into a run rejected the whole pass, and `App.tsx`'s `.catch` threw
-     * away a transcript that had already been written to disk and shown on
-     * screen. `runDiarization` had this containment for the meeting path from
-     * the start; the ranged import path bypassed it by driving the consumer
-     * directly.
-     *
-     * Once it has failed the consumer is switched OFF for the rest of the run,
-     * not retried per range: a worker whose ORT session died answers every
-     * later range the same way, and the retries would cost the whole remaining
-     * runtime to arrive at the same result.
+     * SD-3: the speaker half is an ENRICHMENT of a transcript, so its failure
+     * must cost the speakers and nothing else — the transcription half stays
+     * fatal, because without it there is no output at all. Once it has failed
+     * the consumer is switched OFF for the rest of the run, not retried per
+     * range: a worker whose ORT session died answers every later range the
+     * same way.
      */
     let diarization = deps.diarization;
     let diarizationError: unknown;
@@ -289,25 +245,18 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
       // Once neither consumer is left, the rest of the loop body is dead code
       // walking: `transcriber` is only ever absent on a speakers-only second
       // pass, and `diarization` was just switched off above by
-      // `guardDiarization` (there is no third consumer to still be running).
       // Without this, `for await` would keep pulling and decoding every
-      // remaining range through mediabunny/WebCodecs for a result nobody
-      // reads — and from outside, that decode time is indistinguishable from
-      // "the run is still working", which is exactly the frozen-progress
-      // symptom R20's watchdog work exists to prevent. Breaking out of a
-      // `for await` calls the async generator's `return()`, so `source`'s
-      // teardown still runs normally in the `finally` below.
+      // remaining range for a result nobody reads — indistinguishable from
+      // "still working" (R20's watchdog concern). `break` still runs the
+      // async generator's `return()`, so `source`'s teardown below is fine.
       if (!transcriber && !diarization) break;
     }
 
-    // C1(c): the last range may have withheld a segment reaching its
-    // buffer's own end, in case a next range would hear it whole (Block C).
-    // There is no next range once the loop above is done with — whether it
-    // ran out of ranges or exited early via the `break` just above — so
-    // whatever is still withheld is as complete as it will ever get and must
-    // be flushed now, or it is lost rather than merely truncated. Placed
-    // AFTER the loop, not at the loop body's own end, precisely so the
-    // `break` cannot skip it.
+    // The last range may have withheld a segment reaching its buffer's own
+    // end, in case a next range would hear it whole. There is no next range
+    // once the loop is done — whether by exhaustion or the `break` above —
+    // so whatever is still withheld must be flushed now or it is lost.
+    // Placed AFTER the loop so `break` cannot skip it.
     await transcriber?.flush();
 
     // Cluster once, after the last range (KTD6).

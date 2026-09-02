@@ -1,38 +1,36 @@
 /**
- * Finalized-transcript store, deliberately kept outside React's render path
- * (U8/R14: transcript state belongs outside the React render path). A
- * `useSyncExternalStore`-shaped store (`subscribe`/`getSnapshot`) so
- * `LiveTranscript.tsx` can append tens of thousands of segments over a
- * long session without funnelling every one through a React state setter —
- * appending only notifies the (small number of) subscribed components,
- * which then re-render via the store's own snapshot rather than via
- * `setState`-driven prop drilling.
+ * Finalized-transcript store, kept outside React's render path (R14). A
+ * `useSyncExternalStore`-shaped store so `LiveTranscript.tsx` can append tens
+ * of thousands of segments without funnelling every one through a React
+ * state setter.
  *
- * Append-only (KTD6) and O(1) amortized per `append()`: the underlying
- * array is mutated in place with `push` rather than copied
- * (`[...segments, x]`), which matters at the 40k-segment scale this store
- * is sized for (R14) — an O(n) copy per append would make a long session
- * O(n^2). Existing segment objects are never reallocated or mutated after
- * being appended, so anything holding a reference to an older segment
- * (e.g. a `React.memo`-wrapped row keyed by `seq`) sees a stable identity
- * across later appends — the property `LiveTranscript.tsx`'s
- * memoization relies on to skip re-rendering rows unaffected by a new
- * segment arriving.
+ * Append-only (KTD6) and O(1) amortized per `append()`: the underlying array
+ * is mutated in place with `push` rather than copied, since an O(n) copy per
+ * append would make a long session O(n²). Existing segment objects are never
+ * reallocated or mutated after being appended, so a `React.memo`-wrapped row
+ * keyed by `seq` sees a stable identity across later appends.
+ *
+ * Bounded per R14: once the display reaches `DISPLAY_CAP + TRIM_CHUNK`
+ * segments, the oldest rows are dropped back down to `DISPLAY_CAP` — so it
+ * holds up to `DISPLAY_CAP + TRIM_CHUNK - 1`, evicted in batches (amortized
+ * O(1), not a slice on every append). `seq` keeps counting monotonically
+ * across an eviction; it is never reused.
+ * The plain `.txt`/`.srt` exports are independent, complete writers fed off
+ * the engine stream — eviction never touches them. The SPEAKER pass, though,
+ * aligns against THIS store's snapshot, so past the cap the speaker export
+ * covers only the newest window. Accepted, not a bug: 40k segments is well
+ * over 60 hours of speech, and the complete rows already sit in the session
+ * store should that ever need feeding from there.
  */
 
-/** One finalized transcript segment. Mirrors `TranscriptMessage`'s `final` variant (U4/`transcriptChannel.ts`), plus a store-assigned `seq`. */
+/** One finalized transcript segment. Mirrors `TranscriptMessage`'s `final` variant (U4), plus a store-assigned `seq`. */
 export interface TranscriptSegment {
   /** Monotonically increasing, store-assigned identity — stable for the segment's lifetime (never reused/reassigned). */
   readonly seq: number;
   readonly text: string;
   readonly startMs: number;
   readonly endMs: number;
-  /**
-   * Reserved for Phase D (post-hoc diarization, U17/U18's alignment
-   * output). Deliberately left unpopulated by this unit (YAGNI) — the
-   * field exists now purely so the type doesn't need a breaking shape
-   * change later.
-   */
+  /** Reserved for post-hoc diarization's alignment output; unpopulated for now. */
   readonly speaker?: string;
 }
 
@@ -52,6 +50,12 @@ export interface TranscriptStoreSnapshot {
 
 type Listener = () => void;
 
+/** R14: the display store's fixed capacity — the newest window it keeps, in segments. */
+export const DISPLAY_CAP = 40_000;
+
+/** How many of the oldest segments are dropped per eviction, once the length reaches `DISPLAY_CAP + TRIM_CHUNK` — batched so eviction stays amortized O(1) per `append()`, not an O(n) slice on every call. */
+const TRIM_CHUNK = 1_000;
+
 export class TranscriptStore {
   readonly #segments: TranscriptSegment[] = [];
   readonly #listeners = new Set<Listener>();
@@ -67,6 +71,12 @@ export class TranscriptStore {
     const withSeq: TranscriptSegment = { ...segment, seq: this.#nextSeq };
     this.#nextSeq += 1;
     this.#segments.push(withSeq);
+    // Amortized eviction (R14): trim only once the array has grown a full
+    // TRIM_CHUNK past DISPLAY_CAP, down to the newest DISPLAY_CAP — an O(n)
+    // slice that happens once every TRIM_CHUNK appends, not every append.
+    if (this.#segments.length >= DISPLAY_CAP + TRIM_CHUNK) {
+      this.#segments.splice(0, this.#segments.length - DISPLAY_CAP);
+    }
     // A new wrapper object, not a copy of `#segments` — see the class
     // doc comment for why this stays O(1) at 40k+ segments.
     this.#snapshot = { segments: this.#segments };

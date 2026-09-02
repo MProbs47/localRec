@@ -11,16 +11,22 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { RecordSetupView } from './RecordSetupView';
 import { setLocale } from '../i18n/locale';
+import type { SessionSnapshot } from '../session/sessionController';
 
 afterEach(() => {
   cleanup();
   setLocale('de');
 });
 
+/** Plan 009b, U6: the chosen-storage-target object `RecordSetupView` reads instead of the old flat `hasOutputTarget`/`outputName`/`sinkIsFallback` props. */
+function output(chosen: boolean, name: string | null = null, isFallback = false): SessionSnapshot['output'] {
+  return { chosen, name, isFallback };
+}
+
 describe('RecordSetupView — consent note (U6)', () => {
   it('shows the consent sentence once a folder is set (ready state)', () => {
     const { getByText } = render(
-      <RecordSetupView hasOutputTarget outputName="Testordner" onChooseFolder={() => {}} />,
+      <RecordSetupView output={output(true, 'Testordner')} onChooseFolder={() => {}} />,
     );
     expect(
       getByText('Mit dem Start bestätigst du: Alle Teilnehmenden wissen von der Aufnahme und sind einverstanden.'),
@@ -29,7 +35,7 @@ describe('RecordSetupView — consent note (U6)', () => {
 
   it('does NOT show the consent sentence while no folder is set (needs-folder state)', () => {
     const { queryByText } = render(
-      <RecordSetupView hasOutputTarget={false} outputName={null} onChooseFolder={() => {}} />,
+      <RecordSetupView output={output(false)} onChooseFolder={() => {}} />,
     );
     expect(queryByText(/Alle Teilnehmenden wissen von der Aufnahme/)).toBeNull();
   });
@@ -37,7 +43,7 @@ describe('RecordSetupView — consent note (U6)', () => {
   it('shows the Italian sentence when the locale is Italian', () => {
     setLocale('it');
     const { getByText } = render(
-      <RecordSetupView hasOutputTarget outputName="Testordner" onChooseFolder={() => {}} />,
+      <RecordSetupView output={output(true, 'Testordner')} onChooseFolder={() => {}} />,
     );
     expect(
       getByText("Con l'avvio confermi: tutti i partecipanti sono al corrente della registrazione e sono d'accordo."),
@@ -46,9 +52,9 @@ describe('RecordSetupView — consent note (U6)', () => {
 });
 
 describe('RecordSetupView — Firefox/Safari fallback-honesty fix', () => {
-  it('shows the honest fallback note instead of "Speicherort gewählt" when sinkIsFallback is true', () => {
+  it('shows the honest fallback note instead of "Speicherort gewählt" ("storage location chosen") when sinkIsFallback is true', () => {
     const { getByText, queryByText } = render(
-      <RecordSetupView hasOutputTarget outputName={null} onChooseFolder={() => {}} sinkIsFallback />,
+      <RecordSetupView output={output(true, null, true)} onChooseFolder={() => {}} />,
     );
     expect(
       getByText('Kein direkter Ordner-Zugriff in diesem Browser — die Dateien gibt es am Ende als Download. Mikrofon freigegeben.'),
@@ -56,14 +62,14 @@ describe('RecordSetupView — Firefox/Safari fallback-honesty fix', () => {
     expect(queryByText('Speicherort gewählt. Mikrofon freigegeben.')).toBeNull();
   });
 
-  it('keeps the pre-existing "Speicherort gewählt" default when sinkIsFallback is false (default)', () => {
-    const { getByText } = render(<RecordSetupView hasOutputTarget outputName={null} onChooseFolder={() => {}} />);
+  it('keeps the pre-existing "Speicherort gewählt" ("storage location chosen") default when sinkIsFallback is false (default)', () => {
+    const { getByText } = render(<RecordSetupView output={output(true)} onChooseFolder={() => {}} />);
     expect(getByText('Speicherort gewählt. Mikrofon freigegeben.')).not.toBeNull();
   });
 
   it('prefers the fallback note over a folder name if both were somehow set', () => {
     const { getByText, queryByText } = render(
-      <RecordSetupView hasOutputTarget outputName="Testordner" onChooseFolder={() => {}} sinkIsFallback />,
+      <RecordSetupView output={output(true, 'Testordner', true)} onChooseFolder={() => {}} />,
     );
     expect(queryByText(/Speicherort: Testordner/)).toBeNull();
     expect(getByText(/direkter Ordner-Zugriff/)).not.toBeNull();

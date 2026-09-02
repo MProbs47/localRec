@@ -1,20 +1,12 @@
 /**
- * Tells one ranged diarization run from the next, inside the worker.
- *
- * **The failure this exists to stop.** The diarization worker outlives a run
- * and holds exactly one accumulation of segments and embeddings, which
- * `beginRangedDiarization` replaces. Two runs can overlap: the host only blocks
- * a new run while a call is actually in flight, so a second run started between
- * ranges 3 and 4 of the first is accepted. From then on the first run's
- * remaining ranges are added to the SECOND run's accumulator, and both runs
- * report speaker counts computed from a mixture of two recordings. Nothing
- * throws, nothing looks wrong, and the only symptom is a wrong answer three
- * hours later.
- *
- * With a token, the stale call is refused loudly instead. It lives in its own
- * module because `diarization.worker.ts` is a composition root — it imports
- * transformers.js and onnxruntime-web at module scope and cannot be loaded in
- * Vitest — so the rule would otherwise be asserted only by reading it.
+ * Tells one ranged diarization run from the next, inside the worker. The
+ * worker outlives a run and holds exactly one accumulation of segments and
+ * embeddings; without a token, a second run started between two ranges of
+ * the first would have its remaining ranges silently added to the SECOND
+ * run's accumulator, mixing two recordings into one speaker count with
+ * nothing throwing. With a token, the stale call is refused loudly instead.
+ * Lives in its own module because `diarization.worker.ts` is a composition
+ * root that cannot be loaded in Vitest.
  */
 
 /** Identifies ONE ranged run. Opaque to the caller; only ever compared for equality. */

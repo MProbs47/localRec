@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { MicDeniedScreen } from './MicDeniedScreen';
 
 describe('MicDeniedScreen', () => {
-  it('names the denial and fires onRetry from "Erneut versuchen"', () => {
+  it('names the denial and fires onRetry from "Erneut versuchen" ("Try again")', () => {
     const onRetry = vi.fn();
     render(<MicDeniedScreen onRetry={onRetry} />);
 

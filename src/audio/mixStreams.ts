@@ -1,23 +1,15 @@
 /**
- * Plan 003 (Online Meeting mode), U2 — KTD-M2: pure graph-wiring for the
- * "Online Meeting" mode. Mic and system-audio (`systemAudio.ts`, U1) are two
- * `MediaStream`s that need to reach the *same* two downstream consumers the
- * existing single-mic path already has — the transcription/VU
- * `AudioWorkletNode` and the `MediaStreamAudioDestinationNode` whose
- * `.stream` feeds `startOpusRecorder` (`recorder.ts`) for the `.webm`. Web
- * Audio sums multiple inputs into a node automatically, so both sources
- * simply `connect()` to both targets — no mixing/gain node, no resampling,
- * no second transcription or recording path (DRY: this function only swaps
- * what feeds the *existing* graph, never duplicates it).
+ * Pure graph-wiring for Online Meeting mode: mic and system-audio are two
+ * `MediaStream`s that need to reach the same two downstream consumers the
+ * single-mic path already has — the transcription/VU `AudioWorkletNode` and
+ * the `MediaStreamAudioDestinationNode` feeding `startOpusRecorder`. Web
+ * Audio sums multiple inputs automatically, so both sources simply
+ * `connect()` to both targets. A missing `system` stream degrades gracefully
+ * to mic-only, never throws.
  *
- * A missing `system` stream (mic-only recording, or `canCaptureSystemAudio()`
- * says no) degrades gracefully to just the mic being wired — never throws.
- *
- * Narrow structural interfaces, not the ambient DOM `AudioContext`/`AudioNode`
- * types, for the same Node/Vitest-testability reason as `recorder.ts`/
- * `fileSink.ts` (see those files' headers): this module is pure wiring logic
- * with no real Web Audio available under Vitest, so a fake `AudioContextLike`
- * exercises the exact connect/disconnect calls this function makes.
+ * Narrow structural interfaces, not the ambient DOM types: no real Web Audio
+ * under Vitest, so a fake `AudioContextLike` exercises the exact
+ * connect/disconnect calls this function makes.
  */
 
 export interface AudioNodeLike {
@@ -44,15 +36,12 @@ export interface MixStreamsInput {
 }
 
 /**
- * An extra node that receives the **mic alone** (owner feedback 2026-07-27).
- * The worklet's RMS — and with it the VU meter — sees the SUM of both
- * sources, so during a meeting a dead microphone is drowned out by the
- * remote side: the meter keeps moving, and you only notice afterwards that
- * your own voice is missing (a Bluetooth headset that silently stayed in its
- * playback-only mode is enough to cause it). A monitor tapped off the mic
- * branch before the sum is the only place that difference is visible.
- * Optional — Local Recording has nothing to disambiguate (one source, the
- * meter IS the mic) and passes nothing.
+ * An extra node that receives the mic alone. The worklet's RMS — and with it
+ * the VU meter — sees the SUM of both sources, so during a meeting a dead
+ * microphone is drowned out by the remote side and the meter keeps moving. A
+ * monitor tapped off the mic branch before the sum is the only place that
+ * difference is visible. Optional — Local Recording has one source, so the
+ * meter already IS the mic.
  */
 export type MicMonitorNode = AudioNodeLike;
 

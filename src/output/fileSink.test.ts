@@ -10,14 +10,10 @@ import { describe, expect, it } from 'vitest';
 import {
   createFileSink,
   deleteFallbackArtifacts,
-  DEFAULT_HANDLE_DB_NAME,
   FallbackSink,
   FileSystemAccessSink,
   hasFileSystemAccess,
-  IndexedDbDirectoryHandleRepository,
-  restoreFileSink,
   type DirectoryHandleLike,
-  type DirectoryHandleRepository,
   type FallbackFileHandle,
   type FallbackFileOpener,
   type FileHandleLike,
@@ -174,20 +170,6 @@ function fakeFallbackFileOpener(): { opener: FallbackFileOpener; handles: Map<st
   return { opener, handles };
 }
 
-// --- Fakes: repository ------------------------------------------------------
-
-class InMemoryDirectoryHandleRepository implements DirectoryHandleRepository {
-  #stored: DirectoryHandleLike | undefined;
-
-  async save(handle: DirectoryHandleLike): Promise<void> {
-    this.#stored = handle;
-  }
-
-  async load(): Promise<DirectoryHandleLike | undefined> {
-    return this.#stored;
-  }
-}
-
 function envWithPicker(dir: DirectoryHandleLike): FileSystemAccessEnvLike {
   return { showDirectoryPicker: async () => dir };
 }
@@ -227,14 +209,12 @@ describe('hasFileSystemAccess', () => {
 });
 
 describe('createFileSink (test scenario 1, AE1)', () => {
-  it('returns the live-mirror sink when File System Access is available, and persists the chosen handle', async () => {
+  it('returns the live-mirror sink when File System Access is available', async () => {
     const dir = new FakeDirectoryHandle();
-    const repository = new InMemoryDirectoryHandleRepository();
-    const sink = await createFileSink({ env: envWithPicker(dir), repository });
+    const sink = await createFileSink({ env: envWithPicker(dir) });
 
     expect(sink.kind).toBe('live-mirror');
     expect(sink).toBeInstanceOf(FileSystemAccessSink);
-    await expect(repository.load()).resolves.toBe(dir);
   });
 
   // Regression (Testperson-Bug 2026-07-27): without `mode: 'readwrite'` the
@@ -246,7 +226,7 @@ describe('createFileSink (test scenario 1, AE1)', () => {
     const dir = new FakeDirectoryHandle();
     const { env, calls } = recordingEnvWithPicker(dir);
 
-    await createFileSink({ env, repository: new InMemoryDirectoryHandleRepository() });
+    await createFileSink({ env });
 
     expect(calls).toEqual([{ mode: 'readwrite' }]);
   });
@@ -257,89 +237,6 @@ describe('createFileSink (test scenario 1, AE1)', () => {
 
     expect(sink.kind).toBe('fallback');
     expect(sink).toBeInstanceOf(FallbackSink);
-  });
-});
-
-// ============================================================================
-// Handle persistence across a simulated reload (test scenario 2, R6-Fortsetzung).
-// Split per the file header's documented Reality boundary:
-//  (a) the IndexedDB store itself, exercised for real via fake-indexeddb;
-//  (b) the router's permission-recheck behavior, via an injected in-memory
-//      repository holding a fully functional fake handle.
-// ============================================================================
-
-describe('IndexedDbDirectoryHandleRepository (test scenario 2 — persistence half, fake-indexeddb)', () => {
-  it('persists and retrieves a handle record across a simulated reload (same DB, new repository instance)', async () => {
-    const dbName = `${DEFAULT_HANDLE_DB_NAME}-test-1`;
-    // A plain data-only stand-in — see file header for why a fully
-    // functional fake (with methods) cannot round-trip through
-    // fake-indexeddb's structuredClone-based cloning.
-    const storedValue = { folderName: 'Meetings' } as unknown as DirectoryHandleLike;
-
-    const beforeReload = new IndexedDbDirectoryHandleRepository(dbName);
-    await beforeReload.save(storedValue);
-
-    // Simulated reload: a fresh repository instance, same DB name, same
-    // underlying fake-indexeddb registry (module-level, like a real profile).
-    const afterReload = new IndexedDbDirectoryHandleRepository(dbName);
-    const loaded = await afterReload.load();
-
-    expect(loaded).toEqual(storedValue);
-  });
-
-  it('load() resolves to undefined when nothing was ever saved', async () => {
-    const repository = new IndexedDbDirectoryHandleRepository(`${DEFAULT_HANDLE_DB_NAME}-test-empty`);
-    await expect(repository.load()).resolves.toBeUndefined();
-  });
-
-  it('save() overwrites the single stored record (only one output folder at a time, R5)', async () => {
-    const dbName = `${DEFAULT_HANDLE_DB_NAME}-test-overwrite`;
-    const repository = new IndexedDbDirectoryHandleRepository(dbName);
-    await repository.save({ folderName: 'First' } as unknown as DirectoryHandleLike);
-    await repository.save({ folderName: 'Second' } as unknown as DirectoryHandleLike);
-
-    const loaded = await repository.load();
-    expect(loaded).toEqual({ folderName: 'Second' });
-  });
-});
-
-describe('restoreFileSink (test scenario 2 — router half: reuse + re-request permission)', () => {
-  it('reuses a persisted handle and re-checks permission via queryPermission, granted -> live-mirror sink', async () => {
-    const dir = new FakeDirectoryHandle({ queryResult: 'granted' });
-    const repository = new InMemoryDirectoryHandleRepository();
-    await repository.save(dir);
-
-    const sink = await restoreFileSink({ env: envWithPicker(dir), repository });
-
-    expect(sink?.kind).toBe('live-mirror');
-    expect(dir.queryPermissionCalls).toBe(1);
-    expect(dir.requestPermissionCalls).toBe(0); // granted on the first query — no need to escalate
-  });
-
-  it('escalates to requestPermission when queryPermission answers "prompt", and proceeds once granted', async () => {
-    const dir = new FakeDirectoryHandle({ queryResult: 'prompt', requestResult: 'granted' });
-    const repository = new InMemoryDirectoryHandleRepository();
-    await repository.save(dir);
-
-    const sink = await restoreFileSink({ env: envWithPicker(dir), repository });
-
-    expect(sink?.kind).toBe('live-mirror');
-    expect(dir.queryPermissionCalls).toBe(1);
-    expect(dir.requestPermissionCalls).toBe(1);
-  });
-
-  it('returns undefined when the API is unavailable — nothing to restore, caller falls through to createFileSink', async () => {
-    const repository = new InMemoryDirectoryHandleRepository();
-    await repository.save(new FakeDirectoryHandle());
-
-    const sink = await restoreFileSink({ env: envWithoutPicker, repository });
-    expect(sink).toBeUndefined();
-  });
-
-  it('returns undefined when no handle was ever persisted', async () => {
-    const repository = new InMemoryDirectoryHandleRepository();
-    const sink = await restoreFileSink({ env: envWithPicker(new FakeDirectoryHandle()), repository });
-    expect(sink).toBeUndefined();
   });
 });
 
@@ -556,61 +453,78 @@ describe('openFile({truncate: true}) (Fix A1)', () => {
 
   /**
    * The degrade path (`FileSystemAccessSink.#openFallbackFile`) must NEVER
-   * truncate: it is rerouting an in-progress recording's writes, not opening
-   * a new one, and the fallback file it opens may already hold bytes from an
-   * EARLIER degrade this same session replayed there. Truncating on open
+   * truncate a REPLAY: a second degrade of the same name within the SAME
+   * sink instance's lifetime (e.g. the speaker export's truncate-reopen for
+   * "Neu erkennen" degrading a second time) reroutes to a fallback file this
+   * instance's own EARLIER degrade already wrote to, and truncating on open
    * would discard those already-replayed bytes out from under the reroute.
    */
-  it('the degrade path never truncates the fallback file — pre-existing fallback bytes survive the reroute', async () => {
+  it('a second degrade of the same name in the SAME sink instance appends — never truncates its own earlier replay', async () => {
     const dir = new FakeDirectoryHandle();
-    const { opener, handles } = fakeFallbackFileOpener();
-    // Pre-seed the fallback file as if an earlier degrade already wrote to it.
-    const preHandle = new FakeFileHandle();
-    const seed = await preHandle.createWritable({ keepExistingData: true });
-    await seed.write({ type: 'write', position: 0, data: encode('earlier-fallback-bytes|') });
-    await seed.close();
-    handles.set('session.txt', preHandle);
-
+    const { opener } = fakeFallbackFileOpener();
     const sink = new FileSystemAccessSink(dir, opener, commitByCountOnly(1));
-    const file = await sink.openFile('session.txt');
-    dir.files.get('session.txt')!.failNextWrite = true;
-    await file.append(encode('new-chunk')); // triggers a degrade -> #openFallbackFile -> FallbackSink.openFile(name), no options
 
+    // First degrade of 'session.txt' in this instance's lifetime.
+    const first = await sink.openFile('session.txt');
+    dir.files.get('session.txt')!.failNextWrite = true;
+    await first.append(encode('first-degrade|'));
+    await first.close();
     expect(sink.degraded).toBe(true);
+
+    // Reopened truncating (the "Neu erkennen" re-run pattern), and degrades
+    // AGAIN — the second degrade of the SAME name in this same instance.
+    const second = await sink.openFile('session.txt', { truncate: true });
+    dir.files.get('session.txt')!.failNextWrite = true;
+    await second.append(encode('second-degrade'));
+
     const downloads = await sink.collectFallbackDownloads();
-    expect(decode(new Uint8Array(await downloads.get('session.txt')!.arrayBuffer()))).toBe('earlier-fallback-bytes|new-chunk');
+    expect(decode(new Uint8Array(await downloads.get('session.txt')!.arrayBuffer()))).toBe(
+      'first-degrade|second-degrade',
+    );
+  });
+
+  /**
+   * Finding #5: the truncate branch above (Fix A1) empties the LIVE-MIRROR
+   * file on a fresh recording, but a name that degrades belongs to a fixed,
+   * cross-session OPFS file (`defaultFallbackFileOpener` opens by name only —
+   * no per-recording uniqueness). Without this fix, a SECOND recording that
+   * degrades onto a name an EARLIER recording already degraded onto (a
+   * different `FileSystemAccessSink` instance, same fixed name) appended
+   * behind the first recording's bytes instead of replacing them.
+   */
+  it('(#5) a new recording (a fresh sink instance) that degrades onto a previously-degraded name truncates, not appends', async () => {
+    const { opener } = fakeFallbackFileOpener(); // shared OPFS-root opener, as real OPFS is across recordings
+
+    // Recording 1 degrades onto 'session.txt'.
+    const dir1 = new FakeDirectoryHandle();
+    const sink1 = new FileSystemAccessSink(dir1, opener, commitByCountOnly(1));
+    const file1 = await sink1.openFile('session.txt');
+    dir1.files.get('session.txt')!.failNextWrite = true;
+    await file1.append(encode('recording-one|'));
+    await file1.close();
+    expect(sink1.degraded).toBe(true);
+
+    // Recording 2: a FRESH sink instance (Fix A1 already truncates the
+    // live-mirror file itself) that also degrades onto the SAME fixed name.
+    const dir2 = new FakeDirectoryHandle();
+    const sink2 = new FileSystemAccessSink(dir2, opener, commitByCountOnly(1));
+    const file2 = await sink2.openFile('session.txt', { truncate: true });
+    dir2.files.get('session.txt')!.failNextWrite = true;
+    await file2.append(encode('recording-two'));
+
+    const downloads = await sink2.collectFallbackDownloads();
+    // Only recording 2's bytes — recording 1's leftover fallback bytes must
+    // not be inherited.
+    expect(decode(new Uint8Array(await downloads.get('session.txt')!.arrayBuffer()))).toBe('recording-two');
   });
 });
 
 // ============================================================================
-// R7 Grenzfall (test scenario 4): revoked permission -> clean fallback,
+// R7 edge case (test scenario 4): revoked permission -> clean fallback,
 // no data loss, at both the router level and mid-session.
 // ============================================================================
 
-describe('R7 Grenzfall: revoked permission -> clean fallback, no data loss', () => {
-  it('restoreFileSink falls back cleanly (no throw) when queryPermission answers "denied"', async () => {
-    const dir = new FakeDirectoryHandle({ queryResult: 'denied' });
-    const repository = new InMemoryDirectoryHandleRepository();
-    await repository.save(dir);
-    const { opener } = fakeFallbackFileOpener();
-
-    const sink = await restoreFileSink({ env: envWithPicker(dir), repository, fallbackFileOpener: opener });
-
-    expect(sink?.kind).toBe('fallback');
-    expect(dir.requestPermissionCalls).toBe(0); // 'denied' from queryPermission never escalates to a prompt
-  });
-
-  it('restoreFileSink falls back cleanly when requestPermission is also denied after a "prompt" query', async () => {
-    const dir = new FakeDirectoryHandle({ queryResult: 'prompt', requestResult: 'denied' });
-    const repository = new InMemoryDirectoryHandleRepository();
-    await repository.save(dir);
-    const { opener } = fakeFallbackFileOpener();
-
-    const sink = await restoreFileSink({ env: envWithPicker(dir), repository, fallbackFileOpener: opener });
-
-    expect(sink?.kind).toBe('fallback');
-  });
-
+describe('R7 edge case: revoked permission -> clean fallback, no data loss', () => {
   it('a mid-session write failure reroutes to the fallback: committed windows stay put, the uncommitted window + later bytes are not lost', async () => {
     const dir = new FakeDirectoryHandle();
     const { opener, handles } = fakeFallbackFileOpener();
@@ -885,7 +799,7 @@ describe('FallbackSink (R7/AE1: internal crash-safe collection + end-of-session 
 // OPFS half. Real OPFS `removeEntry` behavior against the fixed
 // `transkript*` names is this file's own documented Reality boundary (no OPFS
 // in Node/Vitest, same as `defaultFallbackFileOpener`/`FallbackSink`'s real
-// Andockpunkt above) — the one thing every environment (including this test
+// anchor point above) — the one thing every environment (including this test
 // run, which has no OPFS) can prove is the quiet-resolve contract the plan
 // requires: a wipe must never throw just because there was nothing to wipe.
 // ============================================================================

@@ -1,54 +1,31 @@
 /**
  * The one component in the pipeline that knows about containers and codecs
- * (plan 011, U1 — R4). Everything to its right sees only 16 kHz mono ranges.
+ * (R4). Everything to its right sees only 16 kHz mono ranges. Mediabunny
+ * demuxes the container in TypeScript and hands packets to the browser's own
+ * WebCodecs `AudioDecoder` — zero runtime deps, no `.wasm`, so an import
+ * works offline even on first load. The codec set is the browser's (KTD12):
+ * AC-3/DTS/xHE-AAC stay undecodable, but this file asks (`canDecode()`) and
+ * produces a named-codec diagnostic instead of a generic failure (R6).
  *
- * **What actually reads the file.** Mediabunny (MPL-2.0, pinned) demuxes the
- * container in TypeScript and hands the packets to the browser's own WebCodecs
- * `AudioDecoder`. It has zero runtime dependencies and ships no `.wasm`, which
- * is what keeps the product promise intact: the reader is ordinary JavaScript
- * in the app bundle, precached with the rest of the shell, so an import works
- * offline even on a first load — there is no binary to fetch and no asset path
- * a library could resolve against a CDN (R11, R12).
- *
- * **The codec set is the browser's, and that is the accepted trade** (KTD12).
- * WebCodecs decodes what the platform decodes — AAC-LC and Opus everywhere
- * this app's WebGPU requirement already holds. AC-3, DTS and xHE-AAC stay
- * undecodable, exactly as before; the difference is that this file ASKS
- * (`canDecode()`) and produces the existing named-codec diagnostic report
- * instead of a generic failure (R6).
- *
- * **Fail closed at the seam, before any range is requested.** Five gates, each
- * producing the coded `AudioDecodeError` the error screen already renders,
- * because every one of them is reachable with user-supplied bytes: the whole
- * open sequence is wrapped (the demuxers are assertion-heavy and a malformed
- * container escapes as an untyped error otherwise), no primary audio track, a
- * duration at or below zero, a declared duration beyond `MAX_DURATION_SEC`
- * (nothing else bounds the range loop below), and a codec the platform cannot
- * decode.
- *
- * **The failure report never reads the whole file.** `collectAudioDecodeDiagnostics`
- * re-reads the entire blob when no container is supplied — which is exactly the
- * allocation the failure it is explaining could not afford. A `ContainerInfo`
- * sniffed from a bounded head slice is passed in instead, with the codec the
- * reader itself reported appended as a note, because on a file whose `moov`
- * sits at the end the head slice alone cannot name it.
- *
- * **Everything decidable is injected** (`openInput`, `createSampleReader`),
- * same discipline the retired whole-file decoder applied to its own seam:
- * there is no WebCodecs under Vitest, so the gates, the mapping to coded
- * failures, the
- * head-slice sniff and the scan progress are all exercised for real by fakes.
- * Only `openMediabunnyInput` at the bottom — the `new Input(...)` call itself —
- * is the documented reality boundary.
+ * Fails closed at the seam, before any range is requested: no primary audio
+ * track, a duration at or below zero, a declared duration beyond
+ * `MAX_DURATION_SEC`, or an undecodable codec all throw a coded
+ * `AudioDecodeError` up front. `openInput`/`createSampleReader` are injected
+ * — there is no WebCodecs under Vitest — so only `openMediabunnyInput` at the
+ * bottom is the documented reality boundary.
  */
 import { AudioSampleSink, ALL_FORMATS, BlobSource, Input } from 'mediabunny';
 import {
   AudioDecodeError,
-  TARGET_SAMPLE_RATE,
   type AudioDecodeDiagnose,
   type AudioDecodeErrorCode,
 } from '../diarization/audioDecode';
-import { describeThrown, sniffContainer, type ContainerInfo } from '../diarization/audioDiagnostics';
+import {
+  collectAudioDecodeDiagnostics,
+  describeThrown,
+  sniffContainer,
+  type ContainerInfo,
+} from '../diarization/audioDiagnostics';
 import {
   DEFAULT_RANGE_LENGTH_SEC,
   PcmRangeReadError,
@@ -73,15 +50,9 @@ export const DIAGNOSTIC_HEAD_BYTES = 1024 * 1024;
  * The declared duration has no upper bound otherwise, and `rangeCount` and
  * the range loop are both driven directly by it — a container that declares
  * an absurd duration (malformed, or crafted, since these bytes are
- * user-supplied) makes `ranges()` iterate essentially forever, yielding
- * nothing, with no `AbortSignal` in that loop to stop it. That is worse than
- * any of the four failures above: those throw a coded error immediately,
- * this one would just never finish.
- *
- * 24 h is chosen with room to spare over the 4 h recording this plan is
- * built for — six times over — while still bounding the crafted case tightly
- * enough to matter: at the default 600 s range length, 24 h is 144 ranges,
- * not the millions a multi-year duration would ask for.
+ * user-supplied) would make `ranges()` iterate essentially forever instead of
+ * throwing a coded error immediately. 24 h leaves ample room over a normal
+ * multi-hour recording while still bounding the crafted case.
  */
 export const MAX_DURATION_SEC = 24 * 60 * 60;
 
@@ -160,9 +131,12 @@ export async function sniffContainerHead(
 ): Promise<ContainerInfo> {
   let info: ContainerInfo;
   try {
+    const sliced = file.size > headBytes;
     const head = await file.slice(0, headBytes).arrayBuffer();
-    info = sniffContainer(new Uint8Array(head));
-    if (file.size > headBytes) {
+    // `sliced` tells `sniffContainer` the read is bounded, so an mp4 whose
+    // `mdat` extends past the head isn't misreported as truncated/corrupt.
+    info = sniffContainer(new Uint8Array(head), sliced);
+    if (sliced) {
       info.notes.push(`sniffed from the first ${headBytes} bytes only — the whole file was never read`);
     }
   } catch (error) {
@@ -202,7 +176,6 @@ export async function openFileRangeSource(
           code,
           cause,
           container: await sniffContainerHead(file, codecNote),
-          decodeSampleRate: TARGET_SAMPLE_RATE,
           audioContext: 'not used — the container is demuxed in TypeScript and decoded by WebCodecs',
         });
       } catch {
@@ -300,6 +273,24 @@ export async function openFileRangeSource(
   };
 }
 
+/**
+ * The production reader, in ONE place for both post-hoc entry points (KTD16:
+ * import and speaker annotation share the pipeline, so they must share its
+ * failure behaviour too). The file is read a range at a time straight from
+ * disk — no `AudioContext`, no whole-file decode.
+ *
+ * Safe at module scope: nothing here touches a browser API until it is called.
+ */
+export function openProductionRangeSource(
+  blob: Blob,
+  hooks: { onScanProgress: (fraction: number) => void },
+): Promise<PcmRangeSource> {
+  return openFileRangeSource(blob, {
+    diagnose: collectAudioDecodeDiagnostics,
+    onScanProgress: hooks.onScanProgress,
+  });
+}
+
 async function buildRangeFailureDetails(
   file: Blob,
   diagnose: AudioDecodeDiagnose | undefined,
@@ -314,7 +305,6 @@ async function buildRangeFailureDetails(
       code: 'AUDIO_RANGE_READ_FAILED',
       cause: cause.cause,
       container,
-      decodeSampleRate: TARGET_SAMPLE_RATE,
       audioContext: 'not used — the container is demuxed in TypeScript and decoded by WebCodecs',
     });
   } catch {
@@ -352,7 +342,7 @@ async function disposeQuietly(input: MediaInputLike | undefined): Promise<void> 
   }
 }
 
-// --- Real reader Andockpunkt ------------------------------------------------
+// --- Real reader access point -----------------------------------------------
 //
 // The only part of this file a unit test cannot reach: constructing the real
 // `Input` and its `AudioSampleSink`. Everything those objects DECIDE is behind

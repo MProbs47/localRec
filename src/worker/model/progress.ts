@@ -2,20 +2,11 @@
  * Aggregates a model loader's per-file download progress events into a
  * single monotonically increasing 0..1 fraction across all expected files.
  *
- * Extracted out of the engine rather than inlined there because
- * this aggregation logic is GPU-free and has a second, real caller: the
- * model-management UI's overall progress bar (R19/U11) will need the same
- * "many files -> one fraction" translation. A second caller is what earns
- * this its own module (CLAUDE.md: no abstraction without one).
- *
  * The input type is a local structural subset, not `ProgressInfo` imported
  * from `@huggingface/transformers` — this file stays engine-agnostic and
- * testable without a WebGPU/model-library dependency; the engine is the
- * (small, documented) adapter that narrows transformers.js' actual
- * `ProgressInfo` union down to this shape before calling in.
+ * testable without a WebGPU/model-library dependency.
  *
- * Mirrors the aggregation the reference Space uses:
- * only `status: 'progress'` events for `.onnx_data` shards count — the tiny
+ * Only `status: 'progress'` events for `.onnx_data` shards count — the tiny
  * `.json`/tokenizer files complete near-instantly and would otherwise make
  * the overall fraction visibly jump around. Each qualifying file
  * contributes `loaded/total` (0..1); the sum is divided by the expected

@@ -5,7 +5,7 @@ A local-first PWA that captures meeting audio and turns it into a speaker-labell
 ## Principles
 
 Code comments cite short decision codes (`SD-`, `KTD`, `R…`) from internal planning
-documents that live outside this repo (see `.gitignore`). The handful that recur
+documents that are not part of the published tree (see `.gitignore`). The handful that recur
 across the codebase are defined here so an outside reader can resolve them without
 access to those private docs. One-off codes are instead spelled out in place, at
 their single comment site.
@@ -71,13 +71,15 @@ at runtime into the browser's own Cache API, kept fully separate from the
 app-shell asset pipeline. Every model the app has ever kept lives in Cache
 Storage — Whisper and pyannote in transformers.js' own `transformers-cache`,
 the WeSpeaker embedder in this app's `ort-model-cache`
-(`src/storage/ortModelCache.ts`). `modelCache.ts`'s OPFS downloader exists and
-is tested but is wired to no live download; an earlier version of this entry
-claimed the diarization set used it, which cost a night of debugging in the
-wrong place. Two consequences follow and are load-bearing: anything that
-clears Cache Storage must spare those two names (`appShellCache.ts`'s
-`KEPT_CACHE_NAMES`), and the store is evictable — `navigator.storage.persist()`
-is refused on this origin, so a model can disappear under storage pressure.
+(`src/storage/ortModelCache.ts`). `modelCache.ts` is only the HF-URL builder
+now; the OPFS downloader it once held was never wired to a live download and
+left the tree — an earlier version of this entry claimed the diarization set
+used it, which cost a night of debugging in the wrong place. Two consequences
+follow and are load-bearing: anything that clears Cache Storage must spare the
+three names in `appShellCache.ts`'s `KEPT_CACHE_NAMES` (the ORT WASM bucket,
+`transformers-cache`, `ort-model-cache`), and the store is evictable — the app
+never asks for `navigator.storage.persist()`, so a model can disappear under
+storage pressure.
 
 **KTD7** (feature detection, not a user toggle): Capability differences (e.g.
 whether the File System Access API is available) are resolved by probing what
@@ -94,13 +96,26 @@ same-origin model host would live on the same Cloudflare account (R2).
 grows over a multi-hour session — a slow consumer degrades by losing the oldest
 unread data instead of letting memory grow without bound.
 
-**R17** (resumable model download): A Whisper/diarization model download can be
-interrupted (e.g. at 60%) and resumed from where it left off via HTTP `Range`
-requests, instead of restarting from zero.
+The `R…` numbers are not unique across planning series — the same number can
+mean different things in different plans — so only the meaning the code cites
+counts. The three that recur most:
 
-**R19** (model lifecycle management): The model cache module supports deleting a
-downloaded model set, gating a fresh download on available disk space, and
-unloading an idle model from RAM after inactivity.
+**R19** (a failing Range does not end the Run; owner decision): a read or decode
+failure inside ONE Range is attached to the Run as a problem and the loop goes
+on with the next Range. The old R19 from an earlier plan (model lifecycle
+management: deleting a model set, gating a download on free disk space,
+unloading an idle model) was never shipped, as was that plan's R17 (resumable
+model download); nothing in the tree implements either.
+
+**R20** (the speaker step stays legible over a long run): while the post-hoc
+speaker pass runs, the "stopped" screen shows completed Ranges of N and a
+clock, never bare animated dots — tolerable at eight minutes, not at half an
+hour.
+
+**R22** (a persistence failure is never silent): a Run that keeps going while
+no longer saving is the failure this exists to make impossible. Every write
+failure — audio, transcript, speaker transcript — reaches the Problem channel
+as `degraded`, and that problem is never displaced by something inconsequential.
 
 ## Language
 
@@ -113,7 +128,7 @@ _Avoid_: model, AI, "the whisper" (the Engine is more than one model)
 ### Recording
 
 **Recording Session**:
-The live, in-memory act of capturing and transcribing audio, from one start to one stop. It is the aggregate that owns the recorder, the writers, and the durable Session Record for its lifetime. Its lifecycle is *idle → starting → active → stopping → stopped* (or *failed*) — an explicit state, not a scattered boolean.
+The live, in-memory act of capturing and transcribing audio, from one start to one stop. It is the aggregate that owns the recorder, the writers, and the durable Session Record for its lifetime. Its lifecycle is *idle → recording → processing → finished* (or *failed*) — an explicit `phase`, not a scattered boolean. `SessionController` is its aggregate root and capture half: it builds and drives Live Capture and the RecordingCoordinator, holds the re-entrancy guard that serializes the start/stop/import/annotate intents it accepts, and publishes a snapshot for the UI to read. The RecordingCoordinator is the output/persistence half — the recorder, the writers, the Session Record. Engine readiness gates whether a Recording Session may start, but is a separate concern: the Engine is built by `App` and injected, not owned by the session. Only a snapshot and a Problem ever cross out to the UI; nothing is written back in.
 _Avoid_: recording (also a Capture Mode), session (also the persisted Session Record)
 
 **Live Capture**:
@@ -160,6 +175,10 @@ _Avoid_: boundary, edge (too general to search for)
 A Range that could not be read, recorded as a visible marker in the result. A Gap is explicitly not an abort: the Run continues, and the marker travels the same path as an ordinary Segment into transcript and subtitles — not merely into a dismissable status line.
 _Avoid_: error, failure (a Gap is a recorded outcome, not an exception)
 
+**Problem**:
+A run- or app-scoped fault, reported through exactly one channel instead of an ad-hoc error object or a UI-local flag. It carries a `code` — a stable identifier such as `MODEL_LOAD_FAILED` or `IMPORT_FAILED` — and a severity: *fatal* ends the Run and takes over the screen, most others are reported as a line alongside a Run that keeps going, and a skipped speaker pass gets its own slot next to the result it concerns. A shipped code is never renamed, because it lives in bug reports and support conversations that outlive the build it was reported from. UI copy lives in the UI, keyed off the code — the module itself carries no i18n.
+_Avoid_: error, exception (a Problem is a recorded outcome with a code, not a thrown value)
+
 ### Transcript & persistence
 
 **Segment**:
@@ -174,7 +193,7 @@ The durable IndexedDB marker for a Recording Session and its Segments — the un
 _Avoid_: session (reserve for the live Recording Session)
 
 **Cache**:
-Browser-side storage (OPFS for audio, IndexedDB for Session Records) used only as crash-recovery scratch. Never the truth.
+Browser-side storage (OPFS behind the FileSink fallback for audio/transcript output, IndexedDB for Session Records) used only as crash-recovery scratch. Never the truth.
 _Avoid_: storage, database (as if authoritative)
 
 **Export**:

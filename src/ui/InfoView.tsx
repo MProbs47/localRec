@@ -1,32 +1,21 @@
 /**
- * U5 (KTD8/KTD9/KTD10) — the info view, opened by the "How it works"
- * engraving under the display's bottom-right corner (idle/ready only, see
- * `App.tsx`). Every visible word comes from `t()`; the only state it owns is
- * the per-prompt "copied"/"failed" clipboard feedback (`PromptBlock` below)
- * and the open-focus handoff — no `deviceState`, no store.
+ * The info view, opened by the "How it works" engraving (idle/ready only,
+ * see `App.tsx`). Every visible word comes from `t()`; the only state it
+ * owns is the per-prompt "copied"/"failed" clipboard feedback (`PromptBlock`
+ * below) and the open-focus handoff — no `deviceState`, no store.
  *
- * **Owner feedback (2026-07-26): a pop-up, not a display swap.** U5 built
- * this as a swap of the `.screen` content (KTD8), which meant the info text
- * inherited the resting display's height and pushed the whole device around
- * when it opened. It is now a modal that LOOKS like the display itself — the
- * same double bezel + black screen (`.info-modal__panel`/`__screen` in
- * theme.css), centred over a dimmed page, scrolling internally when the
- * prose outgrows the viewport. Deliberately still no focus TRAP (YAGNI, one
- * dialog, no forms): the close button takes focus on open, `Escape` and a
- * backdrop click both close, and `App.tsx` disables the record button and
- * the device knob while it is open so nothing behind it can be triggered by
- * accident. `onClose` is called by all three paths — the "Zurück" ("back")
- * button, the
- * backdrop, and `App.tsx`'s keydown effect (`Escape`).
+ * A modal that LOOKS like the display itself, centred over a dimmed page,
+ * scrolling internally when the prose outgrows the viewport. Deliberately no
+ * focus trap (one dialog, no forms): the close button takes focus on open,
+ * `Escape` and a backdrop click both close, and `App.tsx` disables the
+ * record button and device knob while it is open.
  *
- * Layout mirrors the plan's "Textquellen" section literally: four sections —
- * (1) five architecture sentences, (2) three guide steps, (3) the summary
- * intro + the KTD10 device-limit sentence + two copyable prompts, (4) the
+ * Four sections: (1) five architecture sentences, (2) three guide steps, (3)
+ * the summary intro + device-limit sentence + two copyable prompts, (4) the
  * as-is disclaimer. The five sentences and three steps are each rendered as
- * their OWN `<li>` (not one text block) — `InfoView.test.tsx` counts these
- * elements rather than asserting on wording, so future copy edits (the U5b
- * it/fr/es translations already among them) can't break that test as long as
- * the count stays 5/3.
+ * their OWN `<li>` — `InfoView.test.tsx` counts these elements rather than
+ * asserting on wording, so copy edits can't break that test as long as the
+ * count stays 5/3.
  */
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';
@@ -34,10 +23,10 @@ import { t } from '../i18n';
 /**
  * One copyable LLM prompt: a `<pre>` block (always visible, selectable by
  * hand regardless of clipboard support) plus a "Kopieren" button that calls
- * `navigator.clipboard.writeText` inside this click's user gesture. Per the
- * plan (approach step 5): no `document.execCommand` fallback, no toast
- * system — a missing `navigator.clipboard` or a rejected promise just shows
- * the failure inline and never throws.
+ * `navigator.clipboard.writeText` inside this click's user gesture. No
+ * `document.execCommand` fallback, no toast system — a missing
+ * `navigator.clipboard` or a rejected promise just shows the failure inline
+ * and never throws.
  */
 function PromptBlock({ label, text }: { label: string; text: string }) {
   const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');

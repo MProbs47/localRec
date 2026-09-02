@@ -2,12 +2,10 @@ import { useEffect, useState } from 'react';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 
 /**
- * Three dots that fill up cumulatively and loop — one, then two, then all three,
- * then back to one (the owner's chosen rest indicator). Static (all three shown)
- * under prefers-reduced-motion (§9).
- *
- * U8: moved out of `App.tsx` verbatim — a shared leaf used by `ImportingScreen`
- * (`FirstRunScreens.tsx`), `MeetingRecordingView.tsx` and `StoppedScreen.tsx`.
+ * Three dots that fill up cumulatively and loop — one, then two, then all
+ * three, then back to one. Static (all three shown) under
+ * prefers-reduced-motion. Shared by `ImportingScreen`, `MeetingRecordingView`
+ * and `StoppedScreen`.
  */
 export function RecordingDots() {
   const reduced = usePrefersReducedMotion();

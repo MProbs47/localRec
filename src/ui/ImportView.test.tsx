@@ -16,6 +16,7 @@ import { cleanup, render, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ImportView } from './ImportView';
 import type { PickedAudioFile } from '../input/audioFileSource';
+import type { SessionSnapshot } from '../session/sessionController';
 
 afterEach(() => {
   cleanup();
@@ -25,13 +26,18 @@ function file(name: string): PickedAudioFile {
   return { blob: new Blob(['x'], { type: 'audio/wav' }), name };
 }
 
+/** Plan 009b, U6: the chosen-storage-target object `ImportView` reads instead of the old flat `hasOutputTarget`/`sinkIsFallback` props. */
+function output(chosen: boolean, isFallback = false): SessionSnapshot['output'] {
+  return { chosen, name: null, isFallback };
+}
+
 describe('ImportView', () => {
   it('(Covers IM-2) a picked file reaches onFileSelected and shows a processing placeholder', async () => {
     const onFileSelected = vi.fn();
     const pickFile = vi.fn().mockResolvedValue(file('interview.wav'));
 
     const { getByRole, findByText } = render(
-      <ImportView onFileSelected={onFileSelected} pickFile={pickFile} hasOutputTarget onChooseFolder={() => {}} />,
+      <ImportView onFileSelected={onFileSelected} pickFile={pickFile} output={output(true)} onChooseFolder={() => {}} />,
     );
     fireEvent.click(getByRole('button', { name: 'Datei wählen' }));
 
@@ -40,12 +46,12 @@ describe('ImportView', () => {
     expect(onFileSelected).toHaveBeenCalledWith(file('interview.wav'));
   });
 
-  it('(Grenzfall) a cancelled pick (picker resolves null) shows no selection and never calls onFileSelected', async () => {
+  it('(edge case) a cancelled pick (picker resolves null) shows no selection and never calls onFileSelected', async () => {
     const onFileSelected = vi.fn();
     const pickFile = vi.fn().mockResolvedValue(null);
 
     const { getByRole, queryByText } = render(
-      <ImportView onFileSelected={onFileSelected} pickFile={pickFile} hasOutputTarget onChooseFolder={() => {}} />,
+      <ImportView onFileSelected={onFileSelected} pickFile={pickFile} output={output(true)} onChooseFolder={() => {}} />,
     );
     fireEvent.click(getByRole('button', { name: 'Datei wählen' }));
 
@@ -61,7 +67,7 @@ describe('ImportView', () => {
     );
 
     const { getByRole } = render(
-      <ImportView onFileSelected={() => {}} pickFile={pickFile} hasOutputTarget onChooseFolder={() => {}} />,
+      <ImportView onFileSelected={() => {}} pickFile={pickFile} output={output(true)} onChooseFolder={() => {}} />,
     );
     const button = getByRole('button', { name: 'Datei wählen' }) as HTMLButtonElement;
 
@@ -78,7 +84,7 @@ describe('ImportView', () => {
     const onFileSelected = vi.fn();
     const pickFile = vi.fn().mockRejectedValue(new Error('boom'));
     const { getByRole, queryByText } = render(
-      <ImportView onFileSelected={onFileSelected} pickFile={pickFile} hasOutputTarget onChooseFolder={() => {}} />,
+      <ImportView onFileSelected={onFileSelected} pickFile={pickFile} output={output(true)} onChooseFolder={() => {}} />,
     );
     const button = getByRole('button', { name: 'Datei wählen' }) as HTMLButtonElement;
 
@@ -100,7 +106,7 @@ describe('ImportView', () => {
     const pickFile = vi.fn().mockResolvedValueOnce(file('first.wav')).mockResolvedValueOnce(file('second.wav'));
 
     const { getByRole, findByText } = render(
-      <ImportView onFileSelected={onFileSelected} pickFile={pickFile} hasOutputTarget onChooseFolder={() => {}} />,
+      <ImportView onFileSelected={onFileSelected} pickFile={pickFile} output={output(true)} onChooseFolder={() => {}} />,
     );
     fireEvent.click(getByRole('button', { name: 'Datei wählen' }));
     await findByText(/first\.wav/);
@@ -115,7 +121,7 @@ describe('ImportView', () => {
   describe('(U20b) file first, folder second', () => {
     it('offers the file picker first, with no folder step in the way', () => {
       const { getByRole, queryByRole } = render(
-        <ImportView onFileSelected={() => {}} hasOutputTarget={false} onChooseFolder={() => {}} />,
+        <ImportView onFileSelected={() => {}} output={output(false)} onChooseFolder={() => {}} />,
       );
 
       expect(getByRole('button', { name: 'Datei wählen' })).not.toBeNull();
@@ -128,7 +134,7 @@ describe('ImportView', () => {
         <ImportView
           onFileSelected={() => {}}
           pickFile={async () => file('sitzung.m4a')}
-          hasOutputTarget={false}
+          output={output(false)}
           onChooseFolder={onChooseFolder}
         />,
       );
@@ -145,7 +151,7 @@ describe('ImportView', () => {
         <ImportView
           onFileSelected={() => {}}
           pickFile={async () => file('zweite.wav')}
-          hasOutputTarget
+          output={output(true)}
           onChooseFolder={() => {}}
         />,
       );
@@ -160,11 +166,11 @@ describe('ImportView', () => {
   describe('(U6, R11) consent-note regression lock', () => {
     it('never renders the consent sentence, with or without a folder — this path records nothing of its own', () => {
       const { queryByText, rerender } = render(
-        <ImportView onFileSelected={() => {}} hasOutputTarget={false} onChooseFolder={() => {}} />,
+        <ImportView onFileSelected={() => {}} output={output(false)} onChooseFolder={() => {}} />,
       );
       expect(queryByText(/Alle Teilnehmenden wissen von der Aufnahme/)).toBeNull();
 
-      rerender(<ImportView onFileSelected={() => {}} hasOutputTarget onChooseFolder={() => {}} />);
+      rerender(<ImportView onFileSelected={() => {}} output={output(true)} onChooseFolder={() => {}} />);
       expect(queryByText(/Alle Teilnehmenden wissen von der Aufnahme/)).toBeNull();
     });
   });
@@ -172,7 +178,7 @@ describe('ImportView', () => {
   describe('Firefox/Safari fallback-honesty fix', () => {
     it('shows the fallback note when sinkIsFallback is true, once a folder target exists', () => {
       const { getByText } = render(
-        <ImportView onFileSelected={() => {}} hasOutputTarget onChooseFolder={() => {}} sinkIsFallback />,
+        <ImportView onFileSelected={() => {}} output={output(true, true)} onChooseFolder={() => {}} />,
       );
       expect(
         getByText('Kein direkter Ordner-Zugriff in diesem Browser — die Dateien gibt es am Ende als Download.'),
@@ -181,7 +187,7 @@ describe('ImportView', () => {
 
     it('does not show the fallback note when sinkIsFallback is false (default)', () => {
       const { queryByText } = render(
-        <ImportView onFileSelected={() => {}} hasOutputTarget onChooseFolder={() => {}} />,
+        <ImportView onFileSelected={() => {}} output={output(true)} onChooseFolder={() => {}} />,
       );
       expect(queryByText(/keinen direkten Ordner-Zugriff/)).toBeNull();
     });

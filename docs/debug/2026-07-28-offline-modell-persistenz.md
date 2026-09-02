@@ -131,9 +131,10 @@ scheitert er, lädt das Modell trotzdem — aber **laut** (`console.warn`), weil
 Nicht-Ablegen genau die Fehlerart ist, die diese Sitzung gekostet hat.
 
 **Cache Storage statt OPFS.** Bei 26 MB heisst Erholung «nochmal laden». Die wiederaufnehmbare
-OPFS-Maschinerie in `modelCache.ts` verdient ihren Aufwand bei 1,3-GB-Brocken; eine zweite
-Speichermechanik neben der bestehenden hiesse zwei Räumungsgeschichten und zwei Orte zum
-Aufräumen.
+OPFS-Maschinerie, die diesen Aufwand bei 1,3-GB-Brocken verdient hätte, ist inzwischen entfernt —
+`modelCache.ts` ist heute nur noch `buildHfResolveUrl`, ein 4-zeiliger HF-URL-Baustein ohne eigene
+Cache-Logik. Der hier beschriebene Fix (`src/storage/ortModelCache.ts`,
+`KEPT_CACHE_NAMES` in `src/storage/appShellCache.ts`) steht davon unberührt weiter.
 
 **Verworfen:** WeSpeaker über transformers.js' `AutoModel.from_pretrained` laufen zu lassen
 (dann wäre das Caching gratis). `WeSpeakerResNetModel` existiert dort, aber `embedding.ts`

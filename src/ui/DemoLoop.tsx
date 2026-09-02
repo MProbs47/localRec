@@ -4,32 +4,17 @@ import { useLocale } from '../i18n/useLocale';
 import { usePrefersReducedMotion } from './usePrefersReducedMotion';
 
 /**
- * Types the four demo lines character by character, then holds and loops (§3).
+ * Types the four demo lines character by character, then holds and loops.
  * The first three lines are `--screen-text`, the fourth `--screen-dim` with a
  * block cursor. Under prefers-reduced-motion the whole block is shown at once
- * with no typing and no blink (§9).
+ * with no typing and no blink.
  *
- * U8: moved out of `App.tsx` verbatim, together with `demoLines`.
- *
- * U3: `demoLines` is no longer a module-level export — it's resolved via
- * `t()` inside the component (render time), not at module scope: `main.tsx`
- * sets the locale only after its static imports (this module among them)
- * have already run, so a module-level `t()` call would freeze on whatever
- * locale was active before that. Nothing outside this file imported
- * `demoLines`, so this is an internal-only change. The typewriter still
- * slices these character-by-character, so a locale's translation is free to
- * run longer/shorter, but casing must not be normalized against the source.
- *
- * Code-review Befund 3: `demoLines` used to depend on `[]` (frozen at first
- * mount) — `useLocale()` below plus `[locale]` here re-derives it on every
- * real `setLocale()` call instead, so the always-visible language switcher
- * actually changes the most prominent text on the landing screen. Still a
- * `useMemo`, not a plain recompute: the effect below keys its interval reset
- * on THIS array's identity (`totalChars`, itself derived from `demoLines`),
- * so `demoLines` must stay referentially stable across renders that don't
- * change locale — recomputing it inline every render would restart the
- * typewriter on every unrelated re-render (e.g. the VU meter's rAF-driven
- * updates while recording).
+ * `demoLines` is resolved via `t()` at render time, not module scope, so it
+ * re-derives on every `setLocale()` call. It must stay a `useMemo` keyed on
+ * `[locale]`, not a plain recompute: the effect below keys its interval
+ * reset on `totalChars`'s identity (derived from `demoLines`), so
+ * recomputing it inline every render would restart the typewriter on every
+ * unrelated re-render.
  */
 export function DemoLoop() {
   const reduced = usePrefersReducedMotion();

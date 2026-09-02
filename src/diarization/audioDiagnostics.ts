@@ -1,52 +1,21 @@
 /**
- * The copy-paste diagnostic report that a failed decode attaches to its
- * `AudioDecodeError` (see `audioDecode.ts`). Exists because of one concrete
- * support case: a customer's Edge refused both an `.mp4` and the `.m4a`
- * extracted from it with the same generic "unsupported or corrupt data", the
- * file played fine in the machine's own audio player, and the organisation's
- * policy locked DevTools — so there was no way to learn *which* of four very
- * different failures had happened (missing codec in that browser build, a
- * container the demuxer rejects, an `AudioContext` that never opened, or an
- * over-long file). Every fact this module collects is one that discriminates
- * between those, and all of it is available offline, on the device, without
- * MediaInfo/ffprobe and without a console.
+ * The copy-paste diagnostic report a failed decode attaches to its
+ * `AudioDecodeError`. Everything here is best-effort and must never throw —
+ * it runs inside an error path, where a diagnostics bug masking the real
+ * failure would be worse than no diagnostics.
  *
- * **Everything here is best-effort and must never throw.** It runs inside an
- * error path; a diagnostics bug that masked the real decode failure would be
- * strictly worse than no diagnostics. Every collector below is individually
- * wrapped, records its own miss as a note in the report, and the report is
- * built from whatever succeeded.
+ * The container is sniffed from the bytes rather than trusted from
+ * `File.type`: a remuxed track keeps its original codec, so an `.m4a` whose
+ * `stsd` says `ac-3` still reports `audio/mp4`. `moov` may sit at the END of
+ * the file (ffmpeg's default without `+faststart`), so the walk is a
+ * whole-`ArrayBuffer` walk rather than a header peek. `MediaSource
+ * .isTypeSupported` is the codec probe, not WebCodecs: `AudioDecoder
+ * .isConfigSupported()` needs a full config a failed decode never produced.
  *
- * **Why the container is sniffed from the bytes rather than trusted from
- * `File.type`.** The OS-supplied MIME type is derived from the extension and
- * is exactly what lies in this class of case — a remuxed track keeps its
- * original codec, so an `.m4a` whose `stsd` says `ac-3` still reports
- * `audio/mp4`. Walking the real box tree (skipping `mdat` by its size field,
- * never reading its bytes — that is what makes a full-file walk cheap even
- * for a 78 MB input) yields the actual sample-entry fourccs, plus the MPEG-4
- * audio object type out of `esds` where present, which is the only way to
- * tell plain AAC-LC from HE-AAC or xHE-AAC/USAC.
- *
- * **`moov` may sit at the END of the file** (ffmpeg's default without
- * `+faststart`), so the walk cannot stop after the first few kilobytes —
- * hence a whole-`ArrayBuffer` walk rather than a header peek.
- *
- * **`MediaSource.isTypeSupported` is the codec probe, not WebCodecs.**
- * `AudioDecoder.isConfigSupported()` would need a full, correct config
- * (sample rate, channel count) that a failed decode by definition never
- * produced, so it can't be asked honestly here. `isTypeSupported` needs only
- * a codec string, is synchronous, and answers the load-bearing question
- * ("does THIS browser installation have AAC/AC-3 at all") outright — which is
- * exactly what a Windows N/KN edition or a policy-restricted build gets
- * wrong.
- *
- * Reached through injected structural envs, same discipline as
- * `fileRangeReader.ts`'s reader seam and `opfsAudio.ts`'s `getOpfsStorage()`:
- * `MediaSource` doesn't exist in Node/Vitest, so the report builder takes every
- * fact as a parameter and the real `globalThis` lookup happens only in
- * `collectAudioDecodeDiagnostics()` at the bottom. The `audio context:` line is
- * the exception — it is supplied by the reader, which owns the fact of HOW
- * decoding happens (see the note above `DiagnosticsEnvLike`).
+ * Reached through injected structural envs — `MediaSource` doesn't exist in
+ * Node/Vitest — so the report builder takes every fact as a parameter and
+ * the real `globalThis` lookup happens only in
+ * `collectAudioDecodeDiagnostics()` at the bottom.
  */
 
 /** What `sniffContainer` could work out from the bytes. Every field except `container`/`notes` is absent when the format doesn't carry it (or the parse gave up). */
@@ -223,7 +192,25 @@ function parseStsd(view: DataView, start: number, end: number, info: ContainerIn
   }
 }
 
-function walkMp4Boxes(view: DataView, start: number, end: number, depth: number, info: ContainerInfo): void {
+/**
+ * `sliced` says whether `end` is the real end of the file or just the end of
+ * a bounded head slice the caller sniffed. A box whose declared
+ * size runs past `end` is genuinely ambiguous when sliced: it might be an
+ * interrupted recording's misdeclared/truncated box, or it might just be the
+ * `mdat` (routinely the largest box, and last) extending past a >1 MiB-style
+ * sniff limit on an otherwise perfectly fine file — `sniffContainerHead` only
+ * ever reads the first `DIAGNOSTIC_HEAD_BYTES`. Wording the note as file
+ * corruption in that case is a false claim the copy-paste support report
+ * should never make; `sliced` is what tells the two apart.
+ */
+function walkMp4Boxes(
+  view: DataView,
+  start: number,
+  end: number,
+  depth: number,
+  info: ContainerInfo,
+  sliced: boolean,
+): void {
   let offset = start;
   while (offset + 8 <= end) {
     let size = view.getUint32(offset);
@@ -241,17 +228,27 @@ function walkMp4Boxes(view: DataView, start: number, end: number, depth: number,
     } else if (size === 0) {
       size = end - offset; // "extends to end of file"
     }
-    if (size < headerSize || offset + size > end) {
-      // The load-bearing note for an interrupted recording: a box claiming
-      // more bytes than the file holds is exactly what an aborted mp4 writer
-      // leaves behind, and exactly what a browser demuxer rejects.
-      info.notes.push(`box '${type}' claims ${size} bytes, ${end - offset} left (truncated or misdeclared)`);
+    if (size < headerSize) {
+      // An invalid declared size, regardless of whether `end` is sliced —
+      // this is never explained by "we only read the head".
+      info.notes.push(`box '${type}' declares an invalid size (${size} bytes)`);
+      return;
+    }
+    if (offset + size > end) {
+      if (sliced) {
+        info.notes.push(`box '${type}' (declared ${size} bytes) extends past the sniffed head slice — not read, not necessarily truncated`);
+      } else {
+        // The load-bearing note for an interrupted recording: a box claiming
+        // more bytes than the file holds is exactly what an aborted mp4
+        // writer leaves behind, and exactly what a browser demuxer rejects.
+        info.notes.push(`box '${type}' claims ${size} bytes, ${end - offset} left (truncated or misdeclared)`);
+      }
       return;
     }
     if (type === 'stsd') parseStsd(view, offset + headerSize, offset + size, info);
     else if (type === 'mvhd') parseMvhd(view, offset + headerSize, offset + size, info);
     else if (MP4_CONTAINER_BOXES.has(type) && depth < 8) {
-      walkMp4Boxes(view, offset + headerSize, offset + size, depth + 1, info);
+      walkMp4Boxes(view, offset + headerSize, offset + size, depth + 1, info, sliced);
     }
     offset += size;
   }
@@ -261,8 +258,14 @@ function walkMp4Boxes(view: DataView, start: number, end: number, depth: number,
  * Identifies the container from its magic bytes and, for the mp4 family,
  * walks the box tree for the real per-track codec fourccs. Pure and
  * total — never throws, reports every giving-up point as a note instead.
+ *
+ * `sliced`: true when `bytes` is a bounded head slice, not the
+ * whole file — the caller (`sniffContainerHead`) already knows this from
+ * comparing the slice length against the real file size, and passing it
+ * through is what keeps `walkMp4Boxes`'s "box extends past `end`" note from
+ * reading as file corruption when it is really just "past the sniffed head".
  */
-export function sniffContainer(bytes: Uint8Array): ContainerInfo {
+export function sniffContainer(bytes: Uint8Array, sliced = false): ContainerInfo {
   const info: ContainerInfo = { container: 'unknown', notes: [] };
   try {
     if (bytes.byteLength < 12) {
@@ -275,7 +278,7 @@ export function sniffContainer(bytes: Uint8Array): ContainerInfo {
       info.container = 'mp4';
       info.brand = fourcc(view, 8);
       info.sampleFormats = [];
-      walkMp4Boxes(view, 0, bytes.byteLength, 0, info);
+      walkMp4Boxes(view, 0, bytes.byteLength, 0, info, sliced);
       if (info.sampleFormats.length === 0) {
         info.notes.push('no stsd sample entry found — moov missing or unreadable');
       }
@@ -351,41 +354,6 @@ export function formatDuration(seconds: number): string {
   return `${hours}:${String(minutes).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
-/** Every live allocation of a whole-file decode, in bytes. See `estimateDecodeBytes`. */
-export interface DecodeSizeEstimate {
-  /** The `AudioBuffer` `decodeAudioData` returns: one Float32 per sample per channel, at the DECODING CONTEXT's rate — not the file's. */
-  decodedBytes: number;
-  /** `downmixToMono`'s output, a second full-length Float32 array. */
-  monoBytes: number;
-  /** Both of the above, alive at the same moment. This is the number that has to fit. */
-  peakBytes: number;
-}
-
-/**
- * What a whole-file `decodeAudioData` will cost in memory.
- *
- * Exactly two allocations are alive together and both are counted: the decoded
- * `AudioBuffer` (channels × rate × duration × 4) and the mono downmix copy
- * (rate × duration × 4). The resample step adds nothing when the decoding
- * context already runs at the target rate — `resampleLinear` returns its input
- * unchanged for equal rates.
- *
- * `targetSampleRate` is the DECODING CONTEXT's rate, because that is what
- * `decodeAudioData` resamples to. This is why decoding through a 16 kHz
- * `OfflineAudioContext` rather than a 48 kHz hardware `AudioContext` cuts the
- * cost threefold: the same file, a third of the peak.
- */
-export function estimateDecodeBytes(
-  durationSeconds: number,
-  channels: number,
-  targetSampleRate: number,
-): DecodeSizeEstimate {
-  const frames = durationSeconds * targetSampleRate;
-  const decodedBytes = frames * channels * 4;
-  const monoBytes = frames * 4;
-  return { decodedBytes, monoBytes, peakBytes: decodedBytes + monoBytes };
-}
-
 /** Human names for the `esds` object types worth calling out by name — the ones that explain a rejected decode. */
 const AUDIO_OBJECT_TYPE_NAMES: Record<number, string> = {
   2: 'AAC-LC',
@@ -394,25 +362,18 @@ const AUDIO_OBJECT_TYPE_NAMES: Record<number, string> = {
   42: 'xHE-AAC/USAC (not decodable by Chromium)',
 };
 
-/** Assumed channel count when the container didn't reveal one — the pessimistic guess, because stereo costs twice mono and an under-estimate is the harmful direction. */
-const ASSUMED_CHANNELS = 2;
-
-/**
- * Decode rate used for the cost estimate when the caller doesn't state one.
- * Mirrors `audioDecode.ts`'s `TARGET_SAMPLE_RATE` by value rather than by
- * import: that module imports THIS one, and a cycle for one constant is a
- * worse trade than a documented duplicate.
- */
-const FALLBACK_DECODE_RATE = 16000;
-
 export interface DiagnosticsInput {
   /** The `AudioDecodeErrorCode` of the failure being explained. */
   code: string;
   /** Whatever the failing step threw. */
   cause: unknown;
-  /** The rate the decoding context actually runs at — what `decodeAudioData` resamples to, and therefore what the cost estimate must use. */
-  decodeSampleRate?: number;
-  fileName?: string;
+  /**
+   * Dot-prefixed extension (e.g. `.m4a`), never the file name. This report is
+   * built to be pasted into a PUBLIC issue — a file name is user data, an
+   * extension is not (carve-out C-3). `collectAudioDecodeDiagnostics` below
+   * derives this from the blob and must never pass the name itself onward.
+   */
+  fileExtension?: string;
   fileSize?: number;
   /** `File.type` as the OS reported it — kept alongside the sniffed container precisely so a disagreement between them is visible. */
   fileType?: string;
@@ -424,15 +385,16 @@ export interface DiagnosticsInput {
 }
 
 /**
- * Assembles the report the user copies. Deliberately plain lines rather than
- * JSON: it is pasted into an e-mail or a chat by someone who cannot open a
- * console, and it has to survive that trip readable. Pure — every fact is
- * passed in, so the whole format is unit-testable.
+ * The audio-specific facts — file/container/duration/notes/audio-context/
+ * codecs — split out from the title/code/cause/browser head so the
+ * generalized report (`src/diagnostics/report.ts`) can reuse exactly this
+ * block as its `AUDIO_*` appendix instead of duplicating
+ * it. Pure, same discipline as `formatDiagnosticsReport` below.
  */
-export function formatDiagnosticsReport(input: DiagnosticsInput): string {
-  const lines: string[] = ['localRec audio decode report', `code: ${input.code}`, `cause: ${describeThrown(input.cause)}`];
+export function formatAudioFacts(input: DiagnosticsInput): string[] {
+  const lines: string[] = [];
 
-  const fileParts = [input.fileName ?? '(no name)'];
+  const fileParts = [input.fileExtension ?? '(no extension)'];
   if (input.fileSize !== undefined) fileParts.push(formatBytes(input.fileSize));
   fileParts.push(input.fileType ? input.fileType : '(no MIME type)');
   lines.push(`file: ${fileParts.join(' | ')}`);
@@ -454,19 +416,10 @@ export function formatDiagnosticsReport(input: DiagnosticsInput): string {
     }
     lines.push(`container: ${parts.join(' | ')}`);
 
-    // The duration line, and immediately beside it what that duration costs.
-    // Separated from `container:` because it is the line a reader should look
-    // at first, and because the cost is derived rather than read from the file.
     if (container.durationSeconds !== undefined) {
-      const rate = input.decodeSampleRate ?? FALLBACK_DECODE_RATE;
-      const channels = container.audioChannels ?? ASSUMED_CHANNELS;
-      const estimate = estimateDecodeBytes(container.durationSeconds, channels, rate);
-      lines.push(
-        `duration: ${formatDuration(container.durationSeconds)} | decode needs ~${formatBytes(estimate.peakBytes)}` +
-          ` peak at ${rate} Hz × ${channels} ch`,
-      );
+      lines.push(`duration: ${formatDuration(container.durationSeconds)}`);
     } else {
-      lines.push('duration: unknown — decode cost could not be estimated');
+      lines.push('duration: unknown');
     }
 
     for (const note of container.notes) lines.push(`note: ${note}`);
@@ -480,13 +433,24 @@ export function formatDiagnosticsReport(input: DiagnosticsInput): string {
     lines.push(`codecs: ${flags.join(' ')}`);
   }
 
+  return lines;
+}
+
+/**
+ * Assembles the report the user copies. Deliberately plain lines rather than
+ * JSON: it is pasted into an e-mail or a chat by someone who cannot open a
+ * console, and it has to survive that trip readable. Pure — every fact is
+ * passed in, so the whole format is unit-testable.
+ */
+export function formatDiagnosticsReport(input: DiagnosticsInput): string {
+  const lines: string[] = ['localRec audio decode report', `code: ${input.code}`, `cause: ${describeThrown(input.cause)}`];
+  lines.push(...formatAudioFacts(input));
   if (input.userAgent) lines.push(`browser: ${input.userAgent}`);
   return lines.join('\n');
 }
 
-// --- Real-globals Andockpunkt (manual milestone, not unit-tested) ---------
+// --- Real-globals access point (manual milestone, not unit-tested) ---------
 //
-// Same shape and same reason as the reader's own Andockpunkt:
 // `MediaSource` and `navigator` are browser-only, so the `globalThis` lookups
 // live in exactly this one place and everything above is reachable from Vitest
 // through plain parameters.
@@ -495,15 +459,74 @@ interface DiagnosticsEnvLike extends CodecProbeEnvLike {
   navigator?: { userAgent?: string };
 }
 
-// The `audio context:` line is NOT built here. It has to describe the context
-// that actually decodes, and the component that knows it is the reader
-// (`fileRangeReader.ts`) — which passes the finished line in as
-// `failure.audioContext`. This module used to open a hardware `AudioContext` of
-// its own for it; that was correct while the decode used one too, and became
-// wrong first when the decode moved to an `OfflineAudioContext` and finally
-// when the pipeline stopped using Web Audio altogether. Do not reintroduce a
-// lookup here: a report line describing a context nothing uses is worse than no
-// line.
+// The `audio context:` line is NOT built here: it has to describe the context
+// that actually decodes, and only the reader (`fileRangeReader.ts`) knows
+// that — it passes the finished line in as `failure.audioContext`. Do not
+// reintroduce a lookup here: a report line describing a context nothing uses
+// is worse than no line.
+
+/**
+ * Dot-prefixed, lowercase audio/av container extensions the importer
+ * plausibly sees. Deliberately a CLOSED set, not a shape pattern: an earlier
+ * version of `fileExtensionOf` accepted anything shaped like an extension
+ * (short, alphanumeric) and that let a short surname (`notes.Meier` →
+ * `.Meier`) through unchanged, because nothing about ITS shape distinguishes
+ * it from a real extension. A closed allowlist can't make that mistake —
+ * only a string already ON this list can ever come out, by construction. An
+ * unknown real extension deliberately falls to "(no extension)" in the
+ * report; size and duration still identify the file (C-3's own tradeoff).
+ */
+const KNOWN_AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
+  '.mp3',
+  '.m4a',
+  '.m4b',
+  '.mp4',
+  '.aac',
+  '.wav',
+  '.wave',
+  '.flac',
+  '.ogg',
+  '.oga',
+  '.opus',
+  '.webm',
+  '.weba',
+  '.mka',
+  '.mkv',
+  '.mov',
+  '.avi',
+  '.wma',
+  '.amr',
+  '.3gp',
+  '.3g2',
+  '.caf',
+  '.aiff',
+  '.aif',
+  '.aifc',
+  '.ts',
+]);
+
+/**
+ * Extracts a dot-prefixed extension from a file name — ONLY when it is
+ * (case-insensitively) a member of `KNOWN_AUDIO_EXTENSIONS`. Everything else
+ * is `undefined`, never a fallback slice of the name.
+ *
+ * `lastIndexOf('.')` alone was not enough: a dotfile (`.hidden`) has its
+ * ONLY dot at index 0, so slicing from there returned the whole name — a
+ * real bug in an earlier version of this function. `dotIndex > 0` rejects
+ * that. The allowlist lookup (rather than a shape check) is what makes this
+ * the only derivation that can never emit free text: the result is always
+ * one of finitely many known strings, never anything the input happened to
+ * contain. The candidate is lowercased before the lookup and returned
+ * lowercased — case is diagnostically irrelevant, and normalizing also stops
+ * an all-caps name sneaking through as "a different case".
+ */
+export function fileExtensionOf(name: string | undefined): string | undefined {
+  if (!name) return undefined;
+  const dotIndex = name.lastIndexOf('.');
+  if (dotIndex <= 0) return undefined; // no dot, or a dotfile's leading dot
+  const candidate = name.slice(dotIndex).toLowerCase();
+  return KNOWN_AUDIO_EXTENSIONS.has(candidate) ? candidate : undefined;
+}
 
 /**
  * The production diagnostics collector wired into `App.tsx`'s decode seam.
@@ -520,7 +543,6 @@ export async function collectAudioDecodeDiagnostics(
     code: string;
     cause: unknown;
     container?: ContainerInfo;
-    decodeSampleRate?: number;
     /** Supplied by the reader — see the note above `DiagnosticsEnvLike`. */
     audioContext?: string;
   },
@@ -534,11 +556,17 @@ export async function collectAudioDecodeDiagnostics(
       container = { container: 'unreadable', notes: [`re-reading the file failed: ${describeThrown(error)}`] };
     }
   }
+  // A closed-allowlist extension only, never free text from the name (C-3):
+  // this report is built to be pasted into a PUBLIC issue. `fileExtensionOf`
+  // can only ever return one of its finitely many known extensions or
+  // `undefined` — never a slice of the name itself, so the report builder
+  // never receives it.
+  const fileExtension = fileExtensionOf((blob as Blob & { name?: string }).name);
+
   return formatDiagnosticsReport({
     code: failure.code,
     cause: failure.cause,
-    decodeSampleRate: failure.decodeSampleRate,
-    fileName: (blob as Blob & { name?: string }).name,
+    fileExtension,
     fileSize: blob.size,
     fileType: blob.type,
     container,

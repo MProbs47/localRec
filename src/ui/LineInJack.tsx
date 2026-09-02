@@ -1,6 +1,6 @@
 import { t } from '../i18n';
 
-/** The decorative "LINE IN" jack in the footer (§3). U8: moved out of `App.tsx` verbatim. */
+/** The decorative "LINE IN" jack in the footer. */
 export function LineInJack() {
   return (
     <div className="jack">

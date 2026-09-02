@@ -23,18 +23,13 @@
  * request `https://huggingface.co`, which 302-redirects the actual weight
  * files to a regional CDN.
  *
- * **Xet CDN (`*.hf.co`) — why the wildcard.** HF migrated large-file storage
- * to Xet, whose weight downloads now redirect to regional hosts under
- * `hf.co` (e.g. `us.aws.cdn.hf.co`, `eu.aws.cdn.hf.co`), NOT the older
- * `cdn-lfs*.huggingface.co` hosts. A `connect-src` that listed only
- * `huggingface.co` + the `cdn-lfs*` hosts therefore silently blocked those
- * redirects — which is exactly what made the diarization model download fail
- * on first use (the meeting-mode "Sprecher-Erkennung übersprungen" —
- * "speaker detection skipped"): Whisper
- * had been cached in an earlier session so it never re-fetched, hiding the
- * gap. The regional Xet hostname varies (and HF adds more), so a single
- * `https://*.hf.co` wildcard is the robust, region-agnostic allowance —
- * still scoped to HF-owned origins, still only for the model downloads.
+ * **Xet CDN (`*.hf.co`) — why the wildcard.** HF's large-file storage (Xet)
+ * redirects weight downloads to regional hosts under `hf.co` (e.g.
+ * `us.aws.cdn.hf.co`), NOT the older `cdn-lfs*.huggingface.co` hosts. A
+ * `connect-src` listing only `huggingface.co` + `cdn-lfs*` silently blocks
+ * those redirects. The regional hostname varies (and HF adds more), so a
+ * single `https://*.hf.co` wildcard is the robust, region-agnostic
+ * allowance — still scoped to HF-owned origins, still only for models.
  *
  * These are the ONLY allowed third-party origins anywhere in the CSP — see
  * KTD12 for the later upgrade to a same-origin model host (Cloudflare R2), at
@@ -70,11 +65,10 @@ export const HF_MODEL_HOSTS = [
  * falls back to it). Without `blob:` the engine cannot start AT ALL — the app
  * shows "The model could not be loaded", not a degraded mode.
  *
- * This cost the first production deploy. It could not show up before it,
- * either: a Worker gets its CSP from the HTTP headers of its OWN script
- * response, never from the page's `<meta>` tag, so every local run had a
- * CSP-free worker. That is why `vite preview` now sends `CSP_HEADER_STRING`
- * for real (see `vite.config.ts`) instead of trusting the meta tag.
+ * A Worker gets its CSP from the HTTP headers of its OWN script response,
+ * never from the page's `<meta>` tag, so a dev run with only the meta tag
+ * leaves the worker CSP-free — `vite preview` sends `CSP_HEADER_STRING` for
+ * real (see `vite.config.ts`) instead of trusting the meta tag.
  *
  * What it actually permits: executing Blobs this same origin created. With
  * `default-src 'self'`, no user-supplied HTML anywhere, and `object-src

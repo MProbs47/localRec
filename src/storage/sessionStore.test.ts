@@ -3,7 +3,7 @@
 // everything below exercises this file's real batch/dedup/query logic
 // against a real IndexedDB implementation, nothing mocked away.
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SessionStore, type SegmentRecord } from './sessionStore';
 
 // Each test gets its own DB name — fake-indexeddb's registry is shared
@@ -213,6 +213,50 @@ describe('SessionStore: deleteAllSessions (S2, privacy hardening F2)', () => {
     const store = freshStore();
     await expect(store.deleteAllSessions()).resolves.toBeUndefined();
     expect(await store.listActiveSessions()).toEqual([]);
+  });
+
+  /**
+   * Finding #8: a `FileSystemDirectoryHandle` a PRE-plan-011 app version
+   * persisted lives on in the separate IndexedDB database
+   * `meeting-recorder-output-handle` — the code that wrote it was removed as
+   * dead code in an earlier pass, but the database itself can still exist in
+   * a real browser that ran that older version. "Delete all recordings"
+   * must mean everything, so the wipe also deletes that legacy database.
+   */
+  describe('finding #8: the wipe also clears the legacy output-handle IndexedDB', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('deletes the legacy "meeting-recorder-output-handle" database', async () => {
+      const store = freshStore();
+      const deleteDatabase = vi.spyOn(indexedDB, 'deleteDatabase');
+
+      await store.deleteAllSessions();
+
+      expect(deleteDatabase).toHaveBeenCalledWith('meeting-recorder-output-handle');
+    });
+
+    it('a rejecting deleteDatabase does not fail the wipe (best-effort)', async () => {
+      const store = freshStore();
+      vi.spyOn(indexedDB, 'deleteDatabase').mockImplementation((_name: string) => {
+        const request = {
+          onsuccess: null as (() => void) | null,
+          onerror: null as (() => void) | null,
+          error: new Error('simulated deleteDatabase failure'),
+          result: undefined,
+        };
+        // Real IDBOpenDBRequest events fire asynchronously — modelled here so
+        // a regression that awaits synchronously would still fail this test.
+        queueMicrotask(() => request.onerror?.());
+        return request as unknown as IDBOpenDBRequest;
+      });
+
+      await expect(store.deleteAllSessions()).resolves.toBeUndefined();
+      // The rest of the wipe still happened — this isn't a failure that
+      // aborted the whole call before reaching the sessions/segments clear.
+      expect(await store.listActiveSessions()).toEqual([]);
+    });
   });
 });
 

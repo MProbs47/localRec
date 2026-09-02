@@ -44,8 +44,12 @@ interface FakeTranscriptionApi {
 function fakeTranscriptionApi(): FakeTranscriptionApi {
   return {
     initialize: vi.fn(async () => {}),
-    start: vi.fn(),
-    feedAudio: vi.fn(),
+    // Comlink always hands back a Promise for a proxied async method — `start`/
+    // `feedAudio` resolving synchronously-looking-`undefined` was never a real
+    // shape, just an untested one (finding #10a: `Engine` used to `void` these
+    // without a `.catch`, so no test ever needed them to look like a Promise).
+    start: vi.fn(async () => {}),
+    feedAudio: vi.fn(async () => {}),
     stop: vi.fn(async () => {}),
     transcribeFile: vi.fn(async () => []),
   };
@@ -541,6 +545,50 @@ describe('Engine live control + stop-ordering invariant', () => {
     await engine.transcribeFile(new Float32Array([1]));
     expect(transcriptionApi.transcribeFile.mock.calls[0][1]).toBeUndefined();
   });
+
+  /**
+   * Finding #10a: `startLive`/`feedAudio` fired their Comlink call with a
+   * bare `void` — a failed `start()` became an unhandled promise rejection,
+   * and the engine looked alive (status untouched) while it was actually
+   * hearing nothing.
+   */
+  it('(#10a) a rejecting startLive surfaces the failed status, instead of an unhandled rejection', async () => {
+    const transcriptionApi = fakeTranscriptionApi();
+    transcriptionApi.start.mockRejectedValueOnce(new Error('worker gone'));
+    const { engine } = buildEngine({ transcriptionApi });
+
+    engine.startLive();
+    await Promise.resolve();
+    await Promise.resolve(); // let the rejection's .catch() run
+
+    expect(engine.getSnapshot()).toEqual({ status: 'failed', progress: 0, error: 'worker gone' });
+  });
+
+  /**
+   * Finding #10a: `feedAudio` fires once per audio chunk, so — unlike
+   * `startLive` — a rejection is logged rather than turned into a status
+   * change, and capped at once per session so a wedged worker doesn't spam
+   * the console once per chunk for the rest of the recording.
+   */
+  it('(#10a) a rejecting feedAudio is caught and logged at most once per live session', async () => {
+    const transcriptionApi = fakeTranscriptionApi();
+    transcriptionApi.feedAudio.mockRejectedValue(new Error('worker gone'));
+    const { engine } = buildEngine({ transcriptionApi });
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    engine.startLive();
+    engine.feedAudio(new Float32Array([1]));
+    engine.feedAudio(new Float32Array([2]));
+    engine.feedAudio(new Float32Array([3]));
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    const feedAudioErrorLines = consoleError.mock.calls.filter(([line]) => String(line).includes('feedAudio'));
+    expect(feedAudioErrorLines).toHaveLength(1);
+
+    consoleError.mockRestore();
+  });
 });
 
 describe('Engine diarizer()', () => {
@@ -775,18 +823,41 @@ describe('Engine: the diarization worker cannot hang forever (R20)', () => {
 
     await expect(pending).rejects.toThrow();
   });
+
+  /**
+   * Finding #10b: `dispose()` used to reject in-flight callers by calling
+   * `#onDiarizationError(new Event('error'))` — that handler reads
+   * `event.message`, undefined for a plain `Event`, so it fell through to
+   * the generic, UNTRANSLATED fallback message rather than the same
+   * localized `t('annotation.workerRecreated')` string `#recreateDiarizationWorker`
+   * already uses for its own deliberate teardown.
+   */
+  it('(#10b) dispose rejects in-flight diarization callers with the localized workerRecreated message, not the generic crash-error fallback', async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.segmentAndEmbedRange.mockImplementation(() => new Promise(() => {}));
+    const { engine } = buildEngine({ diarizationApi, diarizationWatchdogMs: 60_000 });
+
+    const pending = engine.diarizer().segmentAndEmbedRange('run-1', new Float32Array(4), 0);
+    engine.dispose();
+
+    // The known-good literal `strings.de.ts` gives `annotation.workerRecreated`
+    // (the test env's active locale) — the SAME message `#recreateDiarizationWorker`
+    // already uses for its own deliberate teardown, per finding #10b.
+    await expect(pending).rejects.toThrow(
+      'Die Sprechererkennung wurde nach einem Hänger neu gestartet — dieser Durchgang ist abgebrochen. Nochmals versuchen.',
+    );
+  });
 });
 
 /**
  * P1 code-review follow-up on the R20 watchdog (plan 011, U11): the Comlink
  * call the watchdog races against is NOT cancellable, so losing the race
  * only stops the CALLER from waiting — the worker keeps computing. Without
- * the fixes below, `App.tsx`'s `runAnnotation` (whose `finally` clears
- * `annotationInFlightRef` — "no concurrent passes on one ORT session" — the
- * instant the watchdog rejects) would let a retry start a SECOND inference
- * on the SAME worker while the first was still running, and every retry
- * after that first stall would keep re-entering the exact same wedged
- * worker, doomed to fail identically.
+ * the fixes below, a retry could start a SECOND inference on the SAME worker
+ * while the first was still running: `App.tsx` used to clear its in-flight
+ * flag ("no concurrent passes on one ORT session") in a `finally`, the
+ * instant the watchdog rejected. Every retry after that first stall would
+ * keep re-entering the exact same wedged worker, doomed to fail identically.
  */
 describe('Engine: a diarization stall busies the worker and forces a fresh one (P1 follow-up)', () => {
   it('refuses a second run while a step is genuinely still in flight', async () => {
@@ -800,7 +871,7 @@ describe('Engine: a diarization stall busies the worker and forces a fresh one (
     void diarizer.segmentAndEmbedRange('run-1', new Float32Array(4), 0);
     await Promise.resolve();
 
-    // This is the invariant `App.tsx`'s `annotationInFlightRef` comment names:
+    // This is the invariant the old `App.tsx` in-flight flag's comment named:
     // never two inferences against one live ORT session.
     // Localised (see `annotation.workerBusy`): matched on the German copy the
     // user actually sees, not on an English sentence that no longer exists.

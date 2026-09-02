@@ -42,7 +42,7 @@ Der Auslöser war ein Supportfall, kein Architekturwunsch: eine 2 h 40 lange Tea
 Der alte Pfad rief `decodeAudioData` einmal über die ganze Datei; bei 48 kHz Stereo sind das
 rund 5,5 GB Spitzenspeicher. Chromium meldet diese Allokationsniederlage als
 `EncodingError: Unable to decode audio data` — dieselbe Meldung wie bei einem fehlenden Codec.
-Genau das dokumentiert `src/diarization/audioDecode.ts:8-17` heute noch als Begründung.
+Genau das dokumentiert `src/diarization/audioDecode.ts`s Kopfkommentar heute noch als Begründung.
 
 Die Dateigrösse sagt dabei nichts über die Dauer: die Teams-Bitrate schwankt zehnfach.
 
@@ -71,10 +71,10 @@ Datei, wegen der der ganze Plan existiert.
 
 `src/audio/pcmRangeSource.ts` ist die reine Hälfte, `src/audio/fileRangeReader.ts` der
 Mediabunny-Adapter. Die Trennung existiert, weil es unter Vitest keine WebCodecs gibt
-(`fileRangeReader.ts:36-42`) — Bereichsarithmetik, Downmix und Platzierung bleiben so testbar.
+(`fileRangeReader.ts`, Kopfkommentar) — Bereichsarithmetik, Downmix und Platzierung bleiben so testbar.
 
 ```ts
-// pcmRangeSource.ts:132-138
+// pcmRangeSource.ts — interface PcmRangeSource
 export interface PcmRangeSource {
   readonly durationMs: number;
   readonly rangeCount: number;
@@ -83,96 +83,104 @@ export interface PcmRangeSource {
 }
 ```
 
-Jeder `PcmRange` (`pcmRangeSource.ts:109-124`) trägt `index`, `startMs`, `endMs`,
+Jeder `PcmRange` (`pcmRangeSource.ts`, `interface PcmRange`) trägt `index`, `startMs`, `endMs`,
 `pcm: Float32Array` (bereits 16 kHz mono) und optional `error`.
 
 Feste Grössen, alle im Baum nachlesbar:
 
 | Konstante | Wert | Ort |
 |---|---|---|
-| `TARGET_SAMPLE_RATE` | 16 000 | `audioDecode.ts:42` |
-| `DEFAULT_RANGE_LENGTH_SEC` | 600 | `pcmRangeSource.ts:59` — **ausdrücklich unkalibriert** |
-| `SEGMENTATION_WINDOW_SEC` | 10 | `segmentation.ts:49` |
-| `CONTIGUOUS_TOLERANCE_MS` | 1 | `importPipeline.ts:64` |
-| `MAX_DURATION_SEC` | 24 h | `fileRangeReader.ts:86` |
-| Watchdog Schritt / Finish / Load | 15 min / 30 min / 3 min | `engine.ts:104`, `:131`, `:86` |
+| `TARGET_SAMPLE_RATE` | 16 000 | `audioDecode.ts` (`TARGET_SAMPLE_RATE`) |
+| `DEFAULT_RANGE_LENGTH_SEC` | 600 | `pcmRangeSource.ts` (`DEFAULT_RANGE_LENGTH_SEC`) — **ausdrücklich unkalibriert** |
+| `SEGMENTATION_WINDOW_SEC` | 10 | `segmentation.ts` (`SEGMENTATION_WINDOW_SEC`) |
+| `CONTIGUOUS_TOLERANCE_MS` | 1 | `importPipeline.ts` (`CONTIGUOUS_TOLERANCE_MS`) |
+| `MAX_DURATION_SEC` | 24 h | `fileRangeReader.ts` (`MAX_DURATION_SEC`) |
+| Watchdog Schritt / Finish / Load | 15 min / 30 min / 3 min | `engine.ts` (Watchdog-Timeouts, `#prefetchDiarizationModels`-Umgebung) |
 
 Zwei Details, die man sonst neu herleitet:
 
 - **Platzierung nach dem eigenen Zeitstempel des Pakets, nie nach Reihenfolge**
-  (`pcmRangeSource.ts:23-32, 196-233`). Ein Paket, das über den Bereichsanfang ragt, liefert
-  negativen `offset` und wird über `from = Math.max(0, -offset)` beschnitten. Jeder Frame landet
-  genau einmal an seiner wahren globalen Position — ohne Überhang-Zustand zwischen Bereichen.
-- **Resampling einmal pro Bereich, nicht pro Paket** (`pcmRangeSource.ts:41-44, 266-282`).
-  Der Akkumulator läuft auf der Quellrate; pro Paket zu resampeln setzte eine Naht an jede
-  Paketgrenze — Hunderte pro Bereich.
+  (`pcmRangeSource.ts`, Platzierungslogik um `from = Math.max(0, -offset)`). Ein Paket, das über
+  den Bereichsanfang ragt, liefert negativen `offset` und wird entsprechend beschnitten. Jeder
+  Frame landet genau einmal an seiner wahren globalen Position — ohne Überhang-Zustand zwischen
+  Bereichen.
+- **Resampling einmal pro Bereich, nicht pro Paket** (`pcmRangeSource.ts`, Resampling-Aufruf über
+  `TARGET_SAMPLE_RATE`). Der Akkumulator läuft auf der Quellrate; pro Paket zu resampeln setzte
+  eine Naht an jede Paketgrenze — Hunderte pro Bereich.
 
 **Fünf Tore** greifen, bevor ein einziger Bereich gelesen wird — so zählt sie die Datei selbst
-(`fileRangeReader.ts:20-27`, geprüft bei `:216-268`): die gekapselte Öffnungssequenz (ein
-missgebildeter Container entkäme sonst als untypisierter Fehler), keine primäre Audiospur,
-Dauer ≤ 0, behauptete Dauer über `MAX_DURATION_SEC`, und ein Codec, den die Plattform nicht
-dekodieren kann. Das vierte Tor kam aus einem Review (`664acca7e`) — nichts anderes begrenzte
-sonst die Bereichsschleife. Die triviale Nullbyte-Prüfung (`file.size === 0`) kommt davor und
-zählt nicht als Tor.
+(`fileRangeReader.ts`, Kopfkommentar, geprüft in `openFileRangeSource`): die gekapselte
+Öffnungssequenz (ein missgebildeter Container entkäme sonst als untypisierter Fehler), keine
+primäre Audiospur, Dauer ≤ 0, behauptete Dauer über `MAX_DURATION_SEC`, und ein Codec, den die
+Plattform nicht dekodieren kann. Das vierte Tor kam aus einem Review (`664acca7e`) — nichts
+anderes begrenzte sonst die Bereichsschleife. Die triviale Nullbyte-Prüfung (`file.size === 0`)
+kommt davor und zählt nicht als Tor.
 
 ### Eine Schleife, zwei Verbraucher
 
-`src/session/postHocRun.ts` ist „die eine Bereichsschleife der Pipeline" (`postHocRun.ts:2`):
+`src/session/postHocRun.ts` ist „die eine Bereichsschleife der Pipeline" (Kopfkommentar der Datei):
 öffnen, `source.ranges()` genau einmal durchlaufen, Transkription **und** Diarisierung aus
-demselben Durchgang füttern (`postHocRun.ts:265-286`), im einen `finally` schliessen
-(`:322-328`). Vorher dekodierte der Import-Pfad den Blob und der Sprecher-Pfad denselben Blob
-ein zweites Mal.
+demselben Durchgang füttern (`postHocRun` Hauptschleife), im einen `finally` schliessen. Vorher
+dekodierte der Import-Pfad den Blob und der Sprecher-Pfad denselben Blob ein zweites Mal.
 
 Der Ganzdatei-Pfad ist **gelöscht, nicht umgangen**: `decodeAudioBlobTo16kMonoPcm`, die
 `AudioContext`-Auswahl und die Ganzdatei-Einstiege sind weg (`f3f95fa40`). `decodeAudioData`
 kommt in keiner Produktionsdatei mehr vor — nur noch in Prosa-Kommentaren, die erklären,
 was entfernt wurde.
 
-Beide Worker-Aufrufe übergeben den Puffer per `Comlink.transfer` (`engine.ts:444, 548`), also
-detachte der erste Verbraucher dem zweiten den Speicher. Deshalb genau **eine** defensive
-Kopie pro Bereich: `forDiarization = transcriber ? range.pcm.slice() : range.pcm`
-(`postHocRun.ts:265-269`, ~38 MB bei 600 s).
+Beide Worker-Aufrufe übergeben den Puffer per `Comlink.transfer` (`engine.ts`, Transcribe-/
+Diarisierungs-Aufrufe), also detachte der erste Verbraucher dem zweiten den Speicher. Die
+defensive Kopie ist mittlerweile **bedingt**, nicht mehr pauschal einmal pro Bereich: `postHocRun`
+kopiert nur noch, wenn die Range tatsächlich nicht leer ist UND beide Verbraucher laufen —
+`if (diarization && !empty) forDiarization = transcriber ? range.pcm.slice() : range.pcm;`
+(`postHocRun.ts`, Hauptschleife) — ~38 MB bei 600 s, aber eben nur dort, wo sie wirklich gebraucht
+wird.
 
 ### Nähte, die nicht doppeln
 
 `src/session/rangeWindowing.ts` (geteilt mit dem Live-Treiber):
 
 - **Dedup nach Zeitstempel, nicht nach Text** — `commitSegments` führt ein monoton wachsendes
-  `committedUntilMs` und behält nur Segmente, deren Mittelpunkt danach liegt (`:112-137`).
+  `committedUntilMs` und behält nur Segmente, deren Mittelpunkt danach liegt.
 - **Defer-Fenster** — ein Segment, das bis ans Pufferende reicht *und* im Lead-in des nächsten
-  Bereichs beginnt, wird zurückgehalten statt ausgegeben (`:125-130`). Das schliesst die Lücke,
-  die reine Mittelpunkt-Dedup nicht kann: sie kann ein späteres Duplikat überspringen, aber ein
-  bereits ausgegebenes abgeschnittenes Segment nicht zurückholen. Ohne das erschienen doppelte
-  Sätze an jeder Naht — laut Commit „zwei Dutzend Stellen" in einer 4-h-Aufnahme.
-- **`flush()`** nach der Schleife (`importPipeline.ts:258-260`, gerufen in `postHocRun.ts:303-311`),
+  Bereichs beginnt, wird zurückgehalten statt ausgegeben (`commitSegments`s Defer-Zweig). Das
+  schliesst die Lücke, die reine Mittelpunkt-Dedup nicht kann: sie kann ein späteres Duplikat
+  überspringen, aber ein bereits ausgegebenes abgeschnittenes Segment nicht zurückholen. Ohne
+  das erschienen doppelte Sätze an jeder Naht — laut Commit „zwei Dutzend Stellen" in einer
+  4-h-Aufnahme.
+- **`flush()`** nach der Schleife (`importPipeline.ts`, `flush()`, gerufen aus `postHocRun.ts`),
   damit ein früher `break` den letzten zurückgehaltenen Satz nicht verschluckt.
-- **1 ms Toleranz statt Float-Gleichheit** (`importPipeline.ts:203`): `tailEndMs` kommt aus
-  `pcm.length / sampleRate`, der nächste `startMs` aus einem unabhängigen `Math.round` — exakte
-  Gleichheit liess den Lead-in still fallen.
-- **10-s-Raster**: `roundToSegmentationWindow` (`pcmRangeSource.ts:69-72`) rundet jede
-  Bereichslänge auf ein Vielfaches von 10 s auf, weil `PyannoteSegmenter.segment()` intern so
-  fenstert und ein Teilfenster nullpaddet. 600 ist bereits ein Vielfaches.
+- **1 ms Toleranz statt Float-Gleichheit** (`importPipeline.ts`, `CONTIGUOUS_TOLERANCE_MS`):
+  `tailEndMs` kommt aus `pcm.length / sampleRate`, der nächste `startMs` aus einem unabhängigen
+  `Math.round` — exakte Gleichheit liess den Lead-in still fallen.
+- **10-s-Raster**: `roundToSegmentationWindow` (`pcmRangeSource.ts`) rundet jede Bereichslänge auf
+  ein Vielfaches von 10 s auf, weil `PyannoteSegmenter.segment()` intern so fenstert und ein
+  Teilfenster nullpaddet. 600 ist bereits ein Vielfaches.
 
 ### Diarisierung: pro Bereich segmentieren und einbetten, einmal global clustern
 
 `begin()` → `segmentAndEmbedRange(pcm, rangeStartMs)` je Bereich → `finish()` clustert alles
-auf einmal (`postHocRun.ts:58-65`, `finish()` genau einmal bei `:313-320`).
+auf einmal (`postHocRun.ts`, `finish()` genau einmal aufgerufen).
 
 Das Clustering (`src/diarization/clustering.ts`) läuft über eine **flache `Float32Array`**-Distanzmatrix
 der Grösse n² statt `number[][]`, mit exakter Lance-Williams-Aktualisierung. Ein Test fängt
 `Float32Array`-Allokationen ab und prüft, dass genau ein Puffer der Länge n² entsteht
-(`clustering.test.ts:535-558`).
+(`clustering.test.ts`, Abschnitt „bounded cost at long-recording scale").
 
 **Was sich dabei nicht geändert hat, ist die Komplexitätsklasse.** Die Suche nach dem nächsten
 Paar scannt weiterhin alle aktiven Paare — Θ(n³) insgesamt. Lance-Williams entfernte nur die
 Kosten *einer Aktualisierung* (Member-Rescan → Matrixzugriff). Ein Review liess genau diese
-Behauptung im Header korrigieren (`4acf599cc`); der Kommentar `clustering.ts:14-16` sagt das
-heute selbst. Gemessene Konstanten (Kommentar `clustering.ts:19-22`, Handmessung im Container,
-**keine Testzusicherung**): n=1000 4583 ms → 345 ms, n=2000 50220 ms → 2836 ms.
+Behauptung im Header korrigieren (`4acf599cc`); der Kopfkommentar von `clustering.ts` sagt das
+heute selbst. Die damals dort notierten gemessenen Konstanten (n=1000 4583 ms → 345 ms, n=2000
+50220 ms → 2836 ms, Handmessung im Container, nie eine Testzusicherung) **stehen im aktuellen
+Kopfkommentar nicht mehr** — die Messung bleibt als historischer Beleg dieses Dokuments gültig,
+aber der Kommentar wurde seither umgeschrieben (er nennt heute die Speicherobergrenze von
+~11 000 Segmenten statt der Zeitmessung) und keine neuen Zahlen wurden nachgetragen.
 
-Derselbe Review deckte auf, dass die 22 Fixtures die Grössengewichtung nie prüften — bei
-nᵢ = nⱼ kürzt sie sich weg. Ein 4-Punkt-Fixture, das eine 3er- mit einer 1er-Cluster
-verschmilzt, nagelt sie jetzt fest (`clustering.test.ts:450-467, 491-511`).
+Derselbe Review deckte auf, dass die Fixtures die Grössengewichtung nie prüften — bei
+nᵢ = nⱼ kürzt sie sich weg. Ein Fixture, das eine 3er- mit einer 1er-Cluster verschmilzt, nagelt
+sie jetzt fest (`clustering.test.ts`, `it('pins the Lance-Williams size weighting for a merge
+between clusters of UNEQUAL size', …)`).
 
 ### Ein Teilausfall kostet nur seinen Teil
 
@@ -180,17 +188,18 @@ Alle fünf Mechanismen sind im Baum belegt:
 
 | Ausfall | Kostet | Beleg |
 |---|---|---|
-| Bereich unlesbar | Nur diesen Bereich — Lücken-Marker geht durch den normalen Segmentpfad in `.txt`/`.srt` | `pcmRangeSource.ts:159-174, 236-264`; `postHocRun.ts:243-257` |
-| Diarisierung scheitert | Nur die Sprecher; `guardDiarization` schaltet den Verbraucher für den Rest ab, Transkript bleibt | `postHocRun.ts:194-219` |
-| Schreibvorgang abgelehnt | Nichts — `handleFinal(...).catch(() => {})` an beiden Schreibstellen | `postHocRun.ts:250-256`, `importPipeline.ts:159-169` |
-| Zwei Läufe verschränkt | Der zweite scheitert laut statt sich einzumischen | `src/diarization/runToken.ts`, `diarization.worker.ts:218-230`, `rangeDiarizationConsumer.ts:51-74` |
-| Worker hängt | Watchdog verwirft *und* **terminiert den Worker** | `engine.ts:641-663` → `#recreateDiarizationWorker` → `worker.terminate()` bei `:615` |
+| Bereich unlesbar | Nur diesen Bereich — Lücken-Marker geht durch den normalen Segmentpfad in `.txt`/`.srt` | `pcmRangeSource.ts` (Gap-Marker-Erzeugung); `postHocRun.ts` (Hauptschleife, `range.error`-Zweig) |
+| Diarisierung scheitert | Nur die Sprecher; `guardDiarization` schaltet den Verbraucher für den Rest ab, Transkript bleibt | `postHocRun.ts` (`guardDiarization`-Aufrufe) |
+| Schreibvorgang abgelehnt | Nichts — `handleFinal(...).catch(() => {})` an beiden Schreibstellen | `postHocRun.ts`, `importPipeline.ts` (jeweils die `handleFinal`-Aufrufstellen) |
+| Zwei Läufe verschränkt | Der zweite scheitert laut statt sich einzumischen | `src/diarization/runToken.ts`, `diarization.worker.ts`, `rangeDiarizationConsumer.ts` |
+| Worker hängt | Watchdog verwirft *und* **terminiert den Worker** | `engine.ts` → `#recreateDiarizationWorker` → `worker.terminate()` |
 
 Der Run-Token existiert, weil der Worker Läufe überlebt und einen Akkumulator hält: ein zweiter
 Lauf, der zwischen Bereich 3 und 4 des ersten startete, wurde angenommen — beide meldeten dann
 eine Sprecherzahl aus zwei Aufnahmen gemischt, ohne dass irgendwo etwas warf.
 
-Beim Watchdog ist die Begründung lesenswert (`engine.ts:585-609`): eine erste Fassung liess
+Beim Watchdog ist die Begründung lesenswert (`engine.ts`, `#recreateDiarizationWorker`s
+Kommentar): eine erste Fassung liess
 `#diarizationBusy` gesetzt, weil `terminate()` nicht *beweist*, dass die GPU-Arbeit stoppt.
 Richtig über den Beweis, falsch über die Folge — der verwaiste Comlink-Promise settelt dann nie,
 also räumt nichts das Flag ab, und **ein** Hänger verweigert die Sprechererkennung für den Rest
@@ -229,29 +238,32 @@ bei „Neu erkennen" ein zweites vollständiges Sprecher-Transkript an das erste
 
 ### Die Diagnose, die aus dem Supportfall blieb
 
-**Fehlercodes** (`audioDecode.ts:51-59`) — vier, alle erreichbar:
+**Fehlercodes** (`audioDecode.ts`, `AudioDecodeErrorCode`) — vier, alle erreichbar:
 `AUDIO_EMPTY_FILE`, `AUDIO_DECODE_REJECTED`, `AUDIO_NO_AUDIO_TRACK`, `AUDIO_RANGE_READ_FAILED`.
-Jeder trägt einen Benutzersatz (`AUDIO_DECODE_CODE_DESCRIPTIONS`, ab `:69`).
+Jeder trägt einen Benutzersatz (`AUDIO_DECODE_CODE_DESCRIPTIONS`).
 
 **`src/diarization/audioDiagnostics.ts`** — der kopierbare Bericht am fehlgeschlagenen
 `AudioDecodeError`. Läuft den Box-Baum des Containers aus den Rohbytes ab (`mdat`-Nutzlast
 übersprungen), holt echte Per-Track-fourccs statt `File.type` zu glauben, ist durchgehend
 best-effort und darf nie werfen — er läuft im Fehlerpfad.
 
-**Konsolen-Diagnostik** — 18 `console.*`-Stellen in `src/` ohne Tests (gezählt am HEAD dieses
-Dokuments; ein Handoff vom selben Tag nennt 20, das war zu hoch), alle mit Präfix, alle auf
-Fehlerpfaden, keine Debug-Flags, kein `window.__`-Hook. Nichts davon feuert pro Segment oder
-pro Bereich im Normalbetrieb. Die wichtigsten:
+**Konsolen-Diagnostik** — 23 `console.*`-Aufrufstellen in `src/` ohne Tests (neu gezählt
+2026-09-02: `grep -rn "console\." src --include='*.ts' --include='*.tsx' | grep -v test`, dann auf
+echte Aufrufe statt Kommentare/Strings verengt; ursprünglich 18, ein Handoff vom selben Tag nannte
+20 — die Zahl ist seither durch die `App.tsx` → `sessionController.ts`-Extraktion und neue Stellen
+in `ortModelCache.ts`/`sessionStore.ts` gewachsen), alle mit Präfix, alle auf Fehlerpfaden, keine
+Debug-Flags, kein `window.__`-Hook. Nichts davon feuert pro Segment oder pro Bereich im
+Normalbetrieb. Die wichtigsten, neu verankert:
 
 | Präfix | Ort | Was |
 |---|---|---|
-| `[diarize]` | `diarize.ts:212-215` | Zusammenfassung nach einem Lauf: Segmente, reliable, known, Phasenzeiten |
-| `[import]` | `fileRangeReader.ts:292` | Bereichslesefehler samt vollem `buildRangeFailureDetails`-Bericht |
-| `[import]` | `App.tsx:818` | Decode-Fehler mit `cause` und `details` |
-| `[recording]` | `recordingCoordinator.ts:434`, `App.tsx:1243` | Flush/Close gescheitert; `.webm` nicht zurücklesbar |
-| `[diarization]` | `App.tsx:578, 602` | Lauf übersprungen; Sprecher-Export gescheitert |
-| `[engine]` | `engine.ts:488-491` | Modell-Prefetch gescheitert — offline meldet der nächste Lauf SD-3 |
-| `[render]` | `ErrorBoundary.tsx:43` | Unbehandelter Render-Fehler |
+| `[diarize]` | `diarize.ts` (`onDiagnostics`-Callback) | Zusammenfassung nach einem Lauf: Segmente, reliable, known, Phasenzeiten |
+| `[import]` | `fileRangeReader.ts` (`buildRangeFailureDetails`-Aufrufstelle) | Bereichslesefehler samt vollem `buildRangeFailureDetails`-Bericht |
+| `[import]` | `sessionController.ts` (`#runImport`) | Decode-Fehler mit `cause` und `details` |
+| `[recording]` | `recordingCoordinator.ts` (Flush/Close-Fehlerpfade), `sessionController.ts` (`.webm` nicht zurücklesbar) | Flush/Close gescheitert; `.webm` nicht zurücklesbar |
+| `[diarization]` | `sessionController.ts` (`runDiarization`-Fehlerpfad) | Lauf übersprungen wegen Fehler |
+| `[engine]` | `engine.ts` (`#prefetchDiarizationModels`) | Modell-Prefetch gescheitert — offline meldet der nächste Lauf SD-3 |
+| `[render]` | `ErrorBoundary.tsx` (`componentDidCatch`) | Unbehandelter Render-Fehler |
 
 **Vorhandene Debug-Protokolle** unter `docs/debug/`:
 
@@ -272,31 +284,26 @@ in den Entry-Imports hängen, weil transformers.js `globalThis.fetch` zur eigene
 greift — und ein Logger, der per `POST` meldet, versagt genau dann, wenn offline der interessante
 Fall ist (gelöst mit Ringpuffer, geflusht auf `online`/`visibilitychange`).
 
-### Tests und der bekannte Flake
+### Tests und der bekannte Flake — Stand 2026-09-02: behoben
 
-Gemessen in diesem Lauf: **73 Testdateien, 906 Tests, alle grün, 13,66 s** (`npx vitest run`).
-Verlauf über die Arbeit: 711 → 831 → 848 → 880 → 906.
+Gemessen bei Entstehung dieses Dokuments (2026-08-10): 73 Testdateien, 906 Tests, alle grün,
+13,66 s (`npx vitest run`). Verlauf über die damalige Arbeit: 711 → 831 → 848 → 880 → 906. Aktuell
+(2026-09-02): **83 Testdateien, 1226 Tests**, grün, ~60 s.
 
-**Der eine bekannte Flake**, verbatim:
+**Der frühere bekannte Flake ist behoben, nicht mehr nur gemildert.** Die Ursache war die
+Aufnahme-Uhr: ein echter, nicht stubbarer `window.setInterval`, der ausserhalb von `act()` ticken
+konnte, während `deviceState === 'recording'`. Der Fix injiziert die Uhr statt sie zu stubben
+(`src/runtime/clock.ts`, verdrahtet und getestet in `src/App.clock.test.tsx`) — die drei damals
+race-anfälligen Tests (`#1` double-start, `#4` stop-then-start, `#9` meeting double-tap, darunter
+der unten ehemals zitierte Flake-Test) sind seither entfernt (Owner-Entscheid 2026-08-15, siehe
+Kopfkommentar von `src/App.test.tsx`): sie simulierten ein Szenario über den globalen
+Space-Handler, den der Owner an diesem Tag ebenfalls entfernt hat, und das ohne ihn durch die UI
+nicht mehr erreichbar ist. `stubRequestAnimationFrame()` blieb dagegen im Einsatz — es adressiert
+weiterhin die `VuMeter`-rAF-Schleife, jetzt zusammen mit der injizierten Uhr statt als Teil-Fix
+neben einem noch offenen `setInterval`-Problem.
 
-> `'a restart fired while engine.stopLive() drains does not begin a second session'`
-> — `src/App.test.tsx:662`, in `describe('#4 stop-then-start race', …)` bei `:661`
-
-Der Test hält `engine.stopLive()` mit einem von Hand aufgelösten Promise an, feuert zwei schnelle
-`Space`-Keydowns und prüft **synchron, ohne `await` dazwischen**, dass `getUserMediaMock` und
-`coordinator.start` je genau einmal liefen (`:682-683`). Er nimmt also an, dass der zweite Tap
-bis zur nächsten Zeile Testcode vollständig verarbeitet und vom Guard geblockt ist — mit null
-Mikrotask-Spielraum. Unter Last schlägt er als `getUserMedia` 2× statt 1× fehl, immer zusammen
-mit einer React-`act()`-Warnung, in etwa 1 von 25–40 Läufen, **auch auf unverändertem HEAD**.
-
-Verdächtig sind reale, nicht gestubbte Timer, die ausserhalb von `act()` ticken, während
-`deviceState === 'recording'`: die rAF-Schleife des `VuMeter` und die Aufnahme-Uhr
-(`window.setInterval(…, 250)`, `App.tsx:1064`, im Effekt `:1060-1067`). Ein
-`stubRequestAnimationFrame()`-Helfer
-landete und beseitigte eine Quelle, aber **nicht** die Restrate (1/40 danach). Der `setInterval`
-blieb bewusst ungestubbt, weil ein pauschaler Stub das `waitFor`-Polling von RTL bräche.
-
-**Regel bei einem roten Lauf: erst wiederholen, dann der eigenen Änderung die Schuld geben.**
+**Regel bei einem roten Lauf: erst wiederholen, dann der eigenen Änderung die Schuld geben.** Diese
+Regel bleibt gültig, auch wenn der hier dokumentierte konkrete Flake nicht mehr existiert.
 
 Sonst gilt: kein `it.skip`, kein `it.todo`, kein `.retry(` irgendwo in `src/`; `vitest.config.ts`
 hat keine Retry-Einstellung (nur `testTimeout: 10000`, für genau diese Härtung angehoben);
@@ -309,9 +316,9 @@ Flake-Fläche, aber nie als solche aufgefallen.
 
 | Offen | Warum es zählt |
 |---|---|
-| **Kein Null-Frames-Wächter.** `AUDIO_DECODE_EMPTY` wurde entfernt, ohne Ersatz. Eine Datei, die durchgehend zu null Frames dekodiert, läuft als „erfolgreich" mit leerem Transkript durch. | Vorgesehener Fix: in `postHocRun` werfen, wenn `emptyRanges === rangeCount`. |
-| **Redundante `range.pcm.slice()`** (`postHocRun.ts:269`) — ~38 MB pro Bereich ab dem zweiten. | Kosten, kein Fehler. |
-| **`buildRangeFailureDetails` geht nur in die Konsole** (`fileRangeReader.ts:288-292`). | Gegen die eigene Regel des Repos: die Konsole ist kein Kanal, den ein Benutzer liest. |
+| ~~**Kein Null-Frames-Wächter.**~~ **Behoben, seit 2026-09-02 verifiziert.** Der Problem-Code `RANGE_EMPTY` existiert (`src/session/problem.ts`) und wird gemeldet, wenn Bereiche leer dekodieren (`reportPassGaps` in `sessionController.ts`, ausgelöst über `pass.emptyRanges`/`pass.rangeCount` aus `postHocRun.ts`) — nicht exakt „wirft, wenn `emptyRanges === rangeCount`" wie hier ursprünglich vorgesehen, sondern ein `'notice'`-Problem pro betroffenem Lauf, das den Benutzer statt der Konsole erreicht. | War: eine Datei, die durchgehend zu null Frames dekodiert, lief als „erfolgreich" mit leerem Transkript durch. |
+| **Bedingte `range.pcm.slice()`** (`postHocRun.ts`, Hauptschleife) — nicht mehr pauschal, siehe oben; kopiert nur noch bei nicht-leeren Bereichen mit aktiver Diarisierung. ~38 MB pro kopiertem Bereich. | Kosten, kein Fehler — reduziert gegenüber dem Stand dieses Dokuments. |
+| **`buildRangeFailureDetails` geht nur in die Konsole** (`fileRangeReader.ts`, `buildRangeFailureDetails`). | Gegen die eigene Regel des Repos: die Konsole ist kein Kanal, den ein Benutzer liest. |
 | **`DEFAULT_RANGE_LENGTH_SEC = 600` ist unkalibriert.** | Die echte Zahl kommt aus einer Messung des Quellraten-Akkumulators auf dem Gerät. |
 | ~~**Der 2-h-40-Import ist nicht gefahren.**~~ | **Gefahren und bestanden am 2026-08-10 — siehe unten.** |
 
@@ -416,18 +423,20 @@ Verbraucher und keine Fenstergrenze gibt.
 
 ## Examples
 
-**Vorher** (entfernt, siehe `audioDecode.ts:8-17`): ein `decodeAudioBlobTo16kMonoPcm(blob)` über
-`AudioContext.decodeAudioData`, Kosten proportional zur Gesamtdauer — und der Sprecher-Pfad
+**Vorher** (entfernt, siehe `audioDecode.ts`s Kopfkommentar): ein `decodeAudioBlobTo16kMonoPcm(blob)`
+über `AudioContext.decodeAudioData`, Kosten proportional zur Gesamtdauer — und der Sprecher-Pfad
 dekodierte denselben Blob per `runDiarization(blob)` ein zweites Mal.
 
-**Nachher** — die Form, die `postHocRun` fährt (`postHocRun.ts:186-329`, gekürzt):
+**Nachher** — die Form, die `postHocRun` fährt (`postHocRun.ts`, Hauptfunktion, gekürzt):
 
 ```ts
 source = await deps.openSource(blob, { onScanProgress: report });
 
 for await (const range of source.ranges()) {
   if (range.error) { /* Lücken-Marker, der Lauf geht weiter */ }
-  const forDiarization = transcriber ? range.pcm.slice() : range.pcm;
+  const empty = /* pcm all-silence check */;
+  let forDiarization = null;
+  if (diarization && !empty) forDiarization = transcriber ? range.pcm.slice() : range.pcm; // Kopie nur wenn nötig
   await transcriber?.transcribeRange(range, ...);        // commitSegments + Defer-Fenster
   if (diarization) await guardDiarization(() =>
     diarization.segmentAndEmbedRange(forDiarization, range.startMs));

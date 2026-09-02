@@ -1,34 +1,21 @@
 /**
- * Plan 003 (Online Meeting mode), U1 — KTD-M1/KTD-M3: system-/meeting-audio
- * capture via `getDisplayMedia`, and the feature-detection that gates
- * offering the "Online Meeting" mode at all.
+ * System-/meeting-audio capture via `getDisplayMedia` (KTD-M1/KTD-M3), and
+ * the feature-detection gating the "Online Meeting" mode. Chromium only
+ * hands out audio alongside a chosen video surface, so `captureSystemAudio`
+ * always requests `{audio:true, video:true}`, then immediately `stop()`s and
+ * `removeTrack()`s every video track before returning — only the audio track
+ * survives, joining the mic in `mixStreams.ts`.
  *
- * `getDisplayMedia` is the browser's only mechanism for system-/tab-audio,
- * and Chromium only hands out audio alongside a chosen video surface
- * (KTD-M1) — so `captureSystemAudio` always requests `{audio:true,
- * video:true}`, then immediately `stop()`s and `removeTrack()`s every video
- * track before returning. Nothing video-shaped is ever kept, decoded, or
- * rendered; only the audio track survives, which then joins the mic in
- * `mixStreams.ts` (U2).
+ * Two user-facing failure modes are told apart from a generic throw: the
+ * user cancelling the picker (`NotAllowedError`/`AbortError`) is a normal
+ * "changed their mind", while forgetting the "share audio" checkbox yields a
+ * stream with zero audio tracks, worth a clear retry hint. `SystemAudioError
+ * #reason` discriminates the two so callers can branch without matching
+ * message strings.
  *
- * Two user-facing failure modes need to be told apart from a generic throw,
- * because the caller (U4) reacts to each differently:
- * - the user cancelling the screen/window picker (`NotAllowedError` or
- *   `AbortError` from `getDisplayMedia`) is a normal "changed their mind",
- *   not an error screen;
- * - forgetting the "Share system/tab audio" checkbox in the picker (the most
- *   common mistake, per the plan) yields a stream with zero audio tracks —
- *   worth a clear retry hint, not a stack trace.
- * `SystemAudioError#reason` discriminates the two (plus any other failure,
- * which keeps its own `Error` shape) so `catch` blocks upstream can branch
- * without string-matching messages.
- *
- * Same DI shape as `recorder.ts`'s `getMediaRecorderCtor`: narrow structural
- * types (`MediaStreamLike`, `MediaStreamTrackLike`) stand in for the real DOM
- * types so this file is unit-testable under Node/Vitest (no real
- * `getDisplayMedia` there), and the default dependency reaches the real
- * `navigator.mediaDevices` through an injectable env rather than naming the
- * ambient DOM identifier directly.
+ * Narrow structural types stand in for the real DOM types so this file is
+ * unit-testable under Node/Vitest; the default dependency reaches
+ * `navigator.mediaDevices` through an injectable env.
  */
 
 export interface MediaStreamTrackLike {
@@ -79,33 +66,24 @@ export class SystemAudioError extends Error {
 
 /**
  * The one request this module makes — a named constant so the test can nail
- * it down (owner feedback 2026-07-27: the fewer steps the user has to take,
- * the better).
+ * it down.
  *
  * `audio: true` + a video surface is the load-bearing part (KTD-M1). The
- * other three only pre-sort the dialog, and each is a *wish* the browser may
- * ignore — capture works exactly as before if it does:
- * - `video: { displaySurface: 'monitor' }` opens the picker on «Gesamter
- *   Bildschirm» instead of Chrome's own default tab. That is the pane that
- *   matters here: a Teams/Zoom **desktop app** is only audible via system
- *   audio; sharing a browser tab would capture that tab, not the call.
+ * other three only pre-sort the dialog and the browser may ignore any of
+ * them:
+ * - `video: { displaySurface: 'monitor' }` opens the picker on the
+ *   whole-screen pane instead of Chrome's default tab — a Teams/Zoom
+ *   desktop app is only audible via system audio, so sharing a browser tab
+ *   would capture the wrong thing.
  * - `systemAudio: 'include'` asks for the system-audio option to be offered
- *   at all (already Chrome's default; stated so a future default change
- *   can't quietly take the checkbox away).
- * - `selfBrowserSurface: 'exclude'` drops this app's own tab from the list —
- *   picking it would record silence and is never what anyone wants.
- * - `surfaceSwitching: 'exclude'` hides "share a different surface" mid-run:
- *   swapping the source under a running recording has no meaning here.
+ *   at all.
+ * - `selfBrowserSurface: 'exclude'` drops this app's own tab from the list.
+ * - `surfaceSwitching: 'exclude'` hides "share a different surface" mid-run.
  *
- * **What is NOT possible, so nobody looks for it again:** the site cannot
- * pre-tick "Systemaudio freigeben". There is no such API — Chrome alone owns
- * that checkbox (and starts it unchecked for a screen, checked for a tab),
- * because a page that could turn on audio capture by itself would be a
- * wiretap. The picker itself is likewise unskippable: every call needs a
- * fresh user gesture and shows the dialog, with no persistent grant. That
- * makes the forgotten checkbox a permanent failure mode, which is exactly
- * why `'no-audio-track'` below stays a first-class, explained outcome
- * instead of a generic error.
+ * The site cannot pre-tick the "share audio" checkbox — there is no such
+ * API, and the picker is unskippable, so a forgotten checkbox is a
+ * permanent failure mode, which is why `'no-audio-track'` stays a
+ * first-class, explained outcome instead of a generic error.
  */
 export const DISPLAY_MEDIA_CONSTRAINTS: DisplayMediaConstraintsLike = {
   audio: true,
@@ -140,7 +118,7 @@ function getGlobalMediaDevices(): MediaDevicesLike | undefined {
 export async function captureSystemAudio(deps: SystemAudioDeps = {}): Promise<MediaStream> {
   const mediaDevices = deps.mediaDevices ?? getGlobalMediaDevices();
   if (!mediaDevices) {
-    throw new SystemAudioError('failed', 'getDisplayMedia ist in dieser Umgebung nicht verfügbar');
+    throw new SystemAudioError('failed', 'getDisplayMedia is not available in this environment');
   }
 
   let stream: MediaStreamLike;
@@ -149,9 +127,9 @@ export async function captureSystemAudio(deps: SystemAudioDeps = {}): Promise<Me
   } catch (error) {
     const name = errorName(error);
     if (name && ABORT_ERROR_NAMES.has(name)) {
-      throw new SystemAudioError('aborted', 'Systemaudio-Auswahl abgebrochen');
+      throw new SystemAudioError('aborted', 'System audio selection cancelled');
     }
-    throw new SystemAudioError('failed', error instanceof Error ? error.message : 'getDisplayMedia fehlgeschlagen');
+    throw new SystemAudioError('failed', error instanceof Error ? error.message : 'getDisplayMedia failed');
   }
 
   for (const track of stream.getVideoTracks()) {
@@ -162,7 +140,7 @@ export async function captureSystemAudio(deps: SystemAudioDeps = {}): Promise<Me
   if (stream.getAudioTracks().length === 0) {
     throw new SystemAudioError(
       'no-audio-track',
-      'Systemaudio nicht aktiviert — bitte beim Teilen das Häkchen „Audio freigeben" setzen',
+      'System audio not enabled — please check the "Share audio" box while sharing',
     );
   }
 

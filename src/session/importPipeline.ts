@@ -1,43 +1,20 @@
 /**
- * The transcription half of a post-hoc run: **one range in, its new segments
- * routed out**. It does not open a file, does not own a loop and does not open
- * or close the recording lifecycle — `postHocRun.ts` drives it once per range
- * and owns all three (plan 011, KTD13).
+ * The transcription half of a post-hoc run: one range in, its new segments
+ * routed out. Does not open a file, own a loop, or open/close the recording
+ * lifecycle — `postHocRun.ts` drives it once per range and owns all three.
  *
- * **Why this stopped being a whole-file call.** It used to decode the picked
- * `Blob` in one go and hand Whisper the entire recording. A 4 h recording is
- * several GB of 16 kHz mono that way, and Chromium reports that allocation
- * failure as an undecodable-file error. Now the file arrives as consecutive
- * 16 kHz mono ranges off a `PcmRangeSource`, and this module transcribes one at
- * a time. Whisper's own cost is unchanged — transformers.js already chunked the
- * long buffer internally — but nothing is ever resident whole.
+ * Seam handling lives in `rangeWindowing.ts`: each range is transcribed with
+ * the previous range's trailing `overlapMs` prepended as lead-in, so a
+ * sentence cut by a range boundary is heard whole at least once; timestamp
+ * dedup then emits it exactly once, at its true global position.
  *
- * **Seam handling is `rangeWindowing.ts`'s, not a second copy** (KTD7). Each
- * range is transcribed with the previous range's trailing `overlapMs` prepended
- * as lead-in, so a sentence cut in half by a range boundary is heard whole at
- * least once; the timestamp dedup then emits it exactly once, at its true
- * global position. The overlap is a transcription-only lead-in — the range grid
- * itself stays a whole multiple of the segmentation window (KTD5), because
- * speaker segmentation windows internally at exactly that size and a boundary
- * off that grid degrades it.
+ * Reuses `RecordingCoordinator` rather than a parallel writer path, so an
+ * imported file gets the same `.txt`/`.srt` exports and crash-recoverable
+ * `SessionStore` mirror a live recording does.
  *
- * **Why reuse `RecordingCoordinator` instead of a parallel import-specific
- * writer path.** An imported file's transcript needs exactly the same outputs a
- * live recording's does — the `.txt`/`.srt` export files (KTD16's "geteilte
- * Post-hoc-Pipeline" applies to output, not just input) and the `SessionStore`
- * mirror, so an interrupted import is a crash-recoverable session too, for
- * free. `postHocRun` opens and closes that lifecycle once around the whole run;
- * this module only writes into it.
- *
- * **Abort.** `signal` is handed straight through to `transcribeFile`. A single
- * long-form `transcribe()` call is atomic — transformers.js 4.2.0 has no
- * mid-call cancellation hook — so a signal can only be honoured BEFORE a call
- * starts. Ranging makes that meaningfully better than it was: the check now
- * happens once per range rather than once per recording.
- *
- * `TranscriptSegment` (`transcriptionEngine.ts`) and `FinalSegment`
- * (`recordingCoordinator.ts`) are structurally identical — `{ text, startMs,
- * endMs }` — so segments pass straight through this module with no mapping.
+ * `signal` is forwarded to `transcribeFile`; a long-form `transcribe()` call
+ * has no mid-call cancellation hook, so it is honoured once per range,
+ * before the call starts.
  */
 import { DEFAULT_OVERLAP_MS, DEFAULT_SAMPLE_RATE } from './liveBlockDriver';
 import { commitSegments, offsetSegments, overlapTail, withLeadIn } from './rangeWindowing';

@@ -2,9 +2,13 @@
 /**
  * U9 (plan 005 `2026-07-24-005-refactor-recording-session-aggregate.md`,
  * `[#13]`) — RTL suite locking in the re-entrancy/lifecycle interleavings the
- * whole-repo review flagged as untested: #1 (double-start), #4
- * (stop-then-start race), #9 (meeting double-tap), #7 (annotation across a
- * session boundary), plus recovery resolution and permission-denied.
+ * whole-repo review flagged as untested: #7 (annotation across a session
+ * boundary), plus recovery resolution and permission-denied. #1
+ * (double-start), #4 (stop-then-start race) and #9 (meeting double-tap) used
+ * to live here too; owner decision 2026-08-15 removed them — see the
+ * "App state machine (U9)" describe block below for why (short version: they
+ * relied on the Space-bar control the owner removed that day, and the
+ * scenarios they simulated are not reproducible through the UI without it).
  *
  * App `new`s every collaborator internally (no prop DI — `engineRef`,
  * `liveCaptureRef`, `coordinatorRef`, `sessionStoreRef`), so each heavy
@@ -15,21 +19,22 @@
  * collaborators once, on first render, and reuses them for the component's
  * lifetime — a fresh `render(<App />)` per test gets fresh instances).
  *
- * **Race windows are opened with a genuine deferred promise** (a `resolve`
- * captured out of a `new Promise` executor) on whichever call sits inside the
- * guarded critical section for that scenario — see each test's own comment.
- * A test that only clicked a `disabled` button would prove nothing (the
- * button is disabled *because* the guard already flipped `busy`); these
- * instead drive the SECOND intent through the global Space-bar handler
- * (`toggleRecording`, wired in `App.tsx`'s keydown effect), which is never
- * gated by `disabled` — exactly the path a real double-tap would take.
+ * **Race windows used to be opened with a genuine deferred promise** (a
+ * `resolve` captured out of a `new Promise` executor) on whichever call sat
+ * inside the guarded critical section for that scenario, with the SECOND
+ * intent driven through the global Space-bar handler — see the removal note
+ * above. That technique doesn't appear below any more, but is left described
+ * here since `#7` below still opens its own deferred-promise window on
+ * `postHocRun`, just without a second racing intent.
  *
- * **Important mock-fidelity note:** `RecordingCoordinator.start`'s fake
- * actually INVOKES the `startRecorder` callback App passes it (mimicking the
- * real coordinator's `this.#recorder = startRecorder(...)`) — otherwise
- * `startOpusRecorder` (and so `recordedChunksRef`) would never fire, and
- * `pendingAnnotation`/the meeting's post-hoc blob would never be produced,
- * silently making the #7/#9 scenarios untestable.
+ * **Important mock-fidelity note (U1: corrected, see `docs/agents/tdd.md`):**
+ * `RecordingCoordinator.start`'s fake actually INVOKES the `startRecorder`
+ * callback App passes it (mimicking the real coordinator's
+ * `this.#recorder = startRecorder(...)`) — this is mock fidelity only. Since
+ * plan 011 U1 step 12, `pendingAnnotation`/the meeting's post-hoc blob comes
+ * from `readRecordedAudio()` (mocked separately below), not from an
+ * accumulated `recordedChunksRef` (removed by that step), so this call no
+ * longer by itself decides whether the #7 scenario is testable.
  *
  * Per the U9 brief: no production code is modified here. One scenario
  * (permission-denied) exercises an existing, unguarded `getUserMedia`
@@ -46,7 +51,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 // part of the `include` list), so the `Assertion` matcher-type augmentation
 // (`toBeDisabled`, ...) needs its own explicit import here for `tsc` to see it.
 import '@testing-library/jest-dom/vitest';
-import App from './App';
+import App, { type AppProps } from './App';
+import type { Clock } from './runtime/clock';
 import { Engine } from './engine/engine';
 import { LiveCapture } from './audio/liveCapture';
 import { RecordingCoordinator } from './session/recordingCoordinator';
@@ -145,9 +151,10 @@ vi.mock('./session/recordingCoordinator', () => {
     // `onPersistenceFailure` channel, which App owns but the real coordinator
     // calls.
     deps: { onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void };
-    // Actually calls `startRecorder` — see file header. Without this,
-    // `startOpusRecorder` never fires and `recordedChunksRef` stays empty,
-    // silently breaking every scenario that needs a post-stop audio blob.
+    // Actually calls `startRecorder` — see the file header's mock-fidelity
+    // note (U1: corrected). `readRecordedAudio` below is what actually
+    // supplies the post-stop audio blob today; this call only mirrors the
+    // real coordinator's shape.
     start = vi.fn(async (startRecorder: (onChunk: (blob: Blob) => void) => unknown) => {
       startRecorder(() => {});
     });
@@ -205,11 +212,6 @@ vi.mock('./output/fileSink', () => ({
     name: 'Testordner',
     openFile: vi.fn(async () => fakeAppendableFile()),
   })),
-  restoreFileSink: vi.fn(async () => ({
-    kind: 'live-mirror',
-    name: 'Testordner',
-    openFile: vi.fn(async () => fakeAppendableFile()),
-  })),
   // S2 (privacy hardening [F2]): the wipe integration test asserts this was
   // called — see that test below.
   deleteFallbackArtifacts: vi.fn(async () => {}),
@@ -245,8 +247,12 @@ vi.mock('./audio/systemAudio', async (importOriginal) => {
 
 vi.mock('./audio/recorder', () => ({
   startOpusRecorder: vi.fn((_stream: unknown, options: { onChunk: (b: Blob) => void }) => {
-    // Emits one chunk synchronously so `recordedChunksRef` is never empty —
-    // real MediaRecorder chunks arrive during the session, not only at stop.
+    // Emits one chunk synchronously for structural fidelity with a real
+    // MediaRecorder (chunks arrive during the session, not only at stop).
+    // Goes nowhere in this suite (U1: corrected) — the coordinator mock
+    // above passes its own no-op `onChunk`, and there is no
+    // `recordedChunksRef` left to fill; the post-stop audio blob these
+    // scenarios need comes from `readRecordedAudio` instead.
     options.onChunk(new Blob(['chunk'], { type: 'audio/webm' }));
     return { stop: vi.fn() };
   }),
@@ -395,28 +401,34 @@ function stubMatchMedia(matches: boolean) {
 // this one source of real-timer-driven renders without changing anything
 // under test.
 //
-// IMPORTANT — this is a PARTIAL mitigation, not a full fix: a newly found,
-// pre-existing (independent of every change in this unit — reproduces on
-// unmodified `App.tsx`/`App.test.tsx` too) flake in test #4 survives this
-// stub. Confirmed via direct A/B measurement: ~1 in 25-40 isolated
-// `App.test.tsx`-only runs still fails the same way (`getUserMediaMock`/
+// IMPORTANT — the stub above was a PARTIAL mitigation, not a full fix: a
+// newly found, pre-existing (independent of every change in that unit —
+// reproduced on unmodified `App.tsx`/`App.test.tsx` too) flake in test #4
+// survived it. Confirmed via direct A/B measurement: ~1 in 25-40 isolated
+// `App.test.tsx`-only runs still failed the same way (`getUserMediaMock`/
 // `coordinator.start` called twice, same "not configured to support
-// act(...)" console warning) both before and after this stub. The likely
-// remaining source is the SAME class of bug: the recording elapsed-clock's
-// real `window.setInterval` (App.tsx, 250 ms, runs for as long as
-// `recording` is true) can tick — and call `setElapsedMs` outside any
-// `act()` — during the exact synchronous tap-then-tap window #4 relies on.
-// Unlike `requestAnimationFrame`, this can't be stubbed the same way without
-// risk: RTL's own `waitFor` (`@testing-library/dom/dist/wait-for.js`) uses
+// act(...)" console warning) both before and after this stub. The root
+// cause was the SAME class of bug: the recording elapsed-clock's real
+// `window.setInterval` (App.tsx, 250 ms, ran for as long as `recording` was
+// true) could tick — and call `setElapsedMs` outside any `act()` — during
+// the exact synchronous tap-then-tap window #4 relies on. Unlike
+// `requestAnimationFrame`, this couldn't be stubbed the same way: RTL's own
+// `waitFor` (`@testing-library/dom/dist/wait-for.js`) uses
 // `window.setInterval` for ITS OWN 50 ms polling loop when real timers are
 // active, so blanket-stubbing `setInterval` would break `waitFor` itself
-// suite-wide. A real fix needs either fake timers threaded through this
-// whole file (a much bigger, higher-risk change than one unit should take
-// on unreviewed) or a more surgical mock of the elapsed-clock effect
-// specifically — left open as a known, accepted flake: test #4
-// (stop-then-start) can still fail at roughly the ~1-in-25-to-40 rate
-// measured above; re-run it once rather than treating a failure there as a
-// real regression.
+// suite-wide.
+//
+// **Fixed (U1, `src/runtime/clock.ts`):** all three of App's view clocks
+// (recording/annotation/import duration) now read time and schedule their
+// ticks through an injected `Clock` instead of `performance.now()`/
+// `window.setInterval` directly. `renderApp()` above renders with a
+// `silentClock` whose `now()` is constant and whose `setInterval` never
+// schedules a real callback, so none of the three clocks can tick — and
+// therefore can't render — outside this suite's own `act()`/`fireEvent()`
+// calls, without touching `window.setInterval` globally (`waitFor` keeps
+// working). 150 isolated `App.test.tsx`-only runs after this fix: 150/150
+// green, zero "not configured to support act(...)" warnings (see the
+// acceptance report for this unit).
 function stubRequestAnimationFrame() {
   Object.defineProperty(window, 'requestAnimationFrame', {
     configurable: true,
@@ -457,17 +469,31 @@ function deviceState(): string | null {
   return screen.getByRole('main').getAttribute('data-state');
 }
 
-function blurActive() {
-  const el = document.activeElement;
-  if (el instanceof HTMLElement) el.blur();
-}
-
 async function flush() {
   await act(async () => {
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
   });
+}
+
+// U1 (flake hardening, `src/runtime/clock.ts`): a clock that never ticks on
+// its own — `now()` is constant and `setInterval` never schedules a real
+// timer callback — so none of App's three view clocks (recording/annotation/
+// import duration) produce a render outside this suite's own `act()`/
+// `fireEvent()` calls. No assertion in this file reads a timer display
+// (`formatTimer`/`.device__timer` do not appear here), so this changes
+// nothing under test — see the (now-fixed) flake comment below.
+const silentClock: Clock = {
+  now: () => 0,
+  setInterval: () => 0,
+  clearInterval: () => {},
+};
+
+/** Renders `<App />` with the silent clock above, applied at every call site
+ * in this file (U1). */
+function renderApp(props: Partial<AppProps> = {}) {
+  return render(<App clock={silentClock} {...props} />);
 }
 
 /** Renders App, loads the model, and drives Engine's fake FSM
@@ -477,7 +503,7 @@ async function flush() {
  * storage location — and the mic permission — via `RecordSetupView` before the
  * record button unlocks). Ends with the record button enabled. */
 async function reachReady() {
-  render(<App />);
+  renderApp();
   await flush();
 
   fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
@@ -494,13 +520,9 @@ async function reachReady() {
   getUserMediaMock.mockClear();
 }
 
-function switchToMeetingMode() {
-  fireEvent.click(screen.getByRole('radio', { name: 'Online Meeting' }));
-}
-
 /** `reachReady()` without the folder step — the state an import now starts from. */
 async function reachReadyWithoutFolder() {
-  render(<App />);
+  renderApp();
   await flush();
   fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
   act(() => latestEngine().setStatus('ready', { progress: 1 }));
@@ -625,116 +647,29 @@ describe('App state machine (U9)', () => {
     });
   });
 
-  describe('#1 double-start', () => {
-    it('two Space taps inside the deferred getUserMedia window only start one session', async () => {
-      await reachReady();
-
-      let resolveGetUserMedia!: (stream: MediaStream) => void;
-      getUserMediaMock.mockImplementationOnce(
-        () => new Promise<MediaStream>((resolve) => { resolveGetUserMedia = resolve; }),
-      );
-
-      blurActive();
-      fireEvent.keyDown(window, { key: ' ', code: 'Space' }); // tap 1 -> suspends at the deferred getUserMedia
-      await act(async () => {
-        await Promise.resolve();
-      });
-      fireEvent.keyDown(window, { key: ' ', code: 'Space' }); // tap 2 -> lands in the open window
-
-      // The re-entrant tap never even re-entered getUserMedia — the App-level
-      // `transitionRef` guard (set synchronously before the first `await`)
-      // rejected it before `startRecording`'s body ran a second time.
-      expect(getUserMediaMock).toHaveBeenCalledTimes(1);
-
-      await act(async () => {
-        resolveGetUserMedia(fakeStream('mic'));
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-
-      await waitFor(() => expect(deviceState()).toBe('recording'));
-      expect(latestCoordinator().start).toHaveBeenCalledTimes(1);
-      expect(latestLiveCapture().start).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('#4 stop-then-start race', () => {
-    it('a restart fired while engine.stopLive() drains does not begin a second session', async () => {
-      await reachReady();
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-      await waitFor(() => expect(deviceState()).toBe('recording'));
-
-      const coordinator = latestCoordinator();
-      const engine = latestEngine();
-      expect(coordinator.start).toHaveBeenCalledTimes(1);
-      expect(getUserMediaMock).toHaveBeenCalledTimes(1);
-
-      let resolveStopLive!: () => void;
-      engine.stopLive.mockImplementationOnce(() => new Promise<void>((resolve) => { resolveStopLive = resolve; }));
-
-      blurActive();
-      fireEvent.keyDown(window, { key: ' ', code: 'Space' }); // stop -> suspends at the deferred engine.stopLive()
-      fireEvent.keyDown(window, { key: ' ', code: 'Space' }); // restart intent lands in the open window
-
-      // Blocked by the same top-level `transitionRef` guard — no second mic
-      // acquisition, no second coordinator session, while the stop is still
-      // draining.
-      expect(getUserMediaMock).toHaveBeenCalledTimes(1);
-      expect(coordinator.start).toHaveBeenCalledTimes(1);
-
-      await act(async () => {
-        resolveStopLive();
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-
-      await waitFor(() => expect(coordinator.stop).toHaveBeenCalledTimes(1));
-      // Still only the original session ever started, even after the stop settled.
-      expect(coordinator.start).toHaveBeenCalledTimes(1);
-    });
-  });
-
-  describe('#9 meeting double-tap', () => {
-    it('two rapid Space stops while coordinator.stop() drains close the session only once', async () => {
-      await reachReady();
-      switchToMeetingMode();
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Aufnahme starten' })).not.toBeDisabled());
-
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-      await waitFor(() => expect(deviceState()).toBe('recording'));
-      // U2 (defensive; mechanism unconfirmed): unlike the live-mic stop path
-      // hardened above, `startMeeting` (App.tsx) sets `deviceState('recording')` as its
-      // LAST instruction before returning, so the `runExclusive` guard clears in the
-      // same continuation — this specific gap is not the confirmed cause of #9's rare
-      // (1/10 under load) failure. Waiting for the button's `busy` gate here anyway
-      // costs nothing when the guard is already clear (the common case) and closes off
-      // the same *class* of bug if a not-yet-understood variant of it exists.
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Aufnahme stoppen' })).not.toBeDisabled());
-
-      const coordinator = latestCoordinator();
-      expect(coordinator.start).toHaveBeenCalledTimes(1);
-
-      let resolveStop!: () => void;
-      coordinator.stop.mockImplementationOnce(() => new Promise<void>((resolve) => { resolveStop = resolve; }));
-
-      blurActive();
-      fireEvent.keyDown(window, { key: ' ', code: 'Space' }); // stop 1 -> suspends at the deferred coordinator.stop()
-      fireEvent.keyDown(window, { key: ' ', code: 'Space' }); // stop 2 lands in the open window (deviceState is
-      // still 'recording' — the meeting stop path doesn't flip it early)
-
-      expect(coordinator.stop).toHaveBeenCalledTimes(1);
-
-      await act(async () => {
-        resolveStop();
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-
-      // Only the first stop's processAudioBlob ever ran postHocRun.
-      await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
-      expect(coordinator.stop).toHaveBeenCalledTimes(1);
-    });
-  });
+  // #1 (double-start), #4 (stop-then-start race) and #9 (meeting double-tap)
+  // used to live here as three RTL tests that each fired a genuine SECOND
+  // intent into the guarded window a deferred promise held open — see the
+  // file header's "Race windows..." paragraph for the general shape. All
+  // three could only do that through the global Space-bar handler: it never
+  // checked the RecordButton's `disabled` attribute, whereas a second
+  // `fireEvent.click` on the SAME button cannot land the second intent at
+  // all — `runExclusive` (App.tsx, U2/ADR-0001) flips `busy` synchronously
+  // before any `await`, and React flushes that state change (and the
+  // resulting `disabled` attribute) synchronously before the first
+  // `fireEvent.click`/`fireEvent.keyDown` call even returns, confirmed by
+  // instrumenting each of these three tests with `fireEvent.click` in place
+  // of the Space taps: the button was already `disabled` by the second call,
+  // so a click-driven rewrite would prove nothing beyond "a disabled button
+  // ignores clicks" — exactly the case the file header already warns
+  // against. Owner decision 2026-08-15 removes the Space control (it was
+  // also the prime suspect for the load-dependent flake in the old #4 test —
+  // see the keydown effect's doc comment in App.tsx), which makes the
+  // scenarios these three tests simulated unreachable through the UI: two
+  // record/stop/meeting-stop intents can no longer land in the same guarded
+  // window without a second input channel that bypasses `disabled`, and none
+  // remains. `runExclusive`/`transitionRef` stays in App.tsx regardless, as
+  // defense in depth for any future second caller of `toggleRecording`.
 
   describe('#7 annotation across a session boundary (recordingGenerationRef)', () => {
     it('discards a stale diarization result once a new recording has begun', async () => {
@@ -967,7 +902,7 @@ describe('App state machine (U9)', () => {
       createdAt: 1_000,
     };
 
-    it('"Fortsetzen" recovers the session and lands on stopped once the model is ready', async () => {
+    it('"Fortsetzen" ("Resume") recovers the session and lands on stopped once the model is ready', async () => {
       findCrashCandidatesMock.mockResolvedValueOnce([candidate]);
       recoverSessionMock.mockResolvedValueOnce({
         recovered: true,
@@ -975,7 +910,7 @@ describe('App state machine (U9)', () => {
         segments: [{ sessionId: candidate.id, seq: 0, text: 'Wiederhergestellt', startMs: 0, endMs: 900 }],
       });
 
-      render(<App />);
+      renderApp();
       await waitFor(() => expect(deviceState()).toBe('recovery'));
 
       // A model already cached from an earlier session — ready before the
@@ -990,10 +925,10 @@ describe('App state machine (U9)', () => {
       await waitFor(() => expect(deviceState()).toBe('stopped'));
     });
 
-    it('"Verwerfen" discards the crash candidate and lands back at the pre-model landing', async () => {
+    it('"Verwerfen" ("Discard") discards the crash candidate and lands back at the pre-model landing', async () => {
       findCrashCandidatesMock.mockResolvedValueOnce([candidate]);
 
-      render(<App />);
+      renderApp();
       await waitFor(() => expect(deviceState()).toBe('recovery'));
 
       fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
@@ -1028,7 +963,7 @@ describe('App state machine (U9)', () => {
       expect(screen.getByText('Mikrofon-Zugriff abgelehnt.')).toBeInTheDocument();
     });
 
-    it('the in-place "Erneut versuchen" retry re-requests the mic and records once granted — no reload', async () => {
+    it('the in-place "Erneut versuchen" ("Try again") retry re-requests the mic and records once granted — no reload', async () => {
       await reachReady();
       getUserMediaMock.mockRejectedValueOnce(
         Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }),
@@ -1106,8 +1041,8 @@ describe('App state machine (U9)', () => {
       Reflect.deleteProperty(globalThis, 'caches');
     });
 
-    it('"Löschen & neu laden" wipes SessionStore + the OPFS fallback artifacts, then reloads the page', async () => {
-      render(<App />);
+    it('"Löschen & neu laden" ("clear with refresh") wipes SessionStore + the OPFS fallback artifacts, then reloads the page', async () => {
+      renderApp();
       await flush();
       fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
       act(() => latestEngine().setStatus('ready', { progress: 1 }));
@@ -1141,7 +1076,7 @@ describe('App state machine (U9)', () => {
         },
       });
 
-      render(<App />);
+      renderApp();
       await flush();
       fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
       act(() => latestEngine().setStatus('ready', { progress: 1 }));
@@ -1154,7 +1089,7 @@ describe('App state machine (U9)', () => {
     });
 
     it('a failing wipe still reloads — the refresh the label promises is never swallowed by a storage error', async () => {
-      render(<App />);
+      renderApp();
       await flush();
       fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
       act(() => latestEngine().setStatus('ready', { progress: 1 }));
@@ -1179,7 +1114,7 @@ describe('App state machine (U9)', () => {
 });
 
 /**
- * Regression lock for the DEV-only "Modell laden bleibt bei 0 %" hang:
+ * Regression lock for the DEV-only "Modell laden bleibt bei 0 %" ("model loading stuck at 0%") hang:
  * `main.tsx` renders App
  * inside `<StrictMode>`, which in development mounts → unmounts → remounts,
  * running the mount effect's cleanup once. That cleanup used to call
@@ -1198,7 +1133,7 @@ describe('StrictMode double-mount (DEV) — model load must survive the remount'
     const before = engineInstances().length;
     render(
       <StrictMode>
-        <App />
+        <App clock={silentClock} />
       </StrictMode>,
     );
     await flush();
@@ -1241,7 +1176,7 @@ describe('record mode setup order (hardware test 01, finding 1)', () => {
       return fakeStream('mic');
     });
 
-    render(<App />);
+    renderApp();
     await flush();
     fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
     act(() => latestEngine().setStatus('ready', { progress: 1 }));
@@ -1315,7 +1250,7 @@ describe('finding 2: a finished recording still has a way back to a fresh storag
  * File System Access API, so `createFileSink()` (`fileSink.ts`) always
  * resolves to the OPFS `FallbackSink` — no folder picker ever shown. Before
  * this fix, App still read that exactly like a chosen folder
- * ("Speicherort gewählt" / "Speicherort gesetzt"), and the resulting files
+ * ("Speicherort gewählt" ("storage location chosen") / "Speicherort gesetzt" ("location set")), and the resulting files
  * had no way back out of the browser. These tests exercise the two halves of
  * the fix through the SAME `App` wiring the other tests here drive: (a) the
  * honest copy on the setup screen + `Steps`, sourced from `sinkIsFallback`;
@@ -1323,14 +1258,14 @@ describe('finding 2: a finished recording still has a way back to a fresh storag
  * `collectDownloads` reading `coordinator.sink`.
  */
 describe('Firefox/Safari fallback-honesty fix', () => {
-  it('shows honest "kein Ordner-Zugriff" copy instead of "Speicherort gewählt" when createFileSink resolves the fallback sink', async () => {
+  it('shows honest "kein Ordner-Zugriff" ("no folder access") copy instead of "Speicherort gewählt" ("storage location chosen") when createFileSink resolves the fallback sink', async () => {
     createFileSinkMock.mockImplementationOnce(async () => ({
       kind: 'fallback',
       name: undefined,
       openFile: vi.fn(async () => fakeAppendableFile()),
     }) as never);
 
-    render(<App />);
+    renderApp();
     await flush();
     fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
     act(() => latestEngine().setStatus('ready', { progress: 1 }));
@@ -1344,7 +1279,7 @@ describe('Firefox/Safari fallback-honesty fix', () => {
       screen.getByText('Kein direkter Ordner-Zugriff in diesem Browser — die Dateien gibt es am Ende als Download. Mikrofon freigegeben.'),
     ).toBeInTheDocument();
     expect(screen.queryByText('Speicherort gewählt. Mikrofon freigegeben.')).not.toBeInTheDocument();
-    // `Steps` (footer) tells the same honest story, not "Speicherort gesetzt".
+    // `Steps` (footer) tells the same honest story, not "Speicherort gesetzt" ("location set").
     expect(screen.getByText('Kein Ordner-Zugriff — im Browser gespeichert')).toBeInTheDocument();
     // The record button still unlocks — a fallback sink is fully functional,
     // only its messaging changed (hasOutputTarget stays true).
@@ -1359,7 +1294,7 @@ describe('Firefox/Safari fallback-honesty fix', () => {
     ]);
     // Simulates what the REAL `RecordingCoordinator` retains as `.sink` once
     // `start()` resolves with a fallback sink (or a live-mirror sink that
-    // degraded mid-session, R7 Grenzfall — same `kind`/shape either way from
+    // degraded mid-session, R7 edge case — same `kind`/shape either way from
     // `App.tsx`'s `collectDownloads` point of view). Set BEFORE the start
     // click so it's already in place once `coordinator.start()`'s mock
     // resolves — matching the real coordinator's own timing.
@@ -1374,8 +1309,8 @@ describe('Firefox/Safari fallback-honesty fix', () => {
     await waitFor(() => expect(deviceState()).toBe('stopped'));
 
     await waitFor(() => expect(screen.getByRole('link', { name: 'transkript.txt' })).toBeInTheDocument());
-    // `Steps`' finalize step matches too: "im Browser gespeichert", not
-    // "Gespeichert in …" (no folder name — nothing was ever chosen).
+    // `Steps`' finalize step matches too: "im Browser gespeichert" ("saved in the browser"), not
+    // "Gespeichert in …" ("Saved in …") (no folder name — nothing was ever chosen).
     expect(screen.getByText('Im Browser gespeichert — Download unten')).toBeInTheDocument();
   });
 });
@@ -1387,8 +1322,12 @@ describe('Firefox/Safari fallback-honesty fix', () => {
  * element counts); these tests cover the App-level wiring the plan calls
  * out specifically: visibility per `deviceState`, that opening it does NOT
  * change `deviceState` (every `deviceState()` assertion above this point
- * stays valid), `Escape`, and — the "heikelster Punkt" — that Space cannot
- * start a recording while the info view is open.
+ * stays valid), and `Escape`. It used to also cover the "heikelster Punkt"
+ * that Space could not start a recording while the info view was open — that
+ * test is gone with the Space control itself (owner decision 2026-08-15);
+ * the surviving click counterpart below (a click on the RecordButton while
+ * the info view is open does nothing) covers the same intent for the input
+ * channel that remains.
  */
 describe('U5: info entry point + info pop-up', () => {
   // The whole suite is pinned to German by default (`vitest.setup.ts`); the
@@ -1398,7 +1337,7 @@ describe('U5: info entry point + info pop-up', () => {
   afterEach(() => setLocale('de'));
 
   it('the "How it works" engraving is visible on idle', async () => {
-    render(<App />);
+    renderApp();
     await flush();
     expect(deviceState()).toBe('idle');
     expect(screen.getByRole('button', { name: 'So funktioniert es' })).toBeInTheDocument();
@@ -1425,12 +1364,12 @@ describe('U5: info entry point + info pop-up', () => {
     findCrashCandidatesMock.mockResolvedValueOnce([
       { id: 'sess-crash-info', status: 'active', heartbeatAt: 5_000, lastSegmentSeq: 0, createdAt: 1_000 },
     ]);
-    render(<App />);
+    renderApp();
     await waitFor(() => expect(deviceState()).toBe('recovery'));
     expect(screen.queryByRole('button', { name: 'So funktioniert es' })).toBeNull();
   });
 
-  it('clicking "How it works" opens the info pop-up WITHOUT changing deviceState, and "Zurück" closes it again', async () => {
+  it('clicking "How it works" opens the info pop-up WITHOUT changing deviceState, and "Zurück" ("back") closes it again', async () => {
     await reachReady();
     expect(deviceState()).toBe('ready');
 
@@ -1462,31 +1401,14 @@ describe('U5: info entry point + info pop-up', () => {
     expect(screen.queryByText('Was hier passiert')).toBeNull();
   });
 
-  it('Space starts no recording while the info view is open; after closing it, Space starts normally', async () => {
-    await reachReady();
-    getUserMediaMock.mockClear();
-
-    fireEvent.click(screen.getByRole('button', { name: 'So funktioniert es' }));
-    expect(screen.getByText('Was hier passiert')).toBeInTheDocument();
-
-    blurActive(); // the engraving/close button must not be what's absorbing the keydown
-    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
-    expect(getUserMediaMock).not.toHaveBeenCalled();
-    expect(deviceState()).toBe('ready'); // never moved to 'recording'
-
-    fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
-    blurActive();
-    fireEvent.keyDown(window, { key: ' ', code: 'Space' });
-    await waitFor(() => expect(deviceState()).toBe('recording'));
-    expect(getUserMediaMock).toHaveBeenCalledTimes(1);
-  });
-
-  // Code-review Befund 1 (four independent reviewers): the mouse-click
-  // counterpart to the Space test above. The Space path is guarded inside
-  // `toggleRecording`'s caller (the keydown effect's own `if (infoOpen)
-  // return;`), but the RecordButton itself had no such guard — it stayed
-  // enabled and clickable while the info view covered the screen, so a click
-  // there started a recording behind the open info view.
+  // Code-review finding 1 (four independent reviewers): the RecordButton had
+  // no guard of its own against the info view — it stayed enabled and
+  // clickable while the info view covered the screen, so a click there
+  // started a recording behind the open info view. (There used to be a
+  // sibling test here for the same defect on the Space-bar path — the
+  // keydown effect's own `if (infoOpen) return;` — but owner decision
+  // 2026-08-15 removed that control entirely, so only the click path
+  // remains to guard.)
   it('a click on the red button while the info view is open does nothing; after closing it, the click starts normally', async () => {
     await reachReady();
     getUserMediaMock.mockClear();
@@ -1514,7 +1436,7 @@ describe('U5: info entry point + info pop-up', () => {
   });
 });
 
-// Code-review Befund 2: `renderScreen()` has two record-mode `ready` displays
+// Code-review finding 2: `renderScreen()` has two record-mode `ready` displays
 // — `RecordSetupView` (with the U6 consent sentence) and a fall-through demo
 // display for a session whose folder is already set but which never (re-)
 // entered `RecordSetupView`'s `ready` branch (its own comment: "a
@@ -1524,7 +1446,7 @@ describe('U5: info entry point + info pop-up', () => {
 // with `hasOutputTarget` still true but `setupHint` already cleared, which is
 // exactly the branch condition (`!hasOutputTarget || setupHint` both false)
 // that skips `RecordSetupView`.
-describe('code-review Befund 2: consent note on the fall-through ready display', () => {
+describe('code-review finding 2: consent note on the fall-through ready display', () => {
   it('shows the consent sentence on the fall-through demo-loop ready display too, not only in RecordSetupView', async () => {
     await reachReady();
 

@@ -173,7 +173,7 @@ describe('pickAudioFile — <input type=file> fallback', () => {
     expect(fakeInput.removed).toBe(true); // cleaned up, no leftover detached element
   });
 
-  it('(Grenzfall) resolves cleanly to null on cancel — no half-open pipeline start', async () => {
+  it('(edge case) resolves cleanly to null on cancel — no half-open pipeline start', async () => {
     const fakeInput = new FakeFileInput();
     const resultPromise = pickAudioFile({ env: {}, createFileInput: () => fakeInput });
 

@@ -1,24 +1,13 @@
 /**
- * Binds `Engine`'s diarization handle to ONE ranged run, so `postHocRun` can
- * drive it as the plain `begin` / `segmentAndEmbedRange` / `finish` trio it
- * expects.
+ * Binds `Engine`'s diarization handle to ONE ranged run, driving it as the
+ * plain `begin`/`segmentAndEmbedRange`/`finish` trio `postHocRun` expects.
  *
- * **What this is really for: the run token.** The worker outlives a run and
- * holds exactly one accumulation. Two runs that overlap — the meeting path's
- * on-demand second pass started while an import's ride-along pass is between
- * ranges, which nothing prevents once the first pass is momentarily idle —
- * would otherwise share the second one's accumulator, and both would report
- * speaker counts derived from a mixture of two recordings. Nothing throws and
- * nothing looks wrong; the only symptom is a wrong answer. The worker refuses a
- * call whose token it has moved past, and the token is held HERE, per run,
- * because `Engine`'s handle is a single long-lived object shared by both paths
- * — a token stored there would be overwritten by the newer run and would then
- * sign the older run's calls with it, which is the very confusion it exists to
- * stop.
- *
- * It also removes the second reason this existed twice: `App.tsx` built the
- * object inline in both the import path and the meeting path, with the progress
- * bookkeeping in one of them and the model load in the other.
+ * The worker outlives a run and holds exactly one accumulation, so two
+ * overlapping runs would otherwise share an accumulator and report speaker
+ * counts mixed from two recordings, with nothing throwing. The worker
+ * refuses a call whose token it has moved past; the token is held HERE per
+ * run, since `Engine`'s handle is a single long-lived object shared by both
+ * paths and a token stored there would be overwritten by the newer run.
  */
 import type { Diarizer } from '../engine/engine';
 import type { FinishDiarizationOptions } from '../diarization/diarize';

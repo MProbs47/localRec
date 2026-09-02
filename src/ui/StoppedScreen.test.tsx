@@ -17,6 +17,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoppedScreen } from './StoppedScreen';
 import { TranscriptStore } from './transcriptStore';
 import type { AlignedSegment } from '../diarization/align';
+import type { AnnotationState, SessionSnapshot } from '../session/sessionController';
+import { problemOf } from '../session/problem';
 
 afterEach(() => {
   cleanup();
@@ -30,21 +32,62 @@ function storeWithOneSegment(): TranscriptStore {
 
 const ALIGNED: AlignedSegment[] = [{ text: 'Hallo Welt', startMs: 0, endMs: 1000, speaker: 0 }];
 
+/** Plan 009b, U6: builds a `SessionSnapshot` from just the `annotation` fields this screen reads — the rest is filler this screen never touches. */
+function makeSession(annotation: Partial<AnnotationState> = {}): SessionSnapshot {
+  return {
+    busy: false,
+    phase: 'finished',
+    finalizing: false,
+    processing: { phase: 'decoding' },
+    output: { chosen: false, name: null, isFallback: false },
+    annotation: {
+      status: 'idle',
+      aligned: null,
+      canRun: false,
+      speakerCount: null,
+      ranges: null,
+      ...annotation,
+    },
+  };
+}
+
 describe('StoppedScreen', () => {
   it('shows SpeakerView when aligned is set', () => {
     const { container } = render(
       <StoppedScreen
         store={storeWithOneSegment()}
-        aligned={ALIGNED}
-        annotation="done"
-        annotationError={null}
-        canAnnotate={false}
+        session={makeSession({ aligned: ALIGNED, status: 'done' })}
+        annotationProblem={null}
         onAnnotate={() => {}}
-        speakerCount={null}
         onSpeakerCountChange={() => {}}
       />,
     );
     expect(container.querySelector('.speaker-view')).not.toBeNull();
+  });
+
+  /**
+   * Ticket #18: a rename made in `SpeakerView`'s roster must reach
+   * `onRenameSpeaker` — `App.tsx` wires this straight to
+   * `controller.renameSpeaker`, which rewrites the exported `-sprecher.*`
+   * files (SD-2). This screen's whole job here is not swallowing the prop.
+   */
+  it('forwards onRenameSpeaker through to SpeakerView, which fires it on a rename', () => {
+    const onRenameSpeaker = vi.fn();
+    const { getByLabelText } = render(
+      <StoppedScreen
+        store={storeWithOneSegment()}
+        session={makeSession({ aligned: ALIGNED, status: 'done' })}
+        annotationProblem={null}
+        onAnnotate={() => {}}
+        onSpeakerCountChange={() => {}}
+        onRenameSpeaker={onRenameSpeaker}
+      />,
+    );
+
+    fireEvent.change(getByLabelText('Name für Sprecher 1'), { target: { value: 'Anna' } });
+
+    expect(onRenameSpeaker).toHaveBeenCalledTimes(1);
+    expect(onRenameSpeaker).toHaveBeenCalledWith(0, 'Anna');
   });
 
   it('shows the plain LiveTranscript (not SpeakerView) when aligned is null', () => {
@@ -55,12 +98,9 @@ describe('StoppedScreen', () => {
     const { container } = render(
       <StoppedScreen
         store={storeWithOneSegment()}
-        aligned={null}
-        annotation="idle"
-        annotationError={null}
-        canAnnotate={false}
+        session={makeSession({ aligned: null, status: 'idle' })}
+        annotationProblem={null}
         onAnnotate={() => {}}
-        speakerCount={null}
         onSpeakerCountChange={() => {}}
       />,
     );
@@ -68,16 +108,13 @@ describe('StoppedScreen', () => {
     expect(container.querySelector('.transcript__final')).not.toBeNull();
   });
 
-  it('shows the "Sprecher erkennen" button only when canAnnotate is true and idle/skipped', () => {
+  it('shows the "Sprecher erkennen" ("Detect speakers") button only when canAnnotate is true and idle/skipped', () => {
     const { queryByRole, rerender } = render(
       <StoppedScreen
         store={storeWithOneSegment()}
-        aligned={null}
-        annotation="idle"
-        annotationError={null}
-        canAnnotate={false}
+        session={makeSession({ aligned: null, status: 'idle', canRun: false })}
+        annotationProblem={null}
         onAnnotate={() => {}}
-        speakerCount={null}
         onSpeakerCountChange={() => {}}
       />,
     );
@@ -87,12 +124,9 @@ describe('StoppedScreen', () => {
     rerender(
       <StoppedScreen
         store={storeWithOneSegment()}
-        aligned={null}
-        annotation="idle"
-        annotationError={null}
-        canAnnotate
+        session={makeSession({ aligned: null, status: 'idle', canRun: true })}
+        annotationProblem={null}
         onAnnotate={onAnnotate}
-        speakerCount={null}
         onSpeakerCountChange={() => {}}
       />,
     );
@@ -106,12 +140,9 @@ describe('StoppedScreen', () => {
     const { getByRole, rerender, container } = render(
       <StoppedScreen
         store={storeWithOneSegment()}
-        aligned={null}
-        annotation="skipped"
-        annotationError={null}
-        canAnnotate
+        session={makeSession({ aligned: null, status: 'skipped', canRun: true })}
+        annotationProblem={null}
         onAnnotate={() => {}}
-        speakerCount={null}
         onSpeakerCountChange={() => {}}
       />,
     );
@@ -120,12 +151,9 @@ describe('StoppedScreen', () => {
     rerender(
       <StoppedScreen
         store={storeWithOneSegment()}
-        aligned={null}
-        annotation="running"
-        annotationError={null}
-        canAnnotate
+        session={makeSession({ aligned: null, status: 'running', canRun: true })}
+        annotationProblem={null}
         onAnnotate={() => {}}
-        speakerCount={null}
         onSpeakerCountChange={() => {}}
       />,
     );
@@ -133,20 +161,32 @@ describe('StoppedScreen', () => {
     expect(container.textContent).toContain('Sprecher werden erkannt');
   });
 
-  it('shows the annotation error line only when skipped with a non-null error', () => {
+  it('shows the annotation error line only when skipped with a non-null problem', () => {
     const { container } = render(
       <StoppedScreen
         store={storeWithOneSegment()}
-        aligned={null}
-        annotation="skipped"
-        annotationError="Modell nicht gefunden"
-        canAnnotate={false}
+        session={makeSession({ aligned: null, status: 'skipped', canRun: false })}
+        annotationProblem={problemOf('DIARIZATION_SKIPPED', { detail: 'Modell nicht gefunden' })}
         onAnnotate={() => {}}
-        speakerCount={null}
         onSpeakerCountChange={() => {}}
       />,
     );
     expect(container.textContent).toContain('Modell nicht gefunden');
+    // C-1: every error carries its raw, machine-readable code.
+    expect(container.querySelector('.annotation-status__code')?.textContent).toBe('DIARIZATION_SKIPPED');
+  });
+
+  it('falls back to the localized unknown-error copy when the problem carries no detail', () => {
+    const { container } = render(
+      <StoppedScreen
+        store={storeWithOneSegment()}
+        session={makeSession({ aligned: null, status: 'skipped', canRun: false })}
+        annotationProblem={problemOf('DIARIZATION_SKIPPED')}
+        onAnnotate={() => {}}
+        onSpeakerCountChange={() => {}}
+      />,
+    );
+    expect(container.textContent).toContain('unbekannter Fehler');
   });
 });
 
@@ -156,17 +196,17 @@ describe('StoppedScreen', () => {
 
 type StoppedScreenBaseProps = Parameters<typeof StoppedScreen>[0];
 
-function baseProps(overrides: Partial<StoppedScreenBaseProps> = {}): StoppedScreenBaseProps {
+function baseProps(
+  overrides: Partial<Omit<StoppedScreenBaseProps, 'session'>> & { annotation?: Partial<AnnotationState> } = {},
+): StoppedScreenBaseProps {
+  const { annotation, ...rest } = overrides;
   return {
     store: storeWithOneSegment(),
-    aligned: null,
-    annotation: 'idle',
-    annotationError: null,
-    canAnnotate: false,
+    session: makeSession(annotation),
+    annotationProblem: null,
     onAnnotate: () => {},
-    speakerCount: null,
     onSpeakerCountChange: () => {},
-    ...overrides,
+    ...rest,
   };
 }
 
@@ -221,13 +261,13 @@ describe('StoppedScreen — Firefox/Safari fallback-honesty fix (download sectio
       );
 
     const { getByRole, queryByRole, rerender } = render(
-      <StoppedScreen {...baseProps({ annotation: 'running', collectDownloads })} />,
+      <StoppedScreen {...baseProps({ annotation: { status: 'running' }, collectDownloads })} />,
     );
     await waitFor(() => expect(getByRole('link', { name: 'transkript.txt' })).not.toBeNull());
     expect(queryByRole('link', { name: 'transkript-sprecher.txt' })).toBeNull();
     expect(collectDownloads).toHaveBeenCalledTimes(1);
 
-    rerender(<StoppedScreen {...baseProps({ annotation: 'done', collectDownloads })} />);
+    rerender(<StoppedScreen {...baseProps({ annotation: { status: 'done' }, collectDownloads })} />);
     await waitFor(() => expect(getByRole('link', { name: 'transkript-sprecher.txt' })).not.toBeNull());
     expect(collectDownloads).toHaveBeenCalledTimes(2);
   });
@@ -240,13 +280,13 @@ describe('StoppedScreen — Firefox/Safari fallback-honesty fix (download sectio
       .mockResolvedValueOnce(new Map([['transkript.txt', new Blob(['a'])]]));
 
     const { getByRole, unmount, rerender } = render(
-      <StoppedScreen {...baseProps({ annotation: 'running', collectDownloads })} />,
+      <StoppedScreen {...baseProps({ annotation: { status: 'running' }, collectDownloads })} />,
     );
     await waitFor(() => expect(getByRole('link', { name: 'transkript.txt' })).not.toBeNull());
     expect(revokeSpy).not.toHaveBeenCalled();
 
     await act(async () => {
-      rerender(<StoppedScreen {...baseProps({ annotation: 'done', collectDownloads })} />);
+      rerender(<StoppedScreen {...baseProps({ annotation: { status: 'done' }, collectDownloads })} />);
     });
     await waitFor(() => expect(revokeSpy).toHaveBeenCalledTimes(1)); // the FIRST collect's URL, superseded
 
@@ -266,7 +306,9 @@ describe('StoppedScreen — Firefox/Safari fallback-honesty fix (download sectio
 describe('StoppedScreen — the speaker step is legible over a long run (R20)', () => {
   it('shows completed ranges of N while the pass runs', () => {
     const { container } = render(
-      <StoppedScreen {...baseProps({ annotation: 'running', annotationRanges: { done: 7, total: 24 } })} />,
+      <StoppedScreen
+        {...baseProps({ annotation: { status: 'running', ranges: { done: 7, total: 24 } } })}
+      />,
     );
 
     const status = container.querySelector('.annotation-status')!;
@@ -276,7 +318,7 @@ describe('StoppedScreen — the speaker step is legible over a long run (R20)', 
 
   it('shows an elapsed clock, so a step with no fraction still moves', () => {
     const { container } = render(
-      <StoppedScreen {...baseProps({ annotation: 'running', annotationElapsedMs: 125_000 })} />,
+      <StoppedScreen {...baseProps({ annotation: { status: 'running' }, annotationElapsedMs: 125_000 })} />,
     );
 
     // 2:05 — the same elapsed treatment `ImportingScreen` uses, for the same
@@ -286,7 +328,9 @@ describe('StoppedScreen — the speaker step is legible over a long run (R20)', 
 
   it('omits the fraction until the range count is known, rather than showing 0 of 0', () => {
     const { container } = render(
-      <StoppedScreen {...baseProps({ annotation: 'running', annotationRanges: { done: 0, total: 0 } })} />,
+      <StoppedScreen
+        {...baseProps({ annotation: { status: 'running', ranges: { done: 0, total: 0 } } })}
+      />,
     );
 
     expect(container.querySelector('.annotation-status')!.textContent).not.toContain('0 von 0');
@@ -294,7 +338,9 @@ describe('StoppedScreen — the speaker step is legible over a long run (R20)', 
 
   it('shows none of it when no pass is running', () => {
     const { container } = render(
-      <StoppedScreen {...baseProps({ annotation: 'idle', annotationRanges: { done: 3, total: 9 } })} />,
+      <StoppedScreen
+        {...baseProps({ annotation: { status: 'idle', ranges: { done: 3, total: 9 } } })}
+      />,
     );
     expect(container.querySelector('.annotation-status')).toBeNull();
   });

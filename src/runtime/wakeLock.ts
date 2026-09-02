@@ -1,45 +1,20 @@
 /**
- * U7 (R14): keeps the screen awake for the duration of a recording session
- * via the Screen Wake Lock API. The browser silently releases a held lock
+ * Keeps the screen awake for the duration of a recording session via the
+ * Screen Wake Lock API (R14). The browser silently releases a held lock
  * whenever the tab is backgrounded (spec behavior, not a bug) — the app
- * must notice and re-request it once the tab is foregrounded again, or a
- * long session loses the lock the first time the user checks another tab.
+ * must notice and re-request it once foregrounded again, or a long session
+ * loses the lock the first time the user checks another tab.
  *
- * `navigator.wakeLock` is browser-only and doesn't exist in Node/Vitest
- * (this file's reality boundary — the plan calls the real lock a manual
- * milestone). Same fix as `recorder.ts`/`opfsAudio.ts`: the real API is
- * reached only through a narrow, structural, **injectable** interface
- * (`WakeLockProviderLike`/`WakeLockSentinelLike`), so `WakeLockController`
- * below — the actual re-request/no-double-hold/release logic — is fully
- * testable against a fake provider without a real browser.
- *
- * **Re-request logic (the part this unit is actually testing).**
- * `WakeLockController` tracks two independent things:
- *  - `#sessionActive`: whether a recording session currently *wants* the
- *    lock held (set by `start()`, cleared by `stop()`).
- *  - `#sentinel`: the currently held sentinel, if any. A real
- *    `WakeLockSentinel` exposes a live `released` boolean per spec (flips
- *    to `true` the moment the OS/browser releases it) — `isHeld` reads
- *    that flag directly rather than this class trying to independently
- *    track "did the browser release it yet".
+ * `navigator.wakeLock` is browser-only and doesn't exist in Node/Vitest, so
+ * the real API is reached only through a narrow, injectable interface
+ * (`WakeLockProviderLike`/`WakeLockSentinelLike`), making
+ * `WakeLockController`'s re-request/no-double-hold/release logic fully
+ * testable against a fake provider.
  *
  * `handleVisibilityChange('visible')` only re-requests when the session
- * still wants the lock AND it isn't currently held — that combination is
- * exactly "avoid double-holding" (a second `request()` while one is
- * already active would leak a sentinel and, per spec, is simply
- * redundant) while still recovering from the OS's silent release.
- * Concurrent calls (e.g. a fast hidden->visible flicker firing
- * `handleVisibilityChange` twice before the first `request()` resolves)
- * are coalesced onto the same in-flight request rather than firing two.
- *
- * **Andockpunkt (not wired in this unit — see this unit's report):**
- * `App.tsx`'s `startRecording`/`stopRecording` would call
- * `controller.start()`/`controller.stop()`, and a
- * `document.addEventListener('visibilitychange', () =>
- * controller.handleVisibilityChange(document.visibilityState))` registered
- * once alongside the worker setup would call
- * `controller.handleVisibilityChange()`. The real sentinel comes from
- * `getBrowserWakeLockProvider()` below.
+ * still wants the lock held AND it isn't currently held — that combination
+ * avoids double-holding while still recovering from the OS's silent
+ * release. Concurrent calls are coalesced onto the same in-flight request.
  */
 
 /**
@@ -135,15 +110,13 @@ export class WakeLockController {
   }
 }
 
-// --- Real Wake Lock Andockpunkt (manual milestone, not unit-tested) ------
+// --- Real Wake Lock access point (manual milestone, not unit-tested) ------
 //
 // `navigator.wakeLock` only exists in a real browser (and only securely,
 // over HTTPS/localhost) — there is no Wake Lock API in Node/Vitest, so this
 // is never exercised by an automated test in this repo. Reached through
-// `globalThis` rather than the ambient DOM identifier, same reasoning as
-// `recorder.ts`'s `getMediaRecorderCtor()`/`opfsAudio.ts`'s
-// `getOpfsStorage()` (this file, like those, is imported by
-// `tsconfig.node.json`-typechecked tests that don't have the "DOM" lib).
+// `globalThis` rather than the ambient DOM identifier since this file is
+// imported by `tsconfig.node.json`-typechecked tests without the "DOM" lib.
 
 /** Returns the real browser wake lock provider, or `null` if the API isn't available (older Safari/Firefox, or a non-secure context) — callers should treat `null` as "screen may turn off", not as an error (KTD/CLAUDE.md: never a hard failure over an optional durability feature). */
 export function getBrowserWakeLockProvider(): WakeLockProviderLike | null {

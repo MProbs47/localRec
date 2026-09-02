@@ -1,30 +1,21 @@
 /**
- * U15 speaker-embedding wrapper (SD-1, KTD14): runs the WeSpeaker
- * `Wespeaker/wespeaker-voxceleb-resnet34-LM` ResNet34 model over one speech
- * segment's Fbank features and returns its 256-d embedding.
+ * Speaker-embedding wrapper (SD-1): runs the WeSpeaker ResNet34 model over
+ * one speech segment's Fbank features and returns its 256-d embedding. Pure
+ * over an INJECTED `OrtSessionLike` (the real session is created in
+ * `diarization.worker.ts`), so unit-testable with a fake session.
  *
- * WeSpeaker can't ONNX-trace its `torchaudio.compliance.kaldi.fbank`, so the
- * features are computed in JS by `features.ts` and fed to the graph's single
- * input; the graph emits a single embedding output. This module is pure over
- * an INJECTED `OrtSessionLike` (the narrow subset of onnxruntime-web's
- * `InferenceSession` we actually call) — the real session is created in
- * `diarization.worker.ts`, so these mechanics are unit-testable with a fake
- * session (no ort, no model, no GPU). Real embedding quality is a hardware
- * milestone.
- *
- * **Input/output names are read from the session, never hardcoded.** The
- * onnx-community export of this model names its input `input_features` and its
- * output `embeddings` — NOT the classic WeSpeaker `feats`/`embs` the original
- * research assumed. Hardcoding `feats` produced a runtime
- * `input 'input_features' is missing in 'feeds'` at the first real inference
- * (the whole diarization silently SD-3-skipped). `InferenceSession` exposes
- * `inputNames`/`outputNames`, and WeSpeaker has exactly one of each, so
- * `inputNames[0]`/`outputNames[0]` is the robust, export-agnostic choice.
+ * Input/output names are read from the session, never hardcoded: the
+ * onnx-community export names its input `input_features`/output `embeddings`,
+ * not the classic WeSpeaker `feats`/`embs` — hardcoding either would produce
+ * a runtime "missing in feeds" error that SD-3-skips diarization silently.
  */
 import { computeFbank, WESPEAKER_FBANK, type FbankConfig } from './features';
 
 /** onnx-community mirror of the WeSpeaker r-vector model (CC-BY-4.0, non-gated). */
 export const WESPEAKER_MODEL_ID = 'onnx-community/wespeaker-voxceleb-resnet34-LM';
+
+/** Immutable commit SHA `WESPEAKER_MODEL_ID` is pinned to (owner-supplied 2026-09-02); changing it makes every installation re-fetch the model once. */
+export const WESPEAKER_MODEL_REVISION = '6a61a1833ff2583aabeba044f5c8221f00b67ceb';
 /** ResNet34-LM embedding dimension. */
 export const WESPEAKER_EMBEDDING_DIM = 256;
 

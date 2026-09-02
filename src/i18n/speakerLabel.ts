@@ -1,12 +1,3 @@
-/**
- * Moved here from `src/diarization/align.ts` (Flagge 6a): the function body
- * is a pure `t()` wrapper, and its callers span both the output layer
- * (`src/output/speakerTranscript.ts`) and the UI layer
- * (`src/ui/SpeakerView.tsx`) — the output layer must not import from `ui/`,
- * but both may import from `i18n/`. So this belongs in the i18n layer, not
- * `ui/format.ts`. The diarization domain no longer imports any presentation
- * concern.
- */
 import { t } from './index';
 
 /**

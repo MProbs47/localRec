@@ -1,40 +1,29 @@
 /**
- * U15 Fbank feature extraction (SD-1, KTD14) — a pure, model-free port of the
+ * Fbank feature extraction (SD-1) — a pure, model-free port of the
  * Kaldi/torchaudio `compliance.kaldi.fbank` the WeSpeaker embedding model
- * (`Wespeaker/wespeaker-voxceleb-resnet34-LM`) expects on its `feats` input.
- * WeSpeaker can't trace `torchaudio.compliance.kaldi.fbank` through ONNX
- * export, so the features are ALWAYS computed outside the graph — here.
+ * expects on its `feats` input; WeSpeaker can't trace this through ONNX
+ * export, so it is ALWAYS computed outside the graph, here.
  *
- * The parameters below are **this model's** fbank contract, verified against
- * the two reference implementations that drive the exact same ONNX export:
- * transformers.js `WeSpeakerFeatureExtractor`
- * (`node_modules/@huggingface/transformers/src/models/wespeaker/`) and
- * pyannote.audio's `ONNXWeSpeakerPretrainedSpeakerEmbedding.compute_fbank`.
- * Both agree: 16 kHz mono, waveform scaled to int16 range, 80 log-mel bins
- * (natural log, floor FLT_EPSILON), 25 ms frame / 10 ms shift, **Hamming**
- * window, 0.97 pre-emphasis, DC-offset removal, dither 0 (deterministic
- * inference), then per-utterance cepstral mean normalization (CMN, per mel bin
- * over all frames).
+ * The parameters below are verified against the two reference
+ * implementations for this exact ONNX export (transformers.js
+ * `WeSpeakerFeatureExtractor` and pyannote.audio's
+ * `ONNXWeSpeakerPretrainedSpeakerEmbedding.compute_fbank`): 16 kHz mono,
+ * waveform scaled to int16 range, 80 log-mel bins (natural log, floor
+ * FLT_EPSILON), 25 ms frame / 10 ms shift, **Hamming** window, 0.97
+ * pre-emphasis, DC-offset removal, dither 0, per-utterance CMN.
  *
- * **Two of those cost a hardware round each** (test 01) and are the reason
- * this header names its sources:
- *  - `waveformScale` (32768). The log-mel floor is ABSOLUTE (FLT_EPSILON), so
- *    feeding [-1, 1] audio instead of int16-range audio does not merely shift
- *    the features by a constant that CMN would cancel — it pushes whole regions
- *    of the spectrum under the floor, where they clamp to one constant value.
- *    Measured on speech-like input: 15 % of all log-mel values clamped at
- *    -26 dBFS, 21 % at -34 dBFS, 32 % at -46 dBFS — versus 0 % scaled. Those
- *    are exactly the quiet/high-frequency cells that carry speaker identity, so
- *    the embeddings go mushy and every voice clusters into one speaker.
- *  - The window. Kaldi's own default is Povey and WeSpeaker's training recipe
- *    leaves it there, but BOTH reference implementations for this export pass
- *    Hamming explicitly — so Hamming is what the deployed weights expect.
+ * Two of those are load-bearing, not cosmetic:
+ *  - `waveformScale` (32768). The log-mel floor is ABSOLUTE, so unscaled
+ *    [-1, 1] audio pushes whole regions of the spectrum under the floor,
+ *    clamping to one constant value — measured at 15–32% of log-mel values
+ *    clamped on speech-like input, versus 0% scaled. Those are exactly the
+ *    quiet/high-frequency cells that carry speaker identity.
+ *  - The window. Kaldi's own default is Povey, but BOTH reference
+ *    implementations for this export pass Hamming explicitly — so Hamming is
+ *    what the deployed weights expect.
  *
- * Everything here is pure and unit-tested for STRUCTURE and internal
- * consistency (frame/bin counts, determinism, CMN zero-mean, energy landing
- * in the right mel band, nothing clamping at the floor). Exact bit-parity with
- * torchaudio's fbank is only confirmable against the real model on hardware —
- * the U15 milestone, like the ASR engine's U8.
+ * Unit-tested for STRUCTURE and internal consistency; exact bit-parity with
+ * torchaudio's fbank is only confirmable against the real model on hardware.
  */
 
 export interface FbankConfig {

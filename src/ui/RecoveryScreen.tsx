@@ -8,13 +8,9 @@ export interface RecoveryScreenProps {
   onDiscard: () => void;
 }
 
-/**
- * §8 recovery offer. U8: extracted from the deleted `ScreenContent`'s
- * `'recovery'` branch, narrowed to its own three props instead of the full
- * 22-prop pass-through.
- */
+/** The crash-recovery offer screen. */
 export function RecoveryScreen({ recoveryCandidate, onRecover, onDiscard }: RecoveryScreenProps) {
-  // Duration = last durable heartbeat minus session start (U6 crash-freshness).
+  // Duration = last durable heartbeat minus session start.
   const durationMs = recoveryCandidate ? Math.max(0, recoveryCandidate.heartbeatAt - recoveryCandidate.createdAt) : 0;
   return (
     <div className="recovery">

@@ -2,17 +2,23 @@
 /**
  * KTD15's whole test, stated as R19 states it: can a run-scoped problem be
  * shown WITHOUT ending the run? Everything asserted here is that one line's
- * contract — it appears, it is dismissible, and a dismissal hides one message
- * rather than the channel.
+ * contract — it appears, it carries its code, it is dismissible, and a
+ * dismissal hides one message rather than the channel.
+ *
+ * Plan 009b, U3: `RunStatus` now takes a `Problem` (`../session/problem.ts`)
+ * instead of the bespoke `RunProblem`, and derives its copy from
+ * `t('problem.' + code)` itself — `vitest.setup.ts` pins the locale to 'de'
+ * for the whole suite, so the expected strings below are the German
+ * `problem.*` table entries (`src/i18n/strings.de.ts`), read as an
+ * independent oracle rather than recomputed from the component.
  */
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import '@testing-library/jest-dom/vitest';
-import { RunStatus, type RunProblem } from './RunStatus';
+import { RunStatus } from './RunStatus';
+import { problemOf } from '../session/problem';
 
 afterEach(cleanup);
-
-const problem = (message: string): RunProblem => ({ message });
 
 describe('RunStatus', () => {
   it('renders nothing at all when there is no problem', () => {
@@ -24,7 +30,7 @@ describe('RunStatus', () => {
     render(
       <>
         <p>the transcript so far</p>
-        <RunStatus problem={problem('Achtung: Audio wird gerade nicht mehr gespeichert.')} onDismiss={() => {}} />
+        <RunStatus problem={problemOf('AUDIO_WRITE_FAILED')} onDismiss={() => {}} />
       </>,
     );
 
@@ -34,29 +40,62 @@ describe('RunStatus', () => {
   });
 
   it('announces itself politely rather than interrupting', () => {
-    render(<RunStatus problem={problem('Abschnitt 3 konnte nicht gelesen werden.')} onDismiss={() => {}} />);
+    render(<RunStatus problem={problemOf('RANGE_FAILED', { context: { count: 3, total: 24 } })} onDismiss={() => {}} />);
     const status = screen.getByRole('status');
     expect(status).toHaveAttribute('aria-live', 'polite');
   });
 
   it('is dismissible', () => {
     const onDismiss = vi.fn();
-    render(<RunStatus problem={problem('etwas ging schief')} onDismiss={onDismiss} />);
+    render(<RunStatus problem={problemOf('MIC_SILENT')} onDismiss={onDismiss} />);
 
-    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(screen.getByRole('button', { name: 'Meldung schliessen' }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
   it('shows a second problem after the first was dismissed', () => {
-    const { rerender } = render(<RunStatus problem={problem('erstes Problem')} onDismiss={() => {}} />);
-    expect(screen.getByText('erstes Problem')).toBeInTheDocument();
+    const { rerender } = render(<RunStatus problem={problemOf('MIC_SILENT')} onDismiss={() => {}} />);
+    expect(
+      screen.getByText(
+        'Kein Signal vom Mikrofon — nur die Gegenseite wird aufgezeichnet. Aufnahme läuft weiter. Prüfe das Eingabegerät (Bluetooth-Headsets schalten beim Call gern um) und starte sonst neu.',
+      ),
+    ).toBeInTheDocument();
 
     // Dismissal is the caller clearing the problem — the line goes away.
     rerender(<RunStatus problem={null} onDismiss={() => {}} />);
-    expect(screen.queryByText('erstes Problem')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Kein Signal vom Mikrofon/)).not.toBeInTheDocument();
 
     // And the next problem shows: dismissing hid ONE message, not the channel.
-    rerender(<RunStatus problem={problem('zweites Problem')} onDismiss={() => {}} />);
-    expect(screen.getByText('zweites Problem')).toBeInTheDocument();
+    rerender(<RunStatus problem={problemOf('ANNOTATION_BUSY')} onDismiss={() => {}} />);
+    expect(
+      screen.getByText('Die Sprechererkennung läuft bereits — ein zweiter Durchgang gleichzeitig ist nicht möglich.'),
+    ).toBeInTheDocument();
+  });
+
+  it('interpolates context into the translated message', () => {
+    render(<RunStatus problem={problemOf('RANGE_FAILED', { context: { count: 3, total: 24 } })} onDismiss={() => {}} />);
+    expect(
+      screen.getByText(
+        '3 von 24 Abschnitten konnten nicht gelesen werden — der Lauf ist weitergelaufen, die Lücken sind im Transkript markiert.',
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it('shows the raw code alongside the translated message', () => {
+    render(<RunStatus problem={problemOf('MIC_SILENT')} onDismiss={() => {}} />);
+    expect(document.querySelector('.run-status__code')?.textContent).toBe('MIC_SILENT');
+    // Outside the pinned `.run-status__message` node — App.test.tsx compares
+    // that node's textContent word-for-word against the translated copy alone.
+    expect(document.querySelector('.run-status__message')?.textContent).not.toContain('MIC_SILENT');
+  });
+
+  it('offers the copy-report affordance for a degraded problem', () => {
+    render(<RunStatus problem={problemOf('AUDIO_WRITE_FAILED')} onDismiss={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Copy error details' })).toBeInTheDocument();
+  });
+
+  it('offers no copy-report affordance for a notice', () => {
+    render(<RunStatus problem={problemOf('MIC_SILENT')} onDismiss={() => {}} />);
+    expect(screen.queryByRole('button', { name: 'Copy error details' })).toBeNull();
   });
 });

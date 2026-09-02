@@ -143,13 +143,13 @@ src/
 ├── session/           Orchestration: live driver, import pipeline,
 │                      recording coordinator, diarization run, and the one
 │                      range loop that feeds both consumers from a single pass
-├── storage/           OPFS audio, session store, model cache, recovery
+├── storage/           OPFS audio, session store, ORT model cache, recovery
 ├── output/            Writing: folder binding, .txt/.srt/.webm,
 │                      speaker transcripts
 ├── ui/                The interface — the device, its views, the theme
 ├── i18n/              String tables (de/en/it/fr/es) + locale selection
 ├── engine/            Main-thread facade over the two model workers
-├── runtime/           Wake lock, RTF monitoring
+├── runtime/           Wake lock, injectable clock
 ├── trust/             CSP as the single source of truth, kept in sync with
 │                      public/_headers by a test; and the build-time scan that
 │                      holds dependencies to the offline promise
@@ -224,9 +224,9 @@ npm run typecheck  # TypeScript, all three tsconfigs
 Stack: Vite 8 · React 19 · TypeScript · `@huggingface/transformers` (Whisper, WebGPU) ·
 `onnxruntime-web` (diarization, WASM) · `vite-plugin-pwa` (Workbox).
 
-The dev and preview servers send the same security headers as production (minus HSTS and
-CSP — see the comment in [`vite.config.ts`](vite.config.ts)), so local testing doesn't
-quietly diverge from the real thing.
+The dev and preview servers send the same security headers as production (minus HSTS; the
+dev server also skips the CSP, the preview server sends it — see the comment in
+[`vite.config.ts`](vite.config.ts)), so local testing doesn't quietly diverge from the real thing.
 
 > **A note on offline operation:** the ONNX Runtime WASM backend is deliberately _not_
 > precached (it blows past Workbox's 2 MiB limit); it is cached on first load via
@@ -234,7 +234,7 @@ quietly diverge from the real thing.
 > break. The models themselves live in Cache Storage — Whisper and pyannote in
 > transformers.js' own bucket, the WeSpeaker embedder in the app's
 > [`ort-model-cache`](src/storage/ortModelCache.ts) — never in the service worker's
-> precache. Anything that clears Cache Storage has to spare those two by name, or the
+> precache. Anything that clears Cache Storage has to spare those buckets by name, or the
 > airplane-mode guarantee dies with the next click on «clear & reload».
 
 ---

@@ -1,58 +1,24 @@
 /**
- * U19 (IM-2, KTD16's "Eingang #2"): the file-import entry point. Turns a
- * user's own file-picker gesture into a `Blob` + display name — nothing
- * else. Audio AND video containers (R18) — a meeting exported from Teams or
- * Zoom arrives as video, and the ranged reader takes its primary audio track.
- * It does not decode, does not touch the network, does not know about
- * `audioDecode.ts` or the worker; it exists purely so `ImportView`/`App.tsx`
- * have something to call that returns "the audio the user picked, or
- * nothing" and can hand the result to the post-hoc pipeline seam
- * (`openFileRangeSource`, KTD16 — from the read onwards the path is identical).
- * Staying this narrow is deliberate: the moment this file started reading
- * bytes or resampling anything, it would duplicate the reader's job and break
- * KTD16's one-shared-pipeline promise.
+ * The file-import entry point. Turns a user's file-picker gesture into a
+ * `Blob` + display name — nothing else; it does not decode, touch the
+ * network, or know about `audioDecode.ts`. Accepts audio AND video
+ * containers (R18): a meeting exported from Teams or Zoom arrives as video,
+ * and the ranged reader takes its primary audio track.
  *
- * **Two ways to get a file, feature-detected — same discipline as
- * `fileSink.ts` (KTD7-style: no user-facing switch, the browser decides).**
- * `showOpenFilePicker` (Chromium's File System Access API, same family as
- * `fileSink.ts`'s `showDirectoryPicker`) is preferred where present — it
- * returns a real `File` without ever needing the file to be attached to the
- * DOM. Everywhere else (Firefox/Safari, or a future non-Chromium target),
- * a programmatic `<input type="file">` carrying `IMPORT_ACCEPT` is the
- * universal fallback every browser supports. Both paths resolve to the same
- * `PickedAudioFile | null` shape, so `ImportView` never needs to know which
- * one ran.
+ * Two ways to get a file, feature-detected (KTD7-style, no user-facing
+ * switch): `showOpenFilePicker` where present, else a programmatic
+ * `<input type="file">` fallback. Both resolve to the same
+ * `PickedAudioFile | null` shape. Reached through an injected structural
+ * env, defaulting to `globalThis`, mirroring `fileSink.ts`.
  *
- * **Reached through an injected structural env, defaulting to `globalThis`
- * — mirrors `fileSink.ts`'s `FileSystemAccessEnvLike`/`getGlobalEnv()`
- * exactly**, for the same reason: `showOpenFilePicker` doesn't exist in
- * Node/Vitest, so the router logic below (which path runs, how a cancel is
- * turned into `null`) needs a seam a fake can stand in for. The fallback's
- * `<input>` element is injected the same way (`deps.createFileInput`) so
- * *its* event wiring (`change`/`cancel` → resolve) is unit-testable too — a
- * fake input object satisfies `FileInputLike` in Vitest without any real
- * DOM. The real `document.createElement('input')` wiring
- * (`createDefaultFileInput`) is, like `fileSink.ts`'s real OPFS/IndexedDB
- * Andockpunkte, the documented manual-milestone surface: no headless runner
- * can open a real OS file dialog.
- *
- * **Cancel is not an error (the plan's Grenzfall).** `showOpenFilePicker`
- * rejects with an `AbortError` `DOMException` when the user dismisses the
- * dialog; the `<input>` fallback fires a `cancel` event (or, on browsers too
- * old to support it, simply no `change` event ever arrives — that path is a
- * documented limitation of the universal fallback, not testable without a
- * real dialog). Either way `pickAudioFile` resolves to `null`, never
- * throws, so a caller's "nothing picked → stay on the resting screen" is a
- * single falsy check, no try/catch needed. Any *other* picker failure is
- * also swallowed to `null` rather than propagated: U19 has no import error
- * UI yet (that's explicitly out of scope — see this unit's report), so
- * surfacing a raw exception here would either crash the screen or need a
- * try/catch duplicated in every caller for no payoff yet. A future unit
- * that adds import error handling can widen this seam's return type instead
- * of every caller re-deriving cancel-vs-failure from a caught exception.
+ * Cancel is not an error: `showOpenFilePicker` rejects `AbortError` on
+ * dismiss, the `<input>` fallback fires `cancel` (or no `change` at all on
+ * older browsers) — either way `pickAudioFile` resolves to `null`, never
+ * throws. Any other picker failure is also swallowed to `null`, since there
+ * is no import error UI yet to surface it through.
  */
 
-/** What U19 hands to the U20 seam: the picked file's bytes and its name (for the "ausgewählt: «name»" / "selected: «name»" placeholder — see `ImportView.tsx`). Never processed here. */
+/** The picked file's bytes and its name (for the "ausgewählt: «name»" / "selected: «name»" placeholder — see `ImportView.tsx`). Never processed here. */
 export interface PickedAudioFile {
   readonly blob: Blob;
   readonly name: string;
@@ -118,7 +84,7 @@ async function pickViaFileSystemAccess(
     const handles = await env.showOpenFilePicker!({
       types: [
         {
-          description: 'Audio- oder Videodatei',
+          description: 'Audio or video file',
           accept: { 'audio/*': AUDIO_FILE_EXTENSIONS, 'video/*': VIDEO_FILE_EXTENSIONS },
         },
       ],
@@ -154,11 +120,10 @@ export interface FileInputLike {
 }
 
 /**
- * Real `<input type="file">` Andockpunkt (manual milestone, not unit-tested
- * — same reality boundary as `fileSink.ts`'s real OPFS/IndexedDB adapters).
- * Appended off-screen (not `display: none` — some browsers won't dispatch a
- * click on a display:none element) so `.click()` reliably opens the native
- * dialog; removed again once `pickViaInputFallback` settles.
+ * Real `<input type="file">` access point (manual milestone, not
+ * unit-tested). Appended off-screen (not `display: none` — some browsers
+ * won't dispatch a click on a display:none element) so `.click()` reliably
+ * opens the native dialog; removed again once `pickViaInputFallback` settles.
  */
 function createDefaultFileInput(): FileInputLike {
   const input = document.createElement('input');
@@ -214,11 +179,10 @@ export interface AudioFileSourceDeps {
 }
 
 /**
- * IM-2's "Datei wählen" ("choose file"): picks one audio file and resolves to its `Blob` +
- * name, or `null` if the user cancels (the plan's documented Grenzfall — see
- * file header). Never throws. Feature-detects `showOpenFilePicker` first
- * (KTD7-style — no user-facing switch); falls back to a programmatic
- * `<input type="file">` everywhere else.
+ * "Datei wählen" ("choose file"): picks one audio file and resolves to its
+ * `Blob` + name, or `null` if the user cancels (see file header). Never
+ * throws. Feature-detects `showOpenFilePicker` first; falls back to a
+ * programmatic `<input type="file">` everywhere else.
  */
 export async function pickAudioFile(deps: AudioFileSourceDeps = {}): Promise<PickedAudioFile | null> {
   const env = deps.env ?? getGlobalEnv();

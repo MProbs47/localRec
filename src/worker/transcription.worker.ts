@@ -1,49 +1,21 @@
 /**
- * Worker entry point (Whisper refactor plan 002, U5). Holds the loaded
- * `WhisperEngine`, exposes a lean control surface (`initialize`/`start`/
- * `feedAudio`/`stop`/`transcribeFile`) over Comlink, and posts finalized
- * transcript blocks straight out via raw `postMessage` — no interim tier,
- * no sub-session/segmentation machinery (KTD-W2, KTD-W3).
+ * Worker entry point. Holds the loaded `WhisperEngine`, exposes a lean
+ * control surface (`initialize`/`start`/`feedAudio`/`stop`/`transcribeFile`)
+ * over Comlink, and posts finalized transcript blocks via raw `postMessage`.
  *
- * Two separate transport mechanisms, deliberately (same reasoning as the
- * pre-Whisper worker):
- *  - **Control channel (Comlink):** `initialize()`/`start()`/`feedAudio()`/
- *    `stop()`/`transcribeFile()` are exposed as an RPC object (`WorkerApi`).
- *    These are low-frequency (model load once, start/stop per session,
- *    `feedAudio` at most a few times a second from the ring buffer, one
- *    `transcribeFile` call per import) — Comlink's per-call proxy overhead
- *    is a non-issue at that rate, and it buys a plain async/await call
- *    surface on the main-thread side instead of hand-rolled message
- *    correlation.
- *  - **Block stream (raw `postMessage`):** `final` `TranscriptMessage`s
- *    (defined below) never go through Comlink. Comlink and this raw
- *    channel safely coexist on the same worker endpoint: Comlink's own
- *    message listener only reacts to messages carrying its own `id`/`type`
- *    envelope (verified against the installed `comlink` 4.4.2 source,
- *    `expose()`/`wrap()`) and silently ignores anything else, so a
- *    `TranscriptMessage` posted directly via `self.postMessage` never gets
- *    intercepted or misparsed by Comlink, and vice versa.
+ * Two transport mechanisms coexist safely on one worker endpoint: Comlink's
+ * own message listener only reacts to messages carrying its own `id`/`type`
+ * envelope and silently ignores anything else, so a raw-`postMessage`d
+ * `TranscriptMessage` never gets intercepted or misparsed by Comlink, and
+ * vice versa.
  *
- * No `interim` tier (KTD-W2): Whisper has no cross-window attention, so
- * there is no growing "currently being generated" text to stream token by
- * token the way a streaming model would — `LiveBlockDriver` (`../session/
- * liveBlockDriver.ts`) periodically transcribes a rolling window and emits
- * each dedup'd result as one already-finished `final` block. Hence
- * `TranscriptMessage` has a single `final` shape (the earlier interim
- * tier and its `transcriptChannel.ts` throttling bridge were removed in U6).
- *
- * Type note (unchanged from the pre-Whisper worker): this file needs
- * `postMessage`/`self` typed for a `DedicatedWorkerGlobalScope`, but the
- * rest of `src/**` type-checks against the "DOM" lib (for React/UI code),
- * and TypeScript's "DOM" and "WebWorker" libs declare conflicting globals
- * (e.g. `self`) — they cannot both be in one `lib` array. `WorkerScope`
- * below is a narrow local view covering exactly the raw-postMessage API
- * this file uses on `self`, cast once where needed. `Comlink.expose()` gets
- * its own separate, equally narrow cast to `Comlink.Endpoint` for the same
- * reason — keeping the two casts apart (rather than one interface trying to
- * satisfy both) avoids `WorkerScope`'s `postMessage` (correctly narrowed to
- * `TranscriptMessage`) fighting with `Endpoint`'s `postMessage` (`any`,
- * since Comlink's own wire-protocol messages aren't `TranscriptMessage`-shaped).
+ * Type note: this file needs `postMessage`/`self` typed for a
+ * `DedicatedWorkerGlobalScope`, but the rest of `src/**` type-checks against
+ * the "DOM" lib, and "DOM"/"WebWorker" declare conflicting globals (e.g.
+ * `self`) that cannot both be in one `lib` array. `WorkerScope` below is a
+ * narrow local view of exactly the raw-postMessage API this file uses,
+ * cast once; `Comlink.expose()` gets its own separate cast to
+ * `Comlink.Endpoint` so the two `postMessage` shapes never fight each other.
  */
 import * as Comlink from 'comlink';
 import { env } from '@huggingface/transformers';
@@ -62,36 +34,20 @@ import { pinOrtWasmToLocalAssets } from './model/ortWasmPaths';
 // that typing artifact, not a runtime possibility.
 pinOrtWasmToLocalAssets(env.backends.onnx.wasm!);
 
-// Deliberately pinned to ONE thread, unlike `diarization.worker.ts`
-// (KTD4 revised, see that file): `WhisperEngine` always creates its pipeline
-// with `device: 'webgpu'` (whisperEngine.ts) — the ONNX Runtime WASM binary
-// pinned above is the JSEP/asyncify *shell* WebGPU execution runs inside
-// (KTD10), not a CPU compute backend this worker dispatches ops to. The
-// thread-count knob governs a CPU thread pool for WASM-executed ops; there is
-// none of substance on this engine's hot path, which is why the existing
-// ~30 min RTF for a 58 min recording was already acceptable before this
-// change, unlike the diarization worker's WASM-only pyannote/WeSpeaker path.
-//
-// Why an explicit `1` and not simply "no line here": ort does NOT leave an
-// unset `numThreads` alone. Its own flag normalisation (confirmed in the
-// installed `onnxruntime-web/dist/ort.webgpu.bundle.min.mjs` — the entry
-// transformers.js imports) reads
-//
-//   if (numThreads is not a positive integer)
-//     numThreads = self.crossOriginIsolated ? min(4, ceil(hardwareConcurrency/2)) : 1;
-//
-// and `env.wasm` ships as `{}`, i.e. unset. So the moment KTD4's COOP/COEP
-// make this worker cross-origin isolated, "no line here" would have silently
-// become FOUR threads (a 7-thread pool on the owner's 14-core machine once
-// diarization runs too) on the app's core, WebGPU-driven path — an unmeasured
-// change nobody asked for. Pinning 1 keeps this worker exactly as it behaved
-// before KTD4 was revised; raising it is a separate, measured decision.
+// Deliberately pinned to ONE thread, unlike `diarization.worker.ts` (KTD4):
+// `WhisperEngine` always runs `device: 'webgpu'`, and the pinned WASM binary
+// is only the JSEP/asyncify shell that WebGPU execution runs inside (KTD10),
+// not a CPU compute backend this worker dispatches ops to. ort does NOT
+// leave an unset `numThreads` alone — once cross-origin isolated (KTD4), it
+// defaults to `min(4, ceil(hardwareConcurrency/2))` instead of 1, an
+// unmeasured thread-count change on the app's core WebGPU path. Pinning 1
+// keeps this worker's behavior unchanged; raising it is a separate decision.
 env.backends.onnx.wasm!.numThreads = 1;
 
 /**
  * The one message shape this worker posts to the main thread: a finalized
  * transcript block with its global `[startMs, endMs)` range. There is no
- * `interim` variant (KTD-W2 — see the header note); every block the live
+ * `interim` variant (KTD-W2); every block the live
  * driver or file import produces is already final.
  */
 export type TranscriptMessage = { type: 'final'; text: string; startMs: number; endMs: number };
@@ -135,9 +91,8 @@ export interface WorkerApi {
   ): Promise<TranscriptSegment[]>;
 }
 
-// dtype is the engine's default (fp16 encoder + q4f16 decoder — the config
-// U8's CH-de A/B settled on; see `DTYPE_CONFIG` in whisperEngine.ts). The
-// temporary VITE_WHISPER_ENCODER A/B lever is gone now that the choice is made.
+// dtype is the engine's default (fp16 encoder + q4f16 decoder — see
+// `DTYPE_CONFIG` in whisperEngine.ts).
 const engine: TranscriptionEngine = new WhisperEngine();
 let liveDriver: LiveBlockDriver | null = null;
 
@@ -148,14 +103,13 @@ const api: WorkerApi = {
   },
 
   start(language) {
-    if (liveDriver) return; // idempotent, like the old worker's start()
+    if (liveDriver) return; // idempotent
     liveDriver = new LiveBlockDriver({
       transcribe: (pcm) => engine.transcribe(pcm, { language: language ?? 'de', task: 'transcribe' }),
       emitBlock: (block) =>
         workerScope.postMessage({ type: 'final', text: block.text, startMs: block.startMs, endMs: block.endMs }),
-      // #3: a live transcribe failure is surfaced here instead of vanishing as
-      // an unhandled rejection. The driver keeps ticking (next window retries);
-      // this leaves a diagnosable trace rather than a silently dead session.
+      // A live transcribe failure is surfaced here instead of vanishing as an
+      // unhandled rejection. The driver keeps ticking (next window retries).
       onError: (error) => {
         // eslint-disable-next-line no-console
         console.error('[transcription.worker] live transcribe cycle failed — skipping this window:', error);
@@ -170,16 +124,11 @@ const api: WorkerApi = {
 
   /**
    * Ordering guarantee that makes the trailing live block reach the main
-   * thread before this resolves: `driver.stop()` awaits any in-flight tick
-   * and then runs one final flush tick BEFORE its own promise resolves;
-   * that flush's `emitBlock` calls run synchronously inside `#runCycle`,
-   * posting the trailing `final` message(s) via raw `postMessage` on the
-   * worker's single message channel strictly before Comlink posts THIS
-   * `stop()` call's own resolution message. So `App.tsx`'s `final` handler
-   * (which appends to the store and calls `coordinator.handleFinal`) always
-   * runs before `await workerApi.stop()` resolves there, and in turn before
-   * `App` then calls `coordinator.stop()` — the same reasoning the
-   * pre-Whisper worker's header gave for its trailing final.
+   * thread before this resolves: `driver.stop()` runs one final flush tick
+   * before its own promise resolves, and that flush's `emitBlock` posts the
+   * trailing `final` message via raw `postMessage` strictly before Comlink
+   * posts this `stop()` call's own resolution message. So the caller's
+   * `final` handler always runs before `await workerApi.stop()` resolves.
    */
   async stop() {
     const driver = liveDriver;
@@ -199,13 +148,10 @@ const api: WorkerApi = {
   },
 };
 
-// #11: a crash anywhere in the worker (an escaped throw, a rejected promise
-// nobody awaited) otherwise vanishes with no trace and stalls the pipeline.
-// These give it a diagnosable log line instead of silence. (A Comlink RPC
-// timeout is deliberately NOT added: the load-bearing calls — `initialize`
-// (multi-minute model download) and `transcribeFile` (whole-file) — are
-// legitimately long, so a blanket timeout would abort valid work; a correct
-// per-call timeout with cancellation is tracked as follow-up.)
+// A crash anywhere in the worker otherwise vanishes with no trace and stalls
+// the pipeline; these give it a diagnosable log line instead of silence. No
+// Comlink RPC timeout: `initialize`/`transcribeFile` are legitimately long,
+// so a blanket timeout would abort valid work.
 self.addEventListener('error', (event) => {
   // eslint-disable-next-line no-console
   console.error('[transcription.worker] uncaught error:', event.message ?? event);

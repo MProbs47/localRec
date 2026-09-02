@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { AlignedSegment } from '../diarization/align';
+import type { Problem } from '../session/problem';
+import type { SessionSnapshot } from '../session/sessionController';
 import { t } from '../i18n';
 import { LiveTranscript } from './LiveTranscript';
 import { formatElapsedShort } from './format';
@@ -19,90 +20,84 @@ const SPEAKER_COUNT_CHOICES = [2, 3, 4, 5, 6, 7, 8] as const;
 
 export interface StoppedScreenProps {
   store: TranscriptStore;
-  /** Phase D (U18): the speaker-labeled result — when set, shows `SpeakerView` instead of the plain `LiveTranscript`. */
-  aligned: AlignedSegment[] | null;
-  /** Phase D (U18/U21): the post-hoc annotate stage status — drives the visible "Sprecher werden erkannt …" ("detecting speakers …") line. */
-  annotation: 'idle' | 'running' | 'done' | 'skipped';
-  /** Phase D (U18): why diarization was skipped (error message), or null on the clean/empty skip. */
-  annotationError: string | null;
-  /** Phase D (hybrid timing): whether recorded audio is parked for on-demand diarization (→ show the "Sprecher erkennen" button). */
-  canAnnotate: boolean;
-  /** Phase D (hybrid timing): runs the on-demand diarization. */
+  /**
+   * The session aggregate's snapshot — this screen reads `.annotation` for
+   * `aligned` (the speaker-labeled result, shows `SpeakerView` instead of the
+   * plain `LiveTranscript`), `status` (the post-hoc annotate stage), `canRun`
+   * (whether recorded audio is parked for on-demand diarization),
+   * `speakerCount` (the user-stated count, null = automatic) and `ranges`
+   * (completed-of-N while a ranged pass is running, null while idle).
+   */
+  session: SessionSnapshot;
+  /**
+   * The `DIARIZATION_SKIPPED` `Problem` when diarization was skipped because
+   * it errored (not the empty-transcript case), or null on the clean/empty
+   * skip. `detail` carries only the RAW error text; this component renders
+   * the fallback and the code itself.
+   */
+  annotationProblem: Problem | null;
+  /** Runs the on-demand diarization. */
   onAnnotate: () => void;
-  /** Round 5: the user-stated speaker count (null = automatic) fed to the next run as `knownSpeakerCount`. */
-  speakerCount: number | null;
   onSpeakerCountChange: (count: number | null) => void;
   /**
-   * Firefox/Safari fallback-honesty fix (owner-reported bug, the "U9/U12a
-   * gap" this App.tsx header comment names): collects every file the
-   * session's sink is holding that never reached a real chosen folder —
-   * either the whole session ran on the OPFS `FallbackSink`, or a
-   * live-mirror `FileSystemAccessSink` degraded to it mid-session (R7
-   * Grenzfall). `undefined`/an empty result renders no section at all —
-   * the ordinary case where a real folder was chosen and nothing degraded.
-   * Called again whenever `annotation` changes (see the effect below): the
-   * post-hoc `-sprecher.txt`/`.srt` files (`writeSpeakerTranscripts`, App.tsx)
-   * are written to the SAME sink instance only after annotation finishes, so
-   * a one-shot collection at stop would silently miss them.
+   * Collects every file the session's sink is holding that never reached a
+   * real chosen folder — either the whole session ran on the OPFS
+   * `FallbackSink`, or a live-mirror `FileSystemAccessSink` degraded to it
+   * mid-session (R7). `undefined`/an empty result renders no section at all.
+   * Called again whenever `annotation` changes: the post-hoc
+   * `-sprecher.txt`/`.srt` files are written to the SAME sink instance only
+   * after annotation finishes, so a one-shot collection at stop would
+   * silently miss them.
    */
   collectDownloads?: () => Promise<Map<string, Blob>>;
-  /**
-   * How far the speaker step has got, when a ranged pass is running (plan 011,
-   * R20). `total` is the recording's range count, `done` the ranges finished.
-   * `null` while nothing is running, or when the count is not known yet.
-   */
-  annotationRanges?: { done: number; total: number } | null;
   /** How long the current speaker step has been running, in ms. */
   annotationElapsedMs?: number;
+  /** SD-2: forwarded straight to `SpeakerView` — `App.tsx` wires it to `controller.renameSpeaker`, which rewrites the exported `-sprecher.*` files. Optional so a caller without persistence (e.g. a story/test) still renders. */
+  onRenameSpeaker?: (speaker: number, name: string) => void;
 }
 
 /**
- * The post-recording/post-import finalize screen (U8: extracted from the
- * deleted `ScreenContent`'s `'stopped'` branch). Once the post-hoc annotation
- * is done, the plain transcript is replaced by the speaker-labeled
- * `SpeakerView`. While it runs, the plain transcript stays up with a small
- * progress line above it; on the SD-3 skip (model absent / diarization
- * failed), `aligned` stays null and the plain transcript simply remains — no
- * error, no speaker artifact.
+ * The post-recording/post-import finalize screen. Once the post-hoc
+ * annotation is done, the plain transcript is replaced by the
+ * speaker-labeled `SpeakerView`. While it runs, the plain transcript stays up
+ * with a small progress line above it; on the SD-3 skip, `aligned` stays
+ * null and the plain transcript simply remains — no error, no artifact.
  *
- * The speaker-count chips (round 5): the user usually KNOWS how many people
- * spoke, and saying so removes the count decision from the clustering. One
- * shared row for all three entry states — first run (idle), retry (skipped),
- * and correction after a wrong automatic result (done) — because it is the
- * same action with the same knob.
+ * The speaker-count chips: the user usually KNOWS how many people spoke, and
+ * saying so removes the count decision from the clustering. One shared row
+ * for all three entry states — first run, retry, correction — the same
+ * action with the same knob.
  */
 export function StoppedScreen({
   store,
-  aligned,
-  annotation,
-  annotationError,
-  canAnnotate,
+  session,
+  annotationProblem,
   onAnnotate,
-  speakerCount,
   onSpeakerCountChange,
   collectDownloads,
-  annotationRanges = null,
   annotationElapsedMs = 0,
+  onRenameSpeaker,
 }: StoppedScreenProps) {
+  const { aligned, canRun, speakerCount, status } = session.annotation;
   const actionLabel =
-    annotation === 'skipped'
+    status === 'skipped'
       ? t('stopped.retryDetection')
-      : annotation === 'done'
+      : status === 'done'
         ? t('stopped.reDetect')
         : t('stopped.detectSpeakers');
 
   return (
     <>
-      <DownloadSection collectDownloads={collectDownloads} annotation={annotation} />
+      <DownloadSection collectDownloads={collectDownloads} annotation={status} />
       {/* Hybrid timing: for live/meeting the diarization is on demand — the
           transcript is already saved; this button runs the slow speaker step
           when the user is ready. After a done run the same row stays available
           to re-run with a stated count (import auto-runs land here too). */}
-      {annotation !== 'running' && canAnnotate && (
+      {status !== 'running' && canRun && (
         <div className="annotation-controls">
           <div className="annotation-count" role="group" aria-label={t('stopped.speakerCountAriaLabel')}>
             <span className="annotation-count__label">
-              {annotation === 'done' ? t('stopped.correctSpeakerCount') : t('stopped.speakerCountLabel')}
+              {status === 'done' ? t('stopped.correctSpeakerCount') : t('stopped.speakerCountLabel')}
             </span>
             <button
               type="button"
@@ -129,34 +124,34 @@ export function StoppedScreen({
           </button>
         </div>
       )}
-      {/* R20: this step used to show animated dots and nothing else. That was
-          tolerable at the measured eight minutes for a one-hour recording and
-          is not at half an hour. Ranged diarization makes an honest fraction
-          available for the first time — completed ranges of N — so it is shown
-          next to an elapsed clock, in the shape `ImportingScreen` already uses
-          and for the same stated reason: an honest signal that MOVES beats a
-          percentage that cannot. */}
-      {annotation === 'running' && (
+      {/* Ranged diarization gives an honest fraction — completed ranges of N —
+          shown next to an elapsed clock, same shape as `ImportingScreen`: an
+          honest signal that MOVES beats a percentage that cannot. */}
+      {status === 'running' && (
         <p className="annotation-status" role="status">
           {t('annotation.detecting')} <RecordingDots />
-          {annotationRanges && annotationRanges.total > 0 && (
+          {session.annotation.ranges && session.annotation.ranges.total > 0 && (
             <>
               {' '}
               {t('annotation.rangeProgress', {
-                done: String(annotationRanges.done),
-                total: String(annotationRanges.total),
+                done: String(session.annotation.ranges.done),
+                total: String(session.annotation.ranges.total),
               })}
             </>
           )}{' '}
           {t('firstRun.elapsedSince', { elapsed: formatElapsedShort(annotationElapsedMs) })}
         </p>
       )}
-      {annotation === 'skipped' && annotationError && (
+      {status === 'skipped' && annotationProblem && (
         <p className="annotation-status annotation-status--error" role="alert">
-          {t('stopped.detectionUnavailable', { error: annotationError })}
+          {t('stopped.detectionUnavailable', {
+            error: annotationProblem.detail ?? t('annotation.unknownErrorFallback'),
+          })}{' '}
+          {/* C-1: every error carries its raw, machine-readable code. */}
+          <span className="annotation-status__code">{annotationProblem.code}</span>
         </p>
       )}
-      {aligned ? <SpeakerView segments={aligned} /> : <LiveTranscript store={store} interimActive={false} />}
+      {aligned ? <SpeakerView segments={aligned} onRenameSpeaker={onRenameSpeaker} /> : <LiveTranscript store={store} />}
     </>
   );
 }
@@ -168,16 +163,11 @@ interface DownloadEntry {
 }
 
 /**
- * Firefox/Safari fallback-honesty fix: the end-of-session download
- * affordance for whatever `collectDownloads` (see `StoppedScreenProps`)
+ * The end-of-session download affordance for whatever `collectDownloads`
  * hands back. Renders nothing while `collectDownloads` is absent or its
- * result is empty — the ordinary "a real folder was chosen, nothing
- * degraded" case.
- *
- * A small component of its own (not inlined into `StoppedScreen`) purely so
- * the object-URL lifecycle — create on every (re-)collect, revoke the
- * PREVIOUS batch on the next collect or on unmount — has one effect to own,
- * instead of tangling it into the parent's render.
+ * result is empty. A component of its own so the object-URL lifecycle —
+ * create on every (re-)collect, revoke the PREVIOUS batch on the next
+ * collect or on unmount — has one effect to own.
  */
 function DownloadSection({
   collectDownloads,
@@ -185,9 +175,9 @@ function DownloadSection({
 }: {
   collectDownloads?: () => Promise<Map<string, Blob>>;
   /**
-   * How far the speaker step has got, when a ranged pass is running (plan 011,
-   * R20). `total` is the recording's range count, `done` the ranges finished.
-   * `null` while nothing is running, or when the count is not known yet.
+   * How far the speaker step has got, when a ranged pass is running. `total`
+   * is the recording's range count, `done` the ranges finished. `null` while
+   * nothing is running, or when the count is not known yet.
    */
   annotationRanges?: { done: number; total: number } | null;
   /** How long the current speaker step has been running, in ms. */

@@ -16,7 +16,7 @@ class FakeAppendableFile implements AppendableFile {
   }
 }
 
-describe('AudioWriter (.webm passthrough Andockpunkt, R9)', () => {
+describe('AudioWriter (.webm passthrough anchor point, R9)', () => {
   it('appends a recorder chunk verbatim, byte-for-byte, with no re-encoding', async () => {
     const bytes = new Uint8Array([1, 2, 3, 4, 5, 250, 251]);
     const blob = new Blob([bytes]);

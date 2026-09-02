@@ -3,6 +3,7 @@ import type { AutomaticSpeechRecognitionOutput } from '@huggingface/transformers
 import {
   DTYPE_CONFIG,
   MAX_CHUNK_LENGTH_S,
+  WHISPER_MODEL_REVISION,
   WhisperEngine,
   type AsrPipelineLike,
   type CreateAsrPipeline,
@@ -23,7 +24,7 @@ type AsrCallOptions = Parameters<AsrPipelineLike>[1];
  * `WhisperEngine` configured the pipeline/call with.
  */
 function makeFakePipelineFactory(handler: (pcm: Float32Array, options: AsrCallOptions) => Promise<unknown>) {
-  let pipelineOptions: { dtype: Record<string, string> } | undefined;
+  let pipelineOptions: { dtype: Record<string, string>; revision: string } | undefined;
   let lastCallOptions: AsrCallOptions | undefined;
   let called = false;
 
@@ -109,6 +110,9 @@ describe('WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     expect(getLastCallOptions()?.chunk_length_s).toBeLessThanOrEqual(29);
     expect(getPipelineOptions()?.dtype.decoder_model_merged).not.toBe('q8');
     expect(getPipelineOptions()?.dtype).toEqual(DTYPE_CONFIG);
+    // ticket #21: the load is pinned to an immutable revision, not the
+    // Hub's movable default branch.
+    expect(getPipelineOptions()?.revision).toBe(WHISPER_MODEL_REVISION);
   });
 
   it('ships the U8-decided default dtype: fp16 encoder + q4f16 decoder', async () => {

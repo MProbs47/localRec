@@ -13,7 +13,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   describeThrown,
-  estimateDecodeBytes,
+  fileExtensionOf,
   formatDiagnosticsReport,
   probeCodecSupport,
   sniffContainer,
@@ -222,6 +222,27 @@ describe('sniffContainer: mp4 family', () => {
     expect(info.sampleFormats).toEqual([]);
   });
 
+  /**
+   * Finding #6a: `fileRangeReader.ts`'s `sniffContainerHead` only ever reads
+   * the first `DIAGNOSTIC_HEAD_BYTES` (1 MiB) of a file before falling back
+   * to it in a failure report. Its `mdat` (routinely the biggest box, and
+   * usually last) extends past that boundary on any real recording over
+   * 1 MiB — which used to read, byte-for-byte, exactly like the "truncated
+   * or misdeclared" case above. `sliced: true` is what tells the copy-paste
+   * support report the file was never fully read, so it must not accuse an
+   * intact file of corruption.
+   */
+  it('the same over-boundary box, when the bytes are a bounded head slice, is worded as unread — not corrupt', () => {
+    const full = buildMp4('isom', [trak([sampleEntry('mp4a')])], { moovLast: true });
+    const cut = full.subarray(0, full.byteLength - 20); // identical byte shape to the truncated-file test above
+
+    const info = sniffContainer(cut, /* sliced */ true);
+
+    expect(info.container).toBe('mp4');
+    expect(info.notes.join(' ')).not.toMatch(/truncated or misdeclared/);
+    expect(info.notes.join(' ')).toMatch(/sniffed head slice/);
+  });
+
   it('says so when there is no stsd at all rather than reporting a healthy-looking mp4', () => {
     const bytes = new Uint8Array([...box('ftyp', [...ascii('isom'), ...u32(512)]), ...box('mdat', new Array(32).fill(0))]);
 
@@ -306,30 +327,6 @@ describe('sniffContainer: audio channel count and sample rate', () => {
 
     expect(info.audioChannels).toBeUndefined();
     expect(info.audioSampleRate).toBeUndefined();
-  });
-});
-
-describe('estimateDecodeBytes', () => {
-  it('sums the decoded buffer and the mono downmix copy — the two live allocations', () => {
-    // 1 s stereo at 16 kHz Float32: 16000*4*2 decoded + 16000*4 mono.
-    const estimate = estimateDecodeBytes(1, 2, 16000);
-
-    expect(estimate.decodedBytes).toBe(128_000);
-    expect(estimate.monoBytes).toBe(64_000);
-    expect(estimate.peakBytes).toBe(192_000);
-  });
-
-  it('puts the report’s real interview where the numbers said it was', () => {
-    // 2:40:11 stereo. At the OLD 48 kHz context: ~5.5 GB. At 16 kHz: ~1.8 GB.
-    const at48k = estimateDecodeBytes(9611, 2, 48000);
-    const at16k = estimateDecodeBytes(9611, 2, 16000);
-
-    expect(at48k.peakBytes / 1e9).toBeCloseTo(5.54, 1);
-    expect(at16k.peakBytes / 1e9).toBeCloseTo(1.85, 1);
-  });
-
-  it('scales with channel count, since decodeAudioData keeps the source channels', () => {
-    expect(estimateDecodeBytes(100, 1, 16000).peakBytes).toBeLessThan(estimateDecodeBytes(100, 2, 16000).peakBytes);
   });
 });
 
@@ -433,8 +430,7 @@ describe('formatDiagnosticsReport', () => {
     const report = formatDiagnosticsReport({
       code: 'AUDIO_DECODE_REJECTED',
       cause: new DOMException('Unable to decode audio data', 'EncodingError'),
-      decodeSampleRate: 16000,
-      fileName: 'Besprechung.m4a',
+      fileExtension: '.m4a',
       fileSize: 78 * 1024 * 1024,
       fileType: 'audio/mp4',
       container,
@@ -447,9 +443,9 @@ describe('formatDiagnosticsReport', () => {
       'localRec audio decode report',
       'code: AUDIO_DECODE_REJECTED',
       'cause: EncodingError: Unable to decode audio data',
-      'file: Besprechung.m4a | 78.0 MB | audio/mp4',
+      'file: .m4a | 78.0 MB | audio/mp4',
       'container: mp4 | brand M4A | tracks mp4a | 2 ch @ 44100 Hz | oti 0x40 | aot 42 (xHE-AAC/USAC (not decodable by Chromium))',
-      'duration: 2:40:11 | decode needs ~1.72 GB peak at 16000 Hz × 2 ch',
+      'duration: 2:40:11',
       'note: moov appears after mdat',
       'audio context: 16000 Hz, state suspended',
       'codecs: aac-lc=yes ac-3=no',
@@ -457,27 +453,32 @@ describe('formatDiagnosticsReport', () => {
     ]);
   });
 
-  it('says the duration is unknown rather than silently dropping the cost estimate', () => {
+  it('says the duration is unknown when the container never revealed one', () => {
     const report = formatDiagnosticsReport({
       code: 'AUDIO_DECODE_REJECTED',
       cause: null,
       container: { container: 'mp4', sampleFormats: ['mp4a'], notes: [] },
     });
 
-    expect(report).toContain('duration: unknown — decode cost could not be estimated');
+    expect(report).toContain('duration: unknown');
   });
 
-  it('assumes stereo for the estimate when the container hid the channel count', () => {
-    // The pessimistic direction on purpose: an under-estimate would wave a file
-    // through that cannot fit.
+  /**
+   * Finding #6b: the report used to print a "decode needs ~X peak" cost
+   * estimate (`estimateDecodeBytes`) here — deleted along with the function,
+   * because it modelled a whole-file `decodeAudioData` path `audioDecode.ts`
+   * no longer has. The duration line survives; the estimate does not.
+   */
+  it('the duration line carries no decode-cost estimate', () => {
     const report = formatDiagnosticsReport({
       code: 'AUDIO_DECODE_REJECTED',
       cause: null,
-      decodeSampleRate: 16000,
       container: { container: 'mp4', sampleFormats: ['mp4a'], durationSeconds: 3600, notes: [] },
     });
 
-    expect(report).toContain('× 2 ch');
+    expect(report).toContain('duration: 1:00:00');
+    expect(report).not.toMatch(/decode needs/);
+    expect(report).not.toMatch(/peak/);
   });
 
   it('still produces a usable report when almost nothing could be collected', () => {
@@ -485,7 +486,7 @@ describe('formatDiagnosticsReport', () => {
 
     expect(report).toContain('code: AUDIO_READ_FAILED');
     expect(report).toContain('cause: (none)');
-    expect(report).toContain('file: (no name) | 0 bytes | (no MIME type)');
+    expect(report).toContain('file: (no extension) | 0 bytes | (no MIME type)');
   });
 
   it('says the codec probe was impossible instead of omitting the line', () => {
@@ -505,4 +506,39 @@ describe('formatDiagnosticsReport', () => {
 
     expect(report).toContain('audio context: could not be opened — NotSupportedError: no audio device');
   });
+});
+
+// B-1 (code review fix round, closed twice): `lastIndexOf('.')` alone treats
+// a dotfile's leading dot, or a person's-name-before-the-real-extension, as
+// "the extension" and emits the rest of the name whole. A SHAPE check
+// (short, alphanumeric) turned out to be an insufficient fix on its own — a
+// short surname like "Meier" is exactly as shape-valid as a real extension,
+// so it could still leak. `fileExtensionOf` now checks membership in a
+// CLOSED allowlist instead: the only derivation that can never emit free
+// text, because nothing outside the fixed list can ever come out.
+describe('fileExtensionOf', () => {
+  const cases: Array<[string | undefined, string | undefined]> = [
+    ['Besprechung.m4a', '.m4a'],
+    ['archive.tar.gz', undefined], // .gz is a real extension, just not an audio/av one — not in the allowlist
+    ['audio.WAV', '.wav'], // normalized to lowercase
+    ['Aufnahme.MP3', '.mp3'], // normalized to lowercase
+    [undefined, undefined],
+    ['', undefined],
+    ['Meier', undefined], // no dot at all
+    ['.hidden', undefined], // dotIndex 0 — a dotfile, not an extension
+    ['.Kündigungsgespräch Meier', undefined], // same shape, a hostile name
+    // The allowlist is the whole point: "Meier" is shape-valid (short,
+    // alphanumeric) but is not a real extension, so it is not IN the list —
+    // no fallback that lets it through, in any case.
+    ['notes.Meier', undefined],
+    ['notes.MEIER', undefined],
+    ['recording.', undefined], // trailing dot, nothing after it
+    ['file.toolongforanextension', undefined], // not a real extension either
+  ];
+
+  for (const [input, expected] of cases) {
+    it(`${JSON.stringify(input)} → ${JSON.stringify(expected)}`, () => {
+      expect(fileExtensionOf(input)).toBe(expected);
+    });
+  }
 });

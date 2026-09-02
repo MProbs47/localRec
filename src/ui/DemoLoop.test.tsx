@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Code-review Befund 3: `demoLines` used to be built in a `useMemo(…, [])` —
+ * Code-review finding 3: `demoLines` used to be built in a `useMemo(…, [])` —
  * empty dependencies, so the text froze on whatever locale was active at
  * first mount. The language switcher (`LocaleSwitch`) is always visible next
  * to these lines, and they're the most prominent text on the landing screen,

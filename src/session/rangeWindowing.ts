@@ -1,46 +1,21 @@
 /**
- * The window/overlap/dedup seam handling, shared by the two drivers that need
- * it (plan 011, KTD7). It was written for the live path
- * (`liveBlockDriver.ts`) and is the reference implementation, not a sketch —
- * so the ranged post-hoc path consumes it rather than growing a second one
- * that would drift.
+ * The window/overlap/dedup Seam handling, shared by the two drivers that
+ * need it (`liveBlockDriver.ts`, the reference implementation, and the
+ * ranged post-hoc path). Both transcribe overlapping buffers — Whisper has
+ * no cross-window attention, so a word at a buffer's cut-off can be
+ * truncated without trailing context — and dedup by TIMESTAMP, not text:
+ * a monotonic `committedUntilMs` boundary is advanced past every segment
+ * whose MIDPOINT already fell before it.
  *
- * **Both drivers have the same problem.** Whisper has no cross-window
- * attention: it transcribes whatever buffer it is handed, once. A word spoken
- * right at a buffer's cut-off may be truncated or mis-heard for lack of
- * trailing context, so each buffer OVERLAPS the previous one — and naively
- * emitting every segment from every buffer would then emit the overlap's
- * content twice.
+ * That midpoint dedup is one-sided: it can skip a later duplicate, but
+ * can't take back a segment already emitted whose OWN buffer cut it off
+ * mid-sentence before a later buffer got to re-hear it whole. That is the
+ * gap `commitSegments`'s optional defer window closes, by never emitting a
+ * potentially-truncated-and-recoverable segment until it's known whether
+ * the next buffer heard it whole. Only the ranged post-hoc path opts into
+ * this — the live driver always has a fresh window coming.
  *
- * **The dedup is by TIMESTAMP, not by text.** Whisper's timestamps are real
- * audio-relative positions, so a segment re-transcribed in two consecutive
- * buffers lands at ~the same GLOBAL time in both. Tracking a monotonic
- * `committedUntilMs` boundary and emitting only segments whose MIDPOINT falls
- * at or after it means the overlap region is emitted from whichever buffer
- * transcribes it first, and silently skipped when the next one re-transcribes
- * the identical timespan — no string comparison, no brittle "does this text
- * roughly match" heuristic that Whisper re-wording or re-punctuating the same
- * audio would defeat.
- *
- * **The midpoint dedup is one-sided, and that is exactly the gap `commitSegments`'s
- * optional defer window closes (plan 011 Block C).** It can only skip a LATER
- * segment whose midpoint has already fallen behind `committedUntilMs` — it has
- * no way to take back a segment already emitted by an EARLIER call. A buffer
- * transcribed right up to its own end can report a segment truncated by that
- * cut-off (Whisper had to stop there whether or not the sentence had), and
- * once that truncated segment is emitted, `committedUntilMs` moves past it —
- * so when the next buffer re-transcribes the same stretch with enough lead-in
- * to hear it whole, the midpoint check lets the complete version through too,
- * as new content. The fix is not a smarter dedup on the way out; it is to
- * never emit the potentially-truncated segment in the first place, until it
- * is known whether the next buffer will hear it whole. The ranged post-hoc
- * path (`importPipeline.ts`) is the only caller that opts into this — the
- * live driver never runs long enough past its last window for a withheld
- * segment to matter, and always has a fresh window coming to re-hear it.
- *
- * The two drivers differ only in where the buffers come from: a rolling live
- * mic buffer, or consecutive ranges off a `PcmRangeSource`. Everything below
- * is pure — no state, no timers, no I/O.
+ * Everything below is pure — no state, no timers, no I/O.
  */
 import type { TranscriptSegment } from '../worker/model/transcriptionEngine';
 import type { FinalSegment } from './recordingCoordinator';
@@ -95,15 +70,14 @@ export interface CommitSegmentsOptions {
  * there is nothing new to advance past.
  *
  * `options`, when given, adds a DEFER step ahead of the ordinary keep/drop
- * decision (plan 011 Block C — see this file's header for why the midpoint
- * dedup alone cannot handle this): a segment that is both potentially
- * truncated (`segment.endMs >= options.cutMs`) AND recoverable
+ * decision (see this file's header for why the midpoint dedup alone can't
+ * handle this): a segment that is both potentially truncated
+ * (`segment.endMs >= options.cutMs`) AND recoverable
  * (`segment.startMs >= options.leadInStartMs`) is neither emitted nor allowed
  * to advance `committedUntilMs` — it comes back in `deferred` instead, for the
  * caller to resolve once it knows whether the next buffer heard the sentence
- * whole. Without `options` (the live driver's call, unchanged), `deferred` is
- * always empty and every other value is byte-for-byte what this function
- * returned before Block C.
+ * whole. Without `options` (the live driver's call), `deferred` is always
+ * empty.
  *
  * Pure — no side effects; the caller decides what to do with `blocks` (emit
  * them), `committedUntilMs` (store it for the next call) and `deferred`

@@ -1,69 +1,57 @@
-import type { DeviceState } from '../App';
+import type { DeviceState } from './deviceState';
 import { t } from '../i18n';
 import type { Mode } from './ModeToggle';
+import type { SessionSnapshot } from '../session/sessionController';
 
 interface StepsProps {
   deviceState: DeviceState;
   modelReady: boolean;
-  hasOutputTarget: boolean;
   finalizing: boolean;
-  outputName: string | null;
-  /** U20b: which landing mode the checklist should describe — record vs. import share the same visual language but different step labels. */
-  mode: Mode;
-  /** Phase D (U18/U21): the annotate-stage status, so step 03 doesn't show "Fertig ✓" while diarization is still running. */
-  annotation: 'idle' | 'running' | 'done' | 'skipped';
   /**
-   * Firefox/Safari fallback-honesty fix (owner-reported bug): true once the
-   * active sink resolved to the OPFS `FallbackSink` (`fileSink.ts`) — no
-   * folder was actually chosen. Swaps the "Speicherort gesetzt"/"Gespeichert
-   * in …" step wording for an honest "im Browser gespeichert" variant,
-   * before AND after the stop (App.tsx's `sinkIsFallback`).
+   * The chosen storage target — same shape as `ImportView`/`MeetingView`/
+   * `RecordSetupView`'s `output` prop. `output.chosen` gates the
+   * "Speicherort" ("storage location") step (done/active). `output.isFallback`
+   * is true once the active sink resolved to the OPFS `FallbackSink` — no
+   * folder was actually chosen — and swaps the step wording for an honest
+   * "im Browser gespeichert" ("saved in the browser") variant, before AND
+   * after the stop.
    */
-  sinkIsFallback?: boolean;
+  output: SessionSnapshot['output'];
+  /** Which landing mode the checklist should describe — record vs. import share the same visual language but different step labels. */
+  mode: Mode;
+  /** The annotate-stage status, so step 03 doesn't show "Fertig ✓" ("done") while diarization is still running. */
+  annotation: 'idle' | 'running' | 'done' | 'skipped';
 }
 
 /**
- * The three-line status list by the line-in jack (§3). It carries checklists
- * that share the same visual language but adapt to the active `mode` (U20b):
- *  - **Record setup** (idle → recording): «Modell geladen · Speicherort · Aufnahme»
- *    ("model loaded · save location · recording").
- *    "Speicherort" is only ✓ once a folder is actually chosen (it isn't before
- *    the first record — the picker appears then), so it honestly tells the user
- *    a folder choice is coming (§4) instead of a premature checkmark.
- *  - **Import setup** (idle → importing): «Modell geladen · Speicherort ·
- *    Datei transkribieren» ("model loaded · save location · transcribe
- *    file") — the import path chooses the folder BEFORE the file
- *    (the gesture trap, U20b decision A), and step 03 becomes the running
- *    transcription while `deviceState === 'importing'`.
- *  - **Finalize** (stopped): the headline reflects how we got here (recording
- *    stopped vs. import finished), then «wird gespeichert» / «gespeichert in
- *    «Ordner» · fertig» ("saving" / "saved in «folder» · done", §7). The
- *    middle/last lines flip to ✓ when `finalizing`
- *    clears (imports finalize synchronously, so they land already done).
- *
- * U8: moved out of `App.tsx` verbatim, together with `StepRow` — this has real
- * checklist logic (computed from state), it is not a pass-through.
+ * The three-line status list by the line-in jack. Carries checklists that
+ * share the same visual language but adapt to the active `mode`: record
+ * setup shows «Modell geladen · Speicherort · Aufnahme» ("model loaded ·
+ * storage location · recording"), import setup shows «Modell geladen ·
+ * Speicherort · Datei transkribieren» ("model loaded · storage location ·
+ * transcribe file") (folder is chosen BEFORE the file, to avoid losing the
+ * picker's user-gesture window), and once stopped the headline reflects how
+ * we got here, then «wird gespeichert» ("saving") / «gespeichert in
+ * «Ordner» · fertig» ("saved in «folder» · done").
  */
 export function Steps({
   deviceState,
   modelReady,
-  hasOutputTarget,
   finalizing,
-  outputName,
+  output,
   mode,
   annotation,
-  sinkIsFallback = false,
 }: StepsProps) {
   const isImport = mode === 'import';
 
   if (deviceState === 'stopped') {
-    const savedLabel = sinkIsFallback
+    const savedLabel = output.isFallback
       ? t('steps.savedFallback')
-      : outputName
-        ? t('steps.savedIn', { folder: outputName })
+      : output.name
+        ? t('steps.savedIn', { folder: output.name })
         : t('steps.saved');
-    // Step 03 reflects the annotate stage so it never shows "Fertig ✓" while
-    // diarization is still running.
+    // Step 03 reflects the annotate stage so it never shows "Fertig ✓" ("done")
+    // while diarization is still running.
     // The trailing ellipsis is this list's own in-progress typography (see
     // `steps.saving`/`steps.transcribingFile`), not part of the sentence —
     // so it's appended here instead of living in the shared
@@ -90,34 +78,32 @@ export function Steps({
   }
 
   // Before the model load is even started, show a plain "to do" list — no
-  // checks, no active marker. A ✓ on "Speicherort" while the model is still
-  // unloaded (a restored folder from R6) reads as inconsistent on the very
-  // first screen, so status only appears from `downloading` onward.
+  // checks, no active marker: a ✓ on "Speicherort" ("storage location")
+  // while the model is still unloaded would read as inconsistent on the
+  // very first screen.
   const showStatus = deviceState !== 'idle';
   const ready = deviceState === 'ready';
-  // Firefox/Safari fallback-honesty fix: the shared "Speicherort" step-02
-  // label once a target IS set — swapped for the honest fallback wording
-  // instead of the folder-implying default, same key across all three modes
-  // (they were already sharing `steps.locationSet` literally).
-  const locationSetLabel = sinkIsFallback ? t('steps.locationFallback') : t('steps.locationSet');
+  // The shared "Speicherort" ("storage location") step-02 label, swapped for
+  // honest fallback wording instead of the folder-implying default.
+  const locationSetLabel = output.isFallback ? t('steps.locationFallback') : t('steps.locationSet');
 
   if (isImport) {
-    // Import setup + progress: folder is chosen BEFORE the file (decision A),
-    // and step 03 turns into the running transcription while `importing`.
+    // Import setup + progress: folder is chosen BEFORE the file, and step 03
+    // turns into the running transcription while `importing`.
     const transcribing = deviceState === 'importing';
     return (
       <div className="steps" aria-hidden="true">
         <StepRow num="01" label={t('steps.modelLoaded')} done={showStatus && modelReady} />
         <StepRow
           num="02"
-          label={showStatus && hasOutputTarget ? locationSetLabel : t('steps.locationChooseFolder')}
-          done={showStatus && hasOutputTarget}
-          active={ready && !hasOutputTarget}
+          label={showStatus && output.chosen ? locationSetLabel : t('steps.locationChooseFolder')}
+          done={showStatus && output.chosen}
+          active={ready && !output.chosen}
         />
         <StepRow
           num="03"
           label={transcribing ? t('steps.transcribingFile') : t('steps.pickAndTranscribe')}
-          active={transcribing || (ready && hasOutputTarget)}
+          active={transcribing || (ready && output.chosen)}
         />
       </div>
     );
@@ -126,24 +112,22 @@ export function Steps({
   if (mode === 'meeting') {
     // Meeting setup: folder-first like import (KTD-M6), then the start-click
     // captures mic + system audio. After stop, the recording runs through the
-    // shared post-hoc pipeline (`deviceState === 'importing'`) — step 03 shows
-    // that work (hardware test 01, finding: the big screen said "Transkription
-    // läuft" ("transcription running") while this list still read "Meeting
-    // aufnehmen" ("record meeting")).
+    // shared post-hoc pipeline (`deviceState === 'importing'`) — step 03
+    // shows that work.
     const transcribing = deviceState === 'importing';
     return (
       <div className="steps" aria-hidden="true">
         <StepRow num="01" label={t('steps.modelLoaded')} done={showStatus && modelReady} />
         <StepRow
           num="02"
-          label={showStatus && hasOutputTarget ? locationSetLabel : t('steps.locationChooseFolder')}
-          done={showStatus && hasOutputTarget}
-          active={ready && !hasOutputTarget}
+          label={showStatus && output.chosen ? locationSetLabel : t('steps.locationChooseFolder')}
+          done={showStatus && output.chosen}
+          active={ready && !output.chosen}
         />
         <StepRow
           num="03"
           label={transcribing ? t('steps.meetingTranscribing') : t('steps.recordMeeting')}
-          active={transcribing || (ready && hasOutputTarget)}
+          active={transcribing || (ready && output.chosen)}
         />
       </div>
     );
@@ -154,11 +138,11 @@ export function Steps({
       <StepRow num="01" label={t('steps.modelLoaded')} done={showStatus && modelReady} />
       <StepRow
         num="02"
-        label={showStatus && hasOutputTarget ? locationSetLabel : t('steps.locationChooseAtStart')}
-        done={showStatus && hasOutputTarget}
-        active={ready && !hasOutputTarget}
+        label={showStatus && output.chosen ? locationSetLabel : t('steps.locationChooseAtStart')}
+        done={showStatus && output.chosen}
+        active={ready && !output.chosen}
       />
-      <StepRow num="03" label={t('steps.recording')} active={ready && hasOutputTarget} />
+      <StepRow num="03" label={t('steps.recording')} active={ready && output.chosen} />
     </div>
   );
 }

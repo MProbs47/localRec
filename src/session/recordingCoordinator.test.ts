@@ -17,6 +17,8 @@ import type { AppendableFile, FileSink } from '../output/fileSink';
 class FakeFile implements AppendableFile {
   readonly chunks: Uint8Array[] = [];
   closed = false;
+  /** When set, `close()` rejects with this error instead of settling closed — models a real commit-window failure (finding #2). */
+  failCloseWith: Error | null = null;
   async append(data: Uint8Array): Promise<void> {
     // A real FileSystemWritableFileStream throws once closed — model that so a
     // write racing past close() is a hard failure here, not a silent success.
@@ -24,6 +26,7 @@ class FakeFile implements AppendableFile {
     this.chunks.push(data);
   }
   async close(): Promise<void> {
+    if (this.failCloseWith) throw this.failCloseWith;
     this.closed = true;
   }
   text(): string {
@@ -373,6 +376,33 @@ describe('RecordingCoordinator.stop', () => {
     await h.coordinator.start(h.recorder.start);
     await h.coordinator.stop();
     await expect(h.coordinator.stop()).resolves.toBeUndefined();
+  });
+
+  /**
+   * Finding #2: `#audio/#txt/#srt.close()` were unguarded, so a rejecting
+   * close left `#phase` stuck at `'stopping'` forever — the record button
+   * bricked, since `start()`'s guard only allows `'idle'`/`'stopped'`.
+   */
+  it('(#2) still reaches phase "stopped" and allows a later start() when a writer close() rejects', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+    await h.coordinator.handleFinal({ text: 'X', startMs: 0, endMs: 1 });
+
+    const txtFile = h.sink.files.get('transkript.txt')!;
+    txtFile.failCloseWith = new Error('commit window failed');
+
+    await h.coordinator.stop();
+
+    expect(h.coordinator.phase).toBe('stopped');
+    // The failure reaches the existing write-failure problem channel, same as
+    // the two live write paths (R22) — reusing the 'transcript' family rather
+    // than inventing a new code.
+    expect(h.persistenceFailures).toContainEqual({ what: 'transcript', error: txtFile.failCloseWith });
+
+    // The record button is not bricked: a fresh start() works.
+    const h2 = h; // same coordinator instance
+    await expect(h2.coordinator.start(h2.recorder.start)).resolves.toBeUndefined();
+    expect(h2.coordinator.phase).toBe('active');
   });
 });
 

@@ -1,40 +1,22 @@
 /**
- * U4 (refactor plan 002) — the pseudo-live block driver (KTD-W2/KTD-W3): the
- * headless core that turns a rolling stream of live-mic PCM into finalized
- * text blocks, using the SAME `WhisperEngine.transcribe()` the import driver
- * (U3, `batchTranscription.ts`'s successor) uses on a whole file. The only
- * difference between live and import lives here, in the driver, not in the
- * engine (`transcriptionEngine.ts`'s header comment).
+ * The pseudo-live block driver: the headless core that turns a rolling
+ * stream of live-mic PCM into finalized text blocks, using the same
+ * `WhisperEngine.transcribe()` the import driver uses on a whole file.
+ * "Pseudo-live" because Whisper has no cross-window attention — it can only
+ * transcribe a finished batch — so this driver accumulates audio into a
+ * rolling buffer and periodically transcribes the not-yet-committed tail,
+ * emitting each result as one already-finished block.
  *
- * Why "pseudo-live" and not real streaming: Whisper has no cross-window
- * attention (no growing KV-cache across windows) — it can only transcribe
- * whatever buffer you hand it, once, as a finished batch. So instead of a
- * token stream with an "interim vs. final" two-tier UI, this driver
- * accumulates incoming audio into a rolling buffer and periodically
- * transcribes the NOT-YET-COMMITTED tail, emitting each new result as one
- * already-finished block. No interim text, no token callback — just blocks
- * appearing every `windowMs` or so (KD2, "simple blocks").
- *
- * The overlap/dedup problem this solves: each tick transcribes a window that
- * OVERLAPS the previous one (by `overlapMs`) so a word or sentence spoken
- * right at the previous window's cut-off boundary — which Whisper may have
- * truncated or mis-heard with too little trailing context — gets a second,
- * better-contexted chance in the next window. But naively emitting every
- * segment from every window would then emit that boundary content TWICE.
- *
- * That handling now lives in `rangeWindowing.ts` (plan 011, KTD7), because the
- * ranged post-hoc path has the identical problem at its range seams and a
- * second implementation of it would drift. `offsetSegments` and
- * `commitSegments` are re-exported here so this driver's public surface — and
- * its tests — are unchanged by the move; see that file for the rationale.
+ * Each tick's window OVERLAPS the previous one by `overlapMs`, so content
+ * near a window's cut-off gets a second, better-contexted chance; the
+ * overlap/dedup handling lives in `rangeWindowing.ts` (`offsetSegments`,
+ * `commitSegments`, re-exported here), shared with the ranged post-hoc
+ * path's identical problem at range seams.
  *
  * Reality boundary: everything here is pure logic + injected fakes (timers,
- * `transcribe`, `emitBlock`) — there is no GPU/model/worker access in this
- * environment. U5 (later) instantiates this class for real: `transcribe`
- * bound to a loaded `WhisperEngine.transcribe` with `{ language: 'de', task:
- * 'transcribe' }`, `emitBlock` posting a `final` `TranscriptMessage`, and a
- * real `setInterval`. Real live-feel (RTF, latency-to-first-block, WebGPU
- * backlog behavior) is the U8 manual milestone, not this unit.
+ * `transcribe`, `emitBlock`) — no GPU/model/worker access in this
+ * environment. Real live-feel (RTF, latency-to-first-block, WebGPU backlog
+ * behavior) is a manual milestone, not this unit.
  */
 import type { TranscribeOptions, TranscriptSegment } from '../worker/model/transcriptionEngine';
 import { commitSegments, offsetSegments } from './rangeWindowing';
@@ -68,8 +50,8 @@ export { commitSegments, offsetSegments } from './rangeWindowing';
  * backing buffer, not a `subarray()` view: this driver keeps accumulating
  * into `#pendingPcm` by allocating fresh arrays (see `LiveBlockDriver`
  * below), and a shared-buffer view would be fragile against that pattern
- * (unlike `batchTranscription.ts`'s one-way `Comlink.transfer` slices, this
- * buffer is read from repeatedly across many ticks).
+ * (this buffer is read from repeatedly across many ticks, so a one-way
+ * transfer discipline does not apply).
  *
  * `bufferStartMs` becomes `keepFromMs` — sub-sample floor rounding (at most
  * one sample, well under a millisecond at 16 kHz) is not worth tracking
@@ -110,7 +92,7 @@ export interface LiveBlockDriverDeps {
   setIntervalImpl?: (fn: () => void, ms: number) => number;
   clearIntervalImpl?: (id: number) => void;
   /**
-   * Hard cap on retained PCM, in ms (#2). When `#pendingPcm` exceeds it,
+   * Hard cap on retained PCM, in ms. When `#pendingPcm` exceeds it,
    * the oldest samples are dropped (a recorded gap) so the buffer stays bounded
    * under sustained RTF > 1 or long silence — the two cases where NOTHING
    * commits, so the ordinary overlap-prune never advances and the buffer would
@@ -121,7 +103,7 @@ export interface LiveBlockDriverDeps {
    */
   maxBufferMs?: number;
   /**
-   * Error hook (#3): called with the error when a `transcribe()` cycle throws, instead
+   * Error hook: called with the error when a `transcribe()` cycle throws, instead
    * of letting the rejection escape as an unhandled worker error that silently
    * kills the rest of the session. The driver skips that cycle and keeps
    * ticking; the next tick retries with a fresh transcribe.
@@ -203,7 +185,7 @@ export class LiveBlockDriver {
     merged.set(this.#pendingPcm, 0);
     merged.set(chunk, this.#pendingPcm.length);
     this.#pendingPcm = merged;
-    // #2: bound the buffer here, at the growth point — under RTF > 1 pushAudio
+    // Bound the buffer here, at the growth point — under RTF > 1 pushAudio
     // keeps appending while a tick's transcribe is in flight (pile-skip), and
     // nothing commits to prune. Reassigning `#pendingPcm` never mutates the
     // in-flight tick's `window` snapshot, so this is safe mid-transcribe.
@@ -211,7 +193,7 @@ export class LiveBlockDriver {
   }
 
   /**
-   * #2: drops the oldest pending samples so the buffer never exceeds
+   * Drops the oldest pending samples so the buffer never exceeds
    * `#maxBufferMs`. A no-op below the cap (normal RTF < 1 operation). Above it
    * — sustained overload or long silence, where nothing commits and the
    * overlap-prune never advances — it keeps only the most recent
@@ -301,7 +283,7 @@ export class LiveBlockDriver {
     try {
       local = await this.#deps.transcribe(window);
     } catch (error) {
-      // #3: a transcribe failure must not escape as an unhandled worker
+      // A transcribe failure must not escape as an unhandled worker
       // rejection that silently ends the session. Surface it and skip this
       // cycle — no commit, no prune (the buffer stays bounded via the cap in
       // `pushAudio`); the next tick retries with a fresh transcribe.

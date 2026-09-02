@@ -1,19 +1,10 @@
 /**
- * U12 §7 — the VU-meter: two columns of 18 segments each, filled from the
- * bottom. Filled segments are `--ink`, empty ones a 1px outline (theme.css).
- *
- * The fill comes from the *microphone* RMS level, not transcription progress
- * (§7): it must deflect the instant someone speaks, even before the model
- * emits any text. The level is produced in the AudioWorklet (already smoothed
- * over ~100ms there) and handed to this component through a `getLevel` reader
- * rather than a React prop — a prop would force a re-render on every frame.
- * This component runs its own `requestAnimationFrame` loop, reads the latest
- * level, maps it to a discrete 0–18 fill, and only calls `setState` when that
- * discrete count actually changes (≤18 distinct values → at most a handful of
- * updates per second, not one per frame).
- *
- * At rest (`active === false`, e.g. the `ready` state where no mic is open)
- * the meter shows the spec's resting look: only the bottom two segments lit.
+ * The VU-meter: two columns of 18 segments each, filled from the bottom by
+ * the *microphone* RMS level, not transcription progress — it must deflect
+ * the instant someone speaks. The level comes through a `getLevel` reader
+ * rather than a React prop, since a prop would force a re-render on every
+ * frame; this component runs its own `requestAnimationFrame` loop and only
+ * calls `setState` when the discrete 0–18 fill actually changes.
  */
 import { useEffect, useRef, useState } from 'react';
 import { t } from '../i18n';

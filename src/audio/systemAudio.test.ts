@@ -56,7 +56,7 @@ function depsWithStream(stream: FakeMediaStream): SystemAudioDeps {
 describe('captureSystemAudio (KTD-M1: request video+audio, discard video, keep audio-only stream)', () => {
   // Owner feedback (2026-07-27): every step the picker can skip is one the
   // user doesn't have to find. These hints are the only lever the platform
-  // offers — the "Systemaudio freigeben" checkbox itself is Chrome's alone
+  // offers — the "Systemaudio freigeben" ("share system audio") checkbox itself is Chrome's alone
   // (see `DISPLAY_MEDIA_CONSTRAINTS`). Asserted here so a later edit can't
   // silently drop them back to a bare `{audio:true, video:true}`.
   it('asks the picker to open on the screen pane, with system audio offered and this tab hidden', async () => {

@@ -171,7 +171,7 @@ describe('WakeLockController.stop (test scenario 3: clean release)', () => {
   });
 });
 
-describe('getBrowserWakeLockProvider (real-API Andockpunkt)', () => {
+describe('getBrowserWakeLockProvider (real-API anchor point)', () => {
   it('returns null when navigator.wakeLock is unavailable, rather than throwing', async () => {
     const { getBrowserWakeLockProvider } = await import('./wakeLock');
     // No `navigator` global exists under `tsconfig.node.json`/Vitest's Node

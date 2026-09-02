@@ -1,144 +1,38 @@
 /**
- * U9 (R5–R7, AE1, KTD7, KTD8): the `FileSink` abstraction that lets the
- * (U10) `.txt`/`.srt`/`.webm` writers append bytes without knowing *where*
- * those bytes end up. Two implementations sit behind it, chosen by
- * **feature detection, never a user toggle** (KTD7):
+ * `FileSink` lets the `.txt`/`.srt`/`.webm` writers append bytes without
+ * knowing *where* those bytes end up. Two implementations, chosen by
+ * feature detection, never a user toggle (KTD7): `FileSystemAccessSink`
+ * (Chromium-desktop's File System Access API, live-mirrored to a chosen
+ * folder) and `FallbackSink` (everywhere else — OPFS on the main thread,
+ * offered back as `Blob`s for an end-of-session save-as). `FallbackSink`
+ * must run on the main thread: OPFS's `createSyncAccessHandle()` exists
+ * only in a dedicated Worker, so it reuses the same `createWritable()`-based
+ * commit-window writer as the live mirror instead of a second write path.
  *
- * - `FileSystemAccessSink` — Chromium-desktop's File System Access API.
- *   `createFileSink()`/`restoreFileSink()` obtain a `DirectoryHandleLike`
- *   (R5's "Ordner wählen" / "choose folder") and every `openFile(name)`
- *   grows a real file at that location as `append()` is called (R6's
- *   live-mirror).
- * - `FallbackSink` — everywhere else (Firefox/Safari/iOS, or a live-mirror
- *   file that lost write permission mid-session). Collects bytes durably in
- *   OPFS and offers them back as `Blob`s for an end-of-session save-as
- *   (R7, AE1). Crucially, `FallbackSink` runs on the MAIN thread —
- *   it's constructed by `createFileSink()`/`restoreFileSink()` from
- *   `App.tsx` and used directly by `RecordingCoordinator`, never inside a
- *   Worker. Per the OPFS spec, `createSyncAccessHandle()` (what
- *   `OpfsAudioAppender`/`opfsAudio.ts` is built on) exists ONLY in a
- *   dedicated Worker — calling it here would reject/throw before a single
- *   byte is written (this was a real bug: Firefox's very first `openFile()`
- *   at recording start hung/threw). `createWritable()` has no such
- *   restriction, and an OPFS `FileSystemFileHandle` structurally satisfies
- *   `FileHandleLike` (`createWritable({keepExistingData})` + `getFile()`) —
- *   the exact surface the live-mirror path below already uses — so
- *   `FallbackSink` reuses that same `SelfHealingAppendableFile` commit-window
- *   writer, pointed at the OPFS root instead of a user-chosen folder,
- *   instead of keeping a second, sync-handle-based write path (DRY).
- *   `OpfsAudioAppender`/`SyncAccessHandleLike` stay exactly as documented in
- *   `../storage/opfsAudio` — they remain the correct Worker-side attachment
- *   point for a future `transcription.worker.ts` audio change; this file
- *   no longer uses them at all.
+ * **Commit window, not per-append.** `createWritable({ keepExistingData:
+ * true })` makes Chromium copy the entire existing file into the swap on
+ * every open — reopening per `append()` would be O(n²) over a session,
+ * fatal for a multi-hour `.webm`. `SelfHealingAppendableFile` instead holds
+ * one writable open across a commit window and writes each `append()`
+ * incrementally at a tracked position, committing only after
+ * `maxAppendsPerCommit` appends or `maxCommitIntervalMs`. The file written
+ * through this sink is the only durable copy of the recording, so a crash
+ * can lose at most the current commit window — the accepted price of
+ * staying callable from the main thread at all.
  *
- * **Interface shape, and why it's this small (must carry U10).** Both sinks
- * implement exactly `openFile(name): Promise<AppendableFile>` where
- * `AppendableFile` is just `append(data)`/`close()`. U10's writers open
- * each output name once at session start, keep the returned
- * `AppendableFile`, and call `append()` per finalized chunk — they never
- * see which concrete sink they're holding, or whether a write silently
- * degraded to the fallback mid-session (see `SelfHealingAppendableFile`
- * below). This mirrors `ModelEngine`'s interchangeability discipline (KTD1):
- * no feature only one implementation has (e.g. OPFS-specific Blob
- * assembly) leaks into the shared interface.
+ * **Permission revoked mid-session (R7): no data loss.** If a live-mirror
+ * write or window `close()` throws, `append()`/`close()` reroutes
+ * transparently to a lazily created `FallbackSink` shared by the whole
+ * `FileSystemAccessSink` instance. Already-committed windows stay in the
+ * real file; the current uncommitted window is replayed into the fallback
+ * from an in-memory buffer, so nothing since the last commit is lost.
+ * `FallbackSink` itself has nowhere further to degrade to — a write/commit
+ * failure there propagates to the caller.
  *
- * **`close()`-rhythm = a commit *window*, not per-append (KTD7 crash-safety
- * vs. 4h-perf, critical path).** A `FileSystemWritableFileStream` buffers to
- * a swap file until `close()` commits it — an object left open across a
- * crash loses everything written to it, so the plan's "close() regularly"
- * matters. But `createWritable({ keepExistingData: true })` makes Chromium
- * copy the **entire existing file** into that swap on every open (O(current
- * size)); reopening once per `append()` would be O(n²) copying over a
- * session — fatal for the large growing `.webm` (Opus, ~100–200 MB over 4h,
- * a chunk every ~5 s: sustained double-digit MB/s of pure copy, working
- * directly against U7's RTF/thermal budget). So `SelfHealingAppendableFile`
- * instead holds **one** writable open across a *commit window* and writes
- * each `append()` incrementally at the tracked, ascending `#position`
- * (several `write({ type:'write', position, data })` before a single
- * `close()`), so the expensive `keepExistingData` copy happens once **per
- * window**, not per append. The window commits (`close()`, then the next
- * `append()` reopens with `keepExistingData: true` at the current position)
- * after `maxAppendsPerCommit` appends **or** `maxCommitIntervalMs` since the
- * window opened — checked on each `append()` against an injected clock (no
- * real timer, deterministic tests), the same batch-rhythm shape as U6's
- * `SessionStore`. `#position` is seeded from `getFile().size` on open and
- * advanced by each write's byte length (same discipline as
- * `OpfsAudioAppender`), so a committed window's bytes are never overwritten
- * by the next. This one writer class now backs BOTH sinks — the live-mirror
- * folder handle and the OPFS-root fallback handle satisfy the same
- * `FileHandleLike` structurally, so there is exactly one commit-window
- * implementation to reason about.
- *
- * **Why the larger window is crash-safe enough, and what to tune.** For the
- * live-mirror, the FSA file is the *user-visible* mirror, not the
- * crash-safety backstop — U6's append-only OPFS audio (`opfsAudio.ts`) is
- * what guarantees no audio is lost across a crash (KTD6), independent of
- * this file. So a commit window that leaves the last few seconds of the
- * mirror uncommitted is an acceptable trade for avoiding the O(n²) copy: a
- * crash loses at most the current window from the *mirror*, never from the
- * durable OPFS audio copy. For the FALLBACK sink, there is no such separate
- * backstop — its OPFS file IS the only copy of that output — so the same
- * commit-window trade there means a crash mid-session can lose at most the
- * current window's worth of `.txt`/`.srt`/`.webm` bytes (bounded by
- * `maxAppendsPerCommit`/`maxCommitIntervalMs`, the same lean defaults as the
- * live mirror). That is a marginally weaker guarantee than a hypothetical
- * per-append sync flush, but it is the necessary and accepted price of being
- * safely callable from the main thread at all — the alternative
- * (`createSyncAccessHandle`) doesn't run here, full stop. The exact window
- * size (defaults below) and the real large-`.webm` copy cost are an explicit
- * hardware-milestone tuning point — the constants are lean starting guesses,
- * not calibrated numbers.
- *
- * **R7 edge case — permission revoked mid-session, no data loss.** If any
- * live-mirror operation throws — a `write()`, or the periodic window
- * `close()` (revoked permission, handle gone, etc.) — `append()`/`close()`
- * does NOT propagate the error to the caller. It transparently reroutes to
- * a lazily created `FallbackSink` shared by the whole `FileSystemAccessSink`
- * instance. Bytes from **already-committed windows** stay in the real target
- * file (a committed window's `close()` already made them durable). The bytes
- * of the **current, uncommitted window** — which are still only in the swap,
- * not yet in the real file — are held in a small in-memory replay buffer
- * (`#uncommitted`, at most one window's worth) and replayed into the
- * fallback on degrade, so nothing written since the last successful commit
- * is lost; every later `append()` for that file also goes to the fallback.
- * `FileSystemAccessSink.degraded`/`.collectFallbackDownloads()` let a future
- * caller (U12) notice this happened and offer the fallback's download, but
- * U9 itself does not wire any UI for it. `FallbackSink` itself has nowhere
- * further to degrade to — its own `SelfHealingAppendableFile` instances are
- * constructed with no `openFallback`, so a write/commit failure there simply
- * propagates to the caller instead of silently rerouting (there is no
- * fallback-of-the-fallback; see that class's constructor doc).
- *
- * **Handle persistence (R6 continuation across reload).** `DirectoryHandleLike`
- * values are structured-clonable in a real browser (the plan's own note),
- * so `IndexedDbDirectoryHandleRepository` just `put()`/`get()`s the handle
- * itself in a small dedicated IndexedDB store (own DB, not mixed into
- * `sessionStore.ts` — same `IDB*Like` structural-shim approach, per this
- * unit's brief, just a smaller local subset of it). On next start,
- * `restoreFileSink()` loads it, re-checks `queryPermission`, escalates to
- * `requestPermission` if the answer is `'prompt'`, and falls back cleanly
- * (no throw) if the answer is ever `'denied'`.
- *
- * **Reality boundary — why the reload test is split in two.** `fake-indexeddb`
- * clones values with Node's real `structuredClone` (see
- * `cloneValueForInsertion` in the fake-indexeddb source), which silently
- * *drops* prototype methods from a cloned class instance (only own
- * enumerable data properties survive) and throws on own-property functions
- * — neither matches a real browser's native `FileSystemHandle` clone
- * support, which reconstructs a fully working handle. So no in-Node fake can
- * both (a) round-trip through real `fake-indexeddb` and (b) still have
- * working `queryPermission`/`getFileHandle` methods afterward — that
- * specific combination is unrepresentable outside a real browser. This file
- * is tested at the seam that *is* representable: `directoryHandleStore
- * .test.ts`-equivalent coverage lives in this file's own test file as two
- * separate scenarios — (1) `IndexedDbDirectoryHandleRepository` really
- * persists/retrieves via `fake-indexeddb` (proves the storage plumbing,
- * using a plain data-only stand-in as the stored value), and (2)
- * `restoreFileSink()`'s permission-recheck/fallback behavior is proven
- * against an injected in-memory `DirectoryHandleRepository` holding a fully
- * functional fake handle (proves the router logic). Together they cover the
- * real production path; the actual browser round-trip is this unit's
- * documented manual milestone.
+ * **No handle persistence across a reload.** The chosen `DirectoryHandleLike`
+ * lives only in memory for the running session, so every fresh page load
+ * re-prompts «Ordner wählen» ("choose folder") rather than continuing a previously granted
+ * folder.
  */
 
 // --- Shared sink/file abstraction -----------------------------------------
@@ -153,7 +47,7 @@ export interface AppendableFile {
   close(): Promise<void>;
 }
 
-/** The router's output: either implementation satisfies this and nothing else (KTD1-style austauschbarkeit). */
+/** The router's output: either implementation satisfies this and nothing else (KTD1-style interchangeability). */
 export interface FileSink {
   readonly kind: FileSinkKind;
   /**
@@ -167,25 +61,21 @@ export interface FileSink {
    * Open (creating if needed) one named output file. Call once per name per
    * session and keep the result — see file header.
    *
-   * `options.truncate` (Fix A1, plan 011): empties the file to 0 bytes before
-   * this session's first append, instead of the default append-at-end. Needed
-   * because output names are fixed (`DEFAULT_BASE_NAME`, not per-session) and
-   * both sinks otherwise open in append mode — without this, a second
-   * recording into the same folder/fallback would concatenate its bytes onto
-   * whatever a PREVIOUS recording left in that name. That is harmless for
-   * `.txt`/`.srt` (still readable, just has two transcripts back to back) but
-   * fatal for `.webm`: a demuxer only reads the FIRST WebM document in a file,
-   * so the read-back (`RecordingCoordinator.readRecordedAudio`) would silently
-   * hand back the wrong recording. Defaults to `undefined` (append) — every
-   * caller from before this option existed is unaffected.
+   * `options.truncate`: empties the file to 0 bytes before this session's
+   * first append, instead of the default append-at-end. Needed because
+   * output names are fixed (not per-session) and both sinks otherwise open
+   * in append mode — without this, a second recording into the same
+   * folder/fallback would concatenate onto whatever a PREVIOUS recording
+   * left there, which is fatal for `.webm` (a demuxer only reads the first
+   * WebM document in a file, so the read-back would silently hand back the
+   * wrong recording). Defaults to `undefined` (append).
    */
   openFile(name: string, options?: { truncate?: boolean }): Promise<AppendableFile>;
   /**
-   * Read one already-written file back. Rejects if it does not exist or cannot
-   * be read — this is deliberately not `null`-on-failure: the one caller (R1,
-   * plan 011 U1 step 12) reads a finished recording back instead of keeping it
-   * in memory, and a silent `null` there would send it back to the in-memory
-   * copy that the whole ranged design exists to remove.
+   * Read one already-written file back. Rejects if it does not exist or
+   * cannot be read — deliberately not `null`-on-failure, since a silent
+   * `null` would send the caller back to keeping the recording in memory,
+   * which the whole ranged design exists to avoid.
    *
    * Returns whatever was actually COMMITTED. A file still inside its commit
    * window has not been closed yet, so read it only after `close()`.
@@ -193,7 +83,7 @@ export interface FileSink {
   readFile(name: string): Promise<Blob>;
 }
 
-// --- File System Access structural surface (see file header for why not the ambient DOM types) ---
+// --- File System Access structural surface — structural types instead of the ambient DOM lib, so this file stays Node/Vitest-testable against plain fakes ---
 
 export type PermissionStateLike = 'granted' | 'denied' | 'prompt';
 
@@ -231,7 +121,7 @@ function getGlobalEnv(): FileSystemAccessEnvLike {
   return globalThis as unknown as FileSystemAccessEnvLike;
 }
 
-/** Pure feature detection — the entire router decision (KTD7: no user switch). Exported so callers (e.g. future U12 copy) can ask without duplicating the check. */
+/** Pure feature detection — the entire router decision (KTD7: no user switch). Exported so callers can ask without duplicating the check. */
 export function hasFileSystemAccess(env: FileSystemAccessEnvLike = getGlobalEnv()): boolean {
   return typeof env.showDirectoryPicker === 'function';
 }
@@ -242,9 +132,9 @@ export function hasFileSystemAccess(env: FileSystemAccessEnvLike = getGlobalEnv(
  * Checks `.name` structurally instead of `instanceof DOMException` — the spec
  * does not require `DOMException` to extend `Error`, and this file's own
  * tests use plain `Error`-with-`.name` fakes for the same reason `FileSink`'s
- * other structural types avoid the ambient DOM types (see file header). Used
- * by `FileSystemAccessSink.readFile` (Fix A2) to tell "this source never had
- * the name" apart from a genuine failure that must propagate.
+ * other structural types avoid the ambient DOM types. Used by
+ * `FileSystemAccessSink.readFile` to tell "this source never had the name"
+ * apart from a genuine failure that must propagate.
  */
 function isNotFoundError(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { name?: unknown }).name === 'NotFoundError';
@@ -280,12 +170,10 @@ export interface LiveMirrorCommitOptions {
  *
  * `openFallback` is OPTIONAL. When given (the live-mirror's case), any
  * failure — a `write()` or a periodic window `close()` — silently and
- * permanently reroutes this file (and only this file's future writes) to a
- * fallback file opened through it, replaying the current uncommitted
- * window's bytes so none are lost — R7's Grenzfall, no thrown error. When
- * omitted (the fallback sink's own case — there is nowhere further to
- * degrade to), the same failure instead propagates to the caller as a
- * rejected promise: no silent swallow, no fallback-of-a-fallback.
+ * permanently reroutes this file to a fallback opened through it, replaying
+ * the current uncommitted window's bytes so none are lost (R7). When
+ * omitted (the fallback sink's own case), the same failure instead
+ * propagates to the caller: no fallback-of-a-fallback.
  */
 class SelfHealingAppendableFile implements AppendableFile {
   readonly #fileHandle: FileHandleLike;
@@ -373,11 +261,10 @@ class SelfHealingAppendableFile implements AppendableFile {
   }
 
   /**
-   * R7 Grenzfall: reroute this file to the fallback and replay every
-   * uncommitted-window chunk into it, so nothing written since the last
-   * successful commit is lost. Idempotent-safe to reach only once (guarded
-   * by the `#degraded` check in `append`/`close`). Only reachable when
-   * `openFallback` was actually given — see `append`/`close`.
+   * R7: reroute this file to the fallback and replay every uncommitted-window
+   * chunk into it, so nothing written since the last successful commit is
+   * lost. Reached only once (guarded by the `#degraded` check in
+   * `append`/`close`), and only when `openFallback` was given.
    */
   async #degrade(): Promise<void> {
     this.#writable = null;
@@ -402,15 +289,15 @@ class SelfHealingAppendableFile implements AppendableFile {
  */
 export type FallbackFileHandle = FileHandleLike;
 
-/** Opens (creating if needed) the durable backing store for one named fallback file. Injectable — the real implementation is the OPFS Andockpunkt below; tests supply an in-memory fake. */
+/** Opens (creating if needed) the durable backing store for one named fallback file. Injectable — the real implementation is the OPFS access point below; tests supply an in-memory fake. */
 export type FallbackFileOpener = (name: string) => Promise<FallbackFileHandle>;
 
 /**
  * The fallback's per-file object: reuses `SelfHealingAppendableFile`'s
  * commit-window writer with no `openFallback` (there is nowhere further to
- * degrade to — a write/commit failure here propagates, see that class's
- * doc). `toBlob()` is the "am Ende" download step, reusing the same OPFS
- * handle's `getFile()` that also seeded the initial append position.
+ * degrade to — a write/commit failure here propagates). `toBlob()` is the
+ * end-of-session download step, reusing the same OPFS handle's `getFile()`
+ * that also seeded the initial append position.
  */
 class FallbackAppendableFile implements AppendableFile {
   readonly #file: AppendableFile;
@@ -435,13 +322,10 @@ class FallbackAppendableFile implements AppendableFile {
 }
 
 /**
- * R7/AE1's "record crash-safely in-app, then offer a save-as at the end". Every
- * named file gets its own OPFS-backed commit-window writer (see file header
- * for why this is `SelfHealingAppendableFile`, not `OpfsAudioAppender` — that
- * class's `createSyncAccessHandle()` is Worker-only, and this sink runs on
- * the main thread). `collectDownloads()` is the "am Ende" step: reads every
- * file written so far back as a `Blob`, ready for a save-as prompt (not
- * wired to any UI here — U12's job).
+ * R7/AE1's "record crash-safely in-app, then offer a save-as at the end".
+ * Every named file gets its own OPFS-backed commit-window writer.
+ * `collectDownloads()` reads every file written so far back as a `Blob`,
+ * ready for a save-as prompt (not wired to any UI here).
  */
 export class FallbackSink implements FileSink {
   readonly kind: FileSinkKind = 'fallback';
@@ -458,24 +342,21 @@ export class FallbackSink implements FileSink {
     const existing = this.#files.get(name);
     if (existing && !options?.truncate) return existing;
     if (existing) {
-      // Reopening a name this sink already holds, WITH truncate — the
-      // speaker export re-run ("Neu erkennen"), which writes the whole
-      // document again. The cached writer carries its own append position and
-      // cannot be emptied from the outside, so it is closed and replaced by a
-      // fresh one over the truncated handle. Closing twice is safe (see
-      // `SelfHealingAppendableFile.close`), and `collectDownloads` reads
-      // through the map, so it picks up the replacement.
+      // Reopening a name this sink already holds, WITH truncate — a speaker
+      // export re-run, which writes the whole document again. The cached
+      // writer's append position can't be emptied from the outside, so it is
+      // closed and replaced by a fresh one over the truncated handle;
+      // `collectDownloads` reads through the map, so it picks up the
+      // replacement.
       await existing.close();
     }
     const handle = await this.#open(name);
     let initialSize: number;
     if (options?.truncate) {
-      // Same truncate-on-open contract as `FileSystemAccessSink.openFile`
-      // (Fix A1) — the OPFS file backing this sink survives reloads too, so
-      // without this a second recording using the fallback would inherit the
-      // previous recording's bytes exactly like the live-mirror file would.
-      // `close()` with an empty, non-`keepExistingData` swap is what actually
-      // commits the truncation to 0 bytes; see `FileSystemAccessSink.openFile`.
+      // Same truncate-on-open contract as `FileSystemAccessSink.openFile` —
+      // the OPFS file backing this sink survives reloads too, so without
+      // this a second recording using the fallback would inherit the
+      // previous recording's bytes.
       const writable = await handle.createWritable({ keepExistingData: false });
       await writable.close();
       initialSize = 0;
@@ -522,14 +403,12 @@ export class FallbackSink implements FileSink {
   }
 }
 
-// --- Fallback OPFS Andockpunkt (manual milestone, not unit-tested) --------
+// --- Fallback OPFS access point (manual milestone, not unit-tested) --------
 //
 // The real per-file backing store for `FallbackSink`: the OPFS root
-// directory's own `getFileHandle()`/`removeEntry()`, structurally narrowed
-// the same way `opfsAudio.ts` narrows its Worker-side Andockpunkt. Not
-// reachable from any test — no OPFS in Node/Vitest (same reality boundary as
-// `opfsAudio.ts`); real OPFS `createWritable()` throughput/crash behavior is
-// this unit's own documented manual milestone.
+// directory's own `getFileHandle()`/`removeEntry()`. Not reachable from any
+// test — no OPFS in Node/Vitest; real OPFS `createWritable()`
+// throughput/crash behavior is this unit's own manual milestone.
 
 interface FallbackOpfsDirectoryLike {
   getFileHandle(name: string, options?: { create?: boolean }): Promise<FallbackFileHandle>;
@@ -547,21 +426,15 @@ async function defaultFallbackFileOpener(name: string): Promise<FallbackFileHand
 }
 
 /**
- * S2 (privacy hardening, F2) — the in-app "Alle Aufnahmen löschen"
- * ("delete all recordings") wipe's
- * OPFS half. `FallbackSink` writes its files directly at the OPFS root
- * (see `defaultFallbackFileOpener` above — there is no dedicated
- * subdirectory, unlike `modelCache.ts`'s `models/<setId>/`), so this deletes
- * the fixed set of names `RecordingCoordinator`/`writeSpeakerTranscripts`
- * ever open there: the base `DEFAULT_BASE_NAME` (`transkript`, duplicated
- * here rather than imported — same "avoid a cross-module coupling neither
- * module otherwise needs" reasoning `writeSpeakerTranscripts.ts` already
- * documents for the same constant) `.txt`/`.srt`/`.webm`, plus the post-hoc
- * `-sprecher.txt`/`.srt` pair. Mirrors `modelCache.ts`'s `deleteModelSet`
- * posture: unconditional per-name delete, no-op if a name is absent.
- * Resolves quietly whenever OPFS itself isn't available (jsdom/tests, or a
- * live-mirror session that never touched the fallback) — this is cleanup,
- * not a load-bearing step, so no error should ever propagate to a caller.
+ * The in-app "Alle Aufnahmen löschen" ("delete all recordings") wipe's OPFS
+ * half. `FallbackSink` writes files directly at the OPFS root, so this
+ * deletes the fixed set of names ever opened there: unconditional per-name
+ * delete, no-op if a name is absent. Resolves quietly whenever OPFS isn't
+ * available — cleanup, not a load-bearing step, so no error propagates.
+ *
+ * `FALLBACK_ARTIFACT_BASE_NAME` must stay in sync with
+ * `recordingCoordinator.ts`'s `DEFAULT_BASE_NAME` ('transkript') —
+ * deliberately duplicated, not imported (see docs/review-flaggen.md).
  */
 const FALLBACK_ARTIFACT_BASE_NAME = 'transkript';
 const FALLBACK_ARTIFACT_NAMES = [
@@ -593,7 +466,7 @@ export async function deleteFallbackArtifacts(): Promise<void> {
 /**
  * R5/R6: the Chromium-desktop live-mirror `FileSink`, backed by one
  * `DirectoryHandleLike` chosen up front. All files that degrade mid-session
- * (R7 Grenzfall) share a single lazily created `FallbackSink` instance, so
+ * (R7) share a single lazily created `FallbackSink` instance, so
  * `collectFallbackDownloads()` returns every degraded file's data together.
  */
 export class FileSystemAccessSink implements FileSink {
@@ -604,6 +477,8 @@ export class FileSystemAccessSink implements FileSink {
   readonly #fallbackFileOpener: FallbackFileOpener | undefined;
   readonly #commitOptions: LiveMirrorCommitOptions;
   #fallback: FallbackSink | null = null;
+  /** Names THIS instance has already degraded onto — the first degrade of a name truncates, an in-session replay of that SAME name appends. */
+  readonly #degradedNames = new Set<string>();
 
   constructor(
     dir: DirectoryHandleLike,
@@ -620,14 +495,11 @@ export class FileSystemAccessSink implements FileSink {
     const fileHandle = await this.#dir.getFileHandle(name, { create: true });
     let initialSize: number;
     if (options?.truncate) {
-      // Fix A1: empty the file to 0 bytes BEFORE seeding the append position,
-      // so "the file IS this session's bytes" holds by construction instead of
-      // relying on a per-session-unique name (deliberately not done — see
-      // `FileSink.openFile`'s doc). A `createWritable({keepExistingData:
-      // false})` swap starts empty; closing it immediately (no writes) commits
-      // that empty swap over whatever was there, i.e. truncates to 0 — the same
-      // swap-then-commit mechanic the file header describes for normal writes,
-      // just with an empty swap and no data.
+      // Empty the file to 0 bytes BEFORE seeding the append position. A
+      // `createWritable({keepExistingData: false})` swap starts empty;
+      // closing it immediately commits that empty swap over whatever was
+      // there — the same swap-then-commit mechanic as normal writes, just
+      // with an empty swap and no data.
       const writable = await fileHandle.createWritable({ keepExistingData: false });
       await writable.close();
       initialSize = 0;
@@ -639,32 +511,17 @@ export class FileSystemAccessSink implements FileSink {
   }
 
   /**
-   * Reads a committed file back by CONCATENATING both possible sources, folder
-   * first then fallback — not an either/or preference (Fix A2).
+   * Reads a committed file back by CONCATENATING both possible sources,
+   * folder first then fallback — not an either/or preference. A file that
+   * degraded mid-session has its bytes split across two places: the folder
+   * copy is intact from byte 0 but missing the tail; the fallback holds only
+   * what `#degrade()` replayed, so it is missing the HEAD (no EBML header,
+   * not decodable alone). Neither is usable on its own — together, in write
+   * order, they ARE the file.
    *
-   * A file that degraded mid-session (R7 Grenzfall) has its bytes split
-   * across two places, and each half is truncated at a DIFFERENT end: the
-   * folder copy holds every window that committed before the degrade — intact
-   * from byte 0, just missing the tail (still decodable, e.g. a `.webm` whose
-   * later clusters are simply absent). The fallback holds only what
-   * `#degrade()` replayed — `#uncommitted` — because `#degrade()` opens a
-   * BRAND NEW fallback file and never copies the folder's already-committed
-   * bytes into it (see that method). So the fallback is missing the HEAD, not
-   * the tail: no EBML header, no cluster start, not decodable on its own.
-   * Preferring one over the other (the old rule here) is wrong either way it's
-   * argued — reading only the folder loses the tail, reading only the
-   * fallback loses the head and produces an undecodable fragment even though
-   * the folder's prefix was fine. The two are not alternatives; together they
-   * ARE the file, in write order.
-   *
-   * `getFileHandle` without `{ create: true }` rejects with `NotFoundError`
-   * when the folder never held this name — that is treated as "this source
-   * has nothing", not rethrown; any OTHER rejection (permission revoked,
-   * handle gone — the same failures that trigger a degrade in the first
-   * place) is a real read failure and propagates. `FallbackSink.hasFile` is
-   * used instead of a speculative `readFile`+catch on that side, so an actual
-   * fallback read failure (its own `toBlob()`/`getFile()`) isn't
-   * indistinguishable from "never opened here".
+   * `getFileHandle` without `{ create: true }` rejects `NotFoundError` when
+   * the folder never held this name — treated as "this source has nothing",
+   * not rethrown; any other rejection is a real read failure and propagates.
    */
   async readFile(name: string): Promise<Blob> {
     const parts: Blob[] = [];
@@ -689,16 +546,18 @@ export class FileSystemAccessSink implements FileSink {
 
   #openFallbackFile(name: string): Promise<AppendableFile> {
     if (!this.#fallback) this.#fallback = new FallbackSink(this.#fallbackFileOpener, this.#commitOptions);
-    // NEVER pass `{ truncate: true }` here. This opens the degrade target
-    // (R7 Grenzfall), not a new recording: `SelfHealingAppendableFile.#degrade`
-    // replays the current window's `#uncommitted` bytes into whatever this
-    // returns, and a fresh recording may have already degraded onto this same
-    // fallback file earlier via an unrelated write failure — truncating would
-    // discard those already-replayed bytes out from under the replay.
-    return this.#fallback.openFile(name);
+    // `defaultFallbackFileOpener` opens by NAME only, at a fixed OPFS-root
+    // path with no per-recording uniqueness — a stale carryover from an
+    // EARLIER recording's degrade could still be there. The FIRST degrade of
+    // a name in THIS instance's lifetime truncates it; a SECOND degrade of
+    // the same name within this instance is a replay onto its own earlier
+    // degrade and must append, never truncate it away.
+    const truncate = !this.#degradedNames.has(name);
+    this.#degradedNames.add(name);
+    return this.#fallback.openFile(name, { truncate });
   }
 
-  /** Whether any file degraded to the internal fallback mid-session — for a future "here's what we saved separately" UX (not wired here). */
+  /** Whether any file degraded to the internal fallback mid-session — read by the session controller to gate the download UX. */
   get degraded(): boolean {
     return this.#fallback !== null;
   }
@@ -709,175 +568,29 @@ export class FileSystemAccessSink implements FileSink {
   }
 }
 
-// --- Directory-handle persistence (R6 continuation across reload) ------------
-//
-// A small, dedicated IndexedDB store — deliberately not mixed into
-// `sessionStore.ts` (this unit's brief). Same narrow `IDB*Like` structural
-// shim approach as `sessionStore.ts`, sized to exactly what a single-record
-// handle store needs (`put`/`get`, no indexes/cursors).
-
-interface IDBRequestLike<T> {
-  onsuccess: (() => void) | null;
-  onerror: (() => void) | null;
-  readonly result: T;
-  readonly error: unknown;
-}
-
-interface IDBObjectStoreLike {
-  put(value: unknown): IDBRequestLike<unknown>;
-  get(key: unknown): IDBRequestLike<unknown>;
-}
-
-interface IDBTransactionLike {
-  objectStore(name: string): IDBObjectStoreLike;
-  oncomplete: (() => void) | null;
-  onerror: (() => void) | null;
-  readonly error: unknown;
-}
-
-interface IDBDatabaseLike {
-  transaction(storeNames: string[], mode: 'readonly' | 'readwrite'): IDBTransactionLike;
-  createObjectStore(name: string, options: { keyPath: string }): IDBObjectStoreLike;
-  readonly objectStoreNames: { contains(name: string): boolean };
-}
-
-interface IDBOpenRequestLike extends IDBRequestLike<IDBDatabaseLike> {
-  onupgradeneeded: (() => void) | null;
-}
-
-interface IDBFactoryLike {
-  open(name: string, version: number): IDBOpenRequestLike;
-}
-
-function getIndexedDB(): IDBFactoryLike {
-  return (globalThis as unknown as { indexedDB: IDBFactoryLike }).indexedDB;
-}
-
-function promisifyRequest<T>(request: IDBRequestLike<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('directory handle store request failed'));
-  });
-}
-
-const HANDLE_DB_VERSION = 1;
-const HANDLE_STORE = 'directoryHandle';
-/** Fixed single record key — only one output folder is ever chosen at a time (R5). */
-const HANDLE_KEY = 'output-directory';
-
-export const DEFAULT_HANDLE_DB_NAME = 'meeting-recorder-output-handle';
-
-/** Persists (and retrieves) the one chosen output-directory handle across a reload. */
-export interface DirectoryHandleRepository {
-  save(handle: DirectoryHandleLike): Promise<void>;
-  load(): Promise<DirectoryHandleLike | undefined>;
-}
-
-/**
- * Real production repository. In a real browser, `DirectoryHandleLike`
- * values are structured-clonable, so this just `put()`/`get()`s the handle
- * itself — no serialization step. See file header for why that specific
- * property makes this file's own fake-indexeddb-backed test necessarily
- * narrower than a full "store a working fake handle" round-trip.
- */
-export class IndexedDbDirectoryHandleRepository implements DirectoryHandleRepository {
-  readonly #dbName: string;
-  #dbPromise: Promise<IDBDatabaseLike> | null = null;
-
-  constructor(dbName: string = DEFAULT_HANDLE_DB_NAME) {
-    this.#dbName = dbName;
-  }
-
-  #open(): Promise<IDBDatabaseLike> {
-    if (!this.#dbPromise) {
-      this.#dbPromise = new Promise((resolve, reject) => {
-        const request = getIndexedDB().open(this.#dbName, HANDLE_DB_VERSION);
-        request.onupgradeneeded = () => {
-          const db = request.result;
-          if (!db.objectStoreNames.contains(HANDLE_STORE)) {
-            db.createObjectStore(HANDLE_STORE, { keyPath: 'id' });
-          }
-        };
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error('directory handle store open failed'));
-      });
-    }
-    return this.#dbPromise;
-  }
-
-  async save(handle: DirectoryHandleLike): Promise<void> {
-    const db = await this.#open();
-    await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([HANDLE_STORE], 'readwrite');
-      tx.objectStore(HANDLE_STORE).put({ id: HANDLE_KEY, handle });
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('directory handle store save failed'));
-    });
-  }
-
-  async load(): Promise<DirectoryHandleLike | undefined> {
-    const db = await this.#open();
-    const tx = db.transaction([HANDLE_STORE], 'readonly');
-    const request = tx.objectStore(HANDLE_STORE).get(HANDLE_KEY) as IDBRequestLike<
-      { id: string; handle: DirectoryHandleLike } | undefined
-    >;
-    const record = await promisifyRequest(request);
-    return record?.handle;
-  }
-}
-
-let defaultRepository: IndexedDbDirectoryHandleRepository | null = null;
-function getDefaultRepository(): IndexedDbDirectoryHandleRepository {
-  if (!defaultRepository) defaultRepository = new IndexedDbDirectoryHandleRepository();
-  return defaultRepository;
-}
-
 // --- Router (feature-detection decides, R5/AE1/KTD7) -----------------------
 
 export interface FileSinkDependencies {
   /** Feature-detection & picker surface — defaults to `globalThis`. */
   env?: FileSystemAccessEnvLike;
-  /** Directory-handle persistence — defaults to the real IndexedDB-backed repository. */
-  repository?: DirectoryHandleRepository;
   /** Where a live-mirror file's writes go once it degrades — defaults to a real OPFS-backed fallback. */
   fallbackFileOpener?: FallbackFileOpener;
   /** Commit-window tuning (see `LiveMirrorCommitOptions`), shared by the live-mirror sink AND the fallback sink — defaults apply if omitted. */
   commitOptions?: LiveMirrorCommitOptions;
 }
 
-async function ensureReadWritePermission(dir: DirectoryHandleLike): Promise<PermissionStateLike> {
-  const current = await dir.queryPermission({ mode: 'readwrite' });
-  // Only 'prompt' is worth escalating — that's the state that means "ask the
-  // user". 'granted' needs no escalation; 'denied' means the browser won't
-  // show a prompt anyway, so asking again would be a pointless round-trip
-  // (and, per R7, should go straight to the clean fallback).
-  if (current !== 'prompt') return current;
-  return dir.requestPermission({ mode: 'readwrite' });
-}
-
 /**
  * R5's "Ordner wählen" ("choose folder"): the fresh-choice entry point.
- * Feature-detects (KTD7 — no user switch); where the API is missing, returns a
- * `FallbackSink` straight away (R7, nothing to choose). Where it's present,
- * triggers `showDirectoryPicker()` (a real user-gesture-gated call in
- * production; injected via `deps.env` in tests), persists the resulting
- * handle for the next reload (R6 continuation), and returns the live-mirror
- * sink (R6, AE1).
+ * Feature-detects (KTD7 — no user switch); where the API is missing, returns
+ * a `FallbackSink` straight away. Where it's present, triggers
+ * `showDirectoryPicker()` (injected via `deps.env` in tests) and returns the
+ * live-mirror sink. The chosen folder is not persisted across a reload.
  *
- * **`mode: 'readwrite'` is mandatory, not cosmetic** (tester bug, 2026-07-27:
- * «Failed to execute 'getFileHandle' … User activation is required to request
- * permissions»). Without the option the browser grants read access only; the
- * FIRST write (`openFile` → `getFileHandle(..., { create: true })`) then asks
- * for permission implicitly — and a permission prompt needs fresh user
- * activation (Chrome: ~5 s after the click). On the import path, decoding the
- * file sits between the file click and the first write (`importPipeline.ts`:
- * decode → `coordinator.start()`), which for a large file is longer than that
- * window: the import died with the message above. With `readwrite` the browser
- * asks once, inside the click on «Ordner wählen» ("choose folder"), where
- * activation is guaranteed to be present, and every later write is covered (as
- * a bonus, the second system prompt at recording start disappears).
- * `queryPermission`/`requestPermission` in `ensureReadWritePermission` have
- * always asked for `'readwrite'` for the same reason.
+ * `mode: 'readwrite'` is mandatory, not cosmetic: without it the browser
+ * grants read access only, and the first write then asks for permission
+ * implicitly — which needs fresh user activation that a slow import's decode
+ * step can outlast, failing the request. With `readwrite` the browser asks
+ * once, inside the picker click, where activation is guaranteed present.
  */
 export async function createFileSink(deps: FileSinkDependencies = {}): Promise<FileSink> {
   const env = deps.env ?? getGlobalEnv();
@@ -885,31 +598,5 @@ export async function createFileSink(deps: FileSinkDependencies = {}): Promise<F
     return new FallbackSink(deps.fallbackFileOpener, deps.commitOptions);
   }
   const dir = await env.showDirectoryPicker!({ mode: 'readwrite' });
-  const repository = deps.repository ?? getDefaultRepository();
-  await repository.save(dir);
-  return new FileSystemAccessSink(dir, deps.fallbackFileOpener, deps.commitOptions);
-}
-
-/**
- * R6 continuation across reload: tries to continue a previously chosen output
- * folder without re-prompting the picker. Returns `undefined` when there is
- * nothing to continue (API unavailable, or no folder was ever chosen yet in
- * this browser profile) — the caller's normal `createFileSink()` flow
- * applies in that case. Returns a `FallbackSink` (never throws) if the
- * persisted handle's permission comes back anything other than `'granted'`
- * after `queryPermission`/`requestPermission` — R7's Grenzfall.
- */
-export async function restoreFileSink(deps: FileSinkDependencies = {}): Promise<FileSink | undefined> {
-  const env = deps.env ?? getGlobalEnv();
-  if (!hasFileSystemAccess(env)) return undefined;
-
-  const repository = deps.repository ?? getDefaultRepository();
-  const dir = await repository.load();
-  if (!dir) return undefined;
-
-  const permission = await ensureReadWritePermission(dir);
-  if (permission !== 'granted') {
-    return new FallbackSink(deps.fallbackFileOpener, deps.commitOptions);
-  }
   return new FileSystemAccessSink(dir, deps.fallbackFileOpener, deps.commitOptions);
 }

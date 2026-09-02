@@ -1,6 +1,6 @@
 /**
- * Shared diarization domain types (Phase D). Kept in one small module because
- * the pipeline (`diarize.ts`), the alignment core (`align.ts`), and the
+ * Shared diarization domain types. Kept in one small module because the
+ * pipeline (`diarize.ts`), the alignment core (`align.ts`), and the
  * speaker-aware writers (`output/*`) all speak in the same "who spoke when"
  * vocabulary, and none of them should own it.
  */
@@ -15,7 +15,7 @@ export interface SpeakerTurn {
 
 /**
  * The whole-recording speaker timeline: turns sorted by `startMs`, adjacent
- * same-speaker turns already merged (`diarize.ts`). The output U17 aligns the
- * transcript against.
+ * same-speaker turns already merged (`diarize.ts`). The output alignment
+ * aligns the transcript against.
  */
 export type SpeakerTimeline = SpeakerTurn[];

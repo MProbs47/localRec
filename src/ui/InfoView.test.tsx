@@ -40,7 +40,7 @@ describe('InfoView', () => {
     expect(list!.querySelectorAll('li')).toHaveLength(3);
   });
 
-  it('the "Zurück" button calls onClose', () => {
+  it('the "Zurück" ("back") button calls onClose', () => {
     const onClose = vi.fn();
     const { getByRole } = render(<InfoView onClose={onClose} />);
     fireEvent.click(getByRole('button', { name: 'Zurück' }));

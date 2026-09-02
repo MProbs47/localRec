@@ -1,28 +1,16 @@
 /**
- * U18/U21 (SD-2/SD-3): writes the speaker-labeled `.txt`/`.srt` transcript
- * through a `FileSink` (U9), once diarization + alignment (`align.ts`) have
- * produced the whole recording's `AlignedSegment[]`.
+ * Writes the speaker-labeled `.txt`/`.srt` transcript through a `FileSink`,
+ * once diarization + alignment have produced the whole recording's
+ * `AlignedSegment[]`. A one-shot full write, not the incremental append
+ * pattern (`TxtWriter`/`SrtWriter`): diarization is post-hoc, so the entire
+ * content is known at once, into its own fixed output names
+ * (`<base>-sprecher.txt`/`.srt`).
  *
- * **Why a one-shot full write, not the incremental append pattern
- * (`TxtWriter`/`SrtWriter`).** Diarization is post-hoc (KTD13,
- * `speakerTranscript.ts`'s own header) — speaker labels only exist after
- * `stop()`, once the whole recording's segments are aligned. There is no
- * "next segment" to append as it finalizes; the entire formatted content
- * (`formatTranscriptTextWithSpeakers`/`formatSrtWithSpeakers`) is known at
- * once. These are also output file names of their own
- * (`<base>-sprecher.txt`/`.srt`, never touched by the live `<base>.txt`/`.srt`
- * writers), so a single `append()` of the complete encoded string is the
- * correct fit, not a mismatch to work around.
- *
- * **They are opened `{ truncate: true }`, because "a fresh name" was only ever
- * true the first time.** `AppendableFile` appends, and these names are fixed —
- * so every repeat write grew a SECOND complete transcript onto the end of the
- * first. Two ways to reach that, both ordinary: re-running "Sprecher erkennen"
- * on the same recording (round 5's "Neu erkennen" with a stated speaker
- * count), and a second recording annotated into the same output folder. A
- * one-shot full write of the whole document is exactly the case where
- * replacing is right: there is no earlier part of this file worth keeping,
- * because this call knows the entire content.
+ * Opened `{ truncate: true }`: these names are fixed, so a repeat write (a
+ * re-run of "Sprecher erkennen" ("identify speakers"), or a second recording into the same
+ * folder) would otherwise grow a second transcript onto the end of the
+ * first — replacing is correct since this call always knows the whole
+ * document.
  */
 import type { AlignedSegment } from '../diarization/align';
 import { formatSrtWithSpeakers, formatTranscriptTextWithSpeakers, type SpeakerNameResolver } from './speakerTranscript';
@@ -34,7 +22,7 @@ const DEFAULT_BASE_NAME = 'transkript';
 export interface WriteSpeakerTranscriptsOptions {
   /** Base file name; outputs are `<baseName>-sprecher.txt`/`.srt`. Defaults to `'transkript'`. */
   baseName?: string;
-  /** Resolves a 0-based speaker index to its display name — see `speakerTranscript.ts`. Defaults to `speakerLabel` ("Sprecher N"). */
+  /** Resolves a 0-based speaker index to its display name — see `speakerTranscript.ts`. Defaults to `speakerLabel` ("Sprecher N", "speaker N"). */
   speakerName?: SpeakerNameResolver;
 }
 
@@ -58,11 +46,16 @@ export async function writeSpeakerTranscripts(
     sink.openFile(`${base}-sprecher.srt`, { truncate: true }),
   ]);
 
-  const txt = formatTranscriptTextWithSpeakers(segments, options.speakerName);
-  const srt = formatSrtWithSpeakers(segments, options.speakerName);
+  try {
+    const txt = formatTranscriptTextWithSpeakers(segments, options.speakerName);
+    const srt = formatSrtWithSpeakers(segments, options.speakerName);
 
-  await txtFile.append(encoder.encode(txt));
-  await srtFile.append(encoder.encode(srt));
-
-  await Promise.all([txtFile.close(), srtFile.close()]);
+    await txtFile.append(encoder.encode(txt));
+    await srtFile.append(encoder.encode(srt));
+  } finally {
+    // Close both handles even when a write above rejected — otherwise a
+    // truncate-on-open sibling is left open with its swap uncommitted (and,
+    // depending on the sink, empty), rather than reaching a definite state.
+    await Promise.allSettled([txtFile.close(), srtFile.close()]);
+  }
 }

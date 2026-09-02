@@ -9,7 +9,7 @@
 import { cleanup, render, fireEvent } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { IdleScreen, DownloadingScreen, ImportingScreen, ErrorScreen } from './FirstRunScreens';
-
+import { problemOf } from '../session/problem';
 afterEach(() => {
   cleanup();
 });
@@ -40,38 +40,40 @@ describe('ImportingScreen', () => {
   });
 
   it('shows the transcribing label and the long-running reassurance past 90s', () => {
-    const { container } = render(<ImportingScreen importPhase="transcribing" importElapsedMs={95_000} />);
+    const { container } = render(
+      <ImportingScreen importPhase="transcribing" importElapsedMs={95_000} />,
+    );
     expect(container.textContent).toContain('Transkription läuft');
     expect(container.querySelector('.first-run__progress-label--note')).not.toBeNull();
   });
 
   it('omits the reassurance line before 90s', () => {
-    const { container } = render(<ImportingScreen importPhase="transcribing" importElapsedMs={1000} />);
+    const { container } = render(
+      <ImportingScreen importPhase="transcribing" importElapsedMs={1000} />,
+    );
     expect(container.querySelector('.first-run__progress-label--note')).toBeNull();
   });
 });
 
+/**
+ * Plan 009b, U3: `ErrorScreen` now takes a single `Problem`
+ * (`../session/problem.ts`) instead of five separate error props. Headline
+ * and message are derived from `problem.code` (word-identical to the old
+ * App.tsx branches this replaces — see `ErrorScreen`'s own header comment),
+ * and the code line + copy-report affordance are now UNIVERSAL (C-1),
+ * not gated on "a coded failure" any more. `vitest.setup.ts` pins the locale
+ * to 'de' for the whole suite, so expected strings are the German
+ * `problem.*`/`error.*` table entries, read as an independent oracle.
+ */
 describe('ErrorScreen', () => {
-  it('shows the retry button only when modelLoadFailed is true', () => {
+  it('shows the retry button only for a MODEL_LOAD_FAILED problem', () => {
     const onStartDownload = vi.fn();
     const { queryByRole, rerender } = render(
-      <ErrorScreen
-        errorHeadline="Modell konnte nicht geladen werden."
-        errorMessage="network error"
-        modelLoadFailed={false}
-        onStartDownload={onStartDownload}
-      />,
+      <ErrorScreen problem={problemOf('IMPORT_FAILED')} onStartDownload={onStartDownload} />,
     );
     expect(queryByRole('button', { name: 'Erneut versuchen' })).toBeNull();
 
-    rerender(
-      <ErrorScreen
-        errorHeadline="Modell konnte nicht geladen werden."
-        errorMessage="network error"
-        modelLoadFailed
-        onStartDownload={onStartDownload}
-      />,
-    );
+    rerender(<ErrorScreen problem={problemOf('MODEL_LOAD_FAILED')} onStartDownload={onStartDownload} />);
     const retry = queryByRole('button', { name: 'Erneut versuchen' });
     expect(retry).not.toBeNull();
     fireEvent.click(retry!);
@@ -79,95 +81,87 @@ describe('ErrorScreen', () => {
   });
 });
 
-/**
- * The coded-failure surface (see `ErrorScreen`'s header). What matters here is
- * that a user who cannot open DevTools can still get the report OFF the
- * machine — so the copy path and, crucially, its failure fallback are both
- * pinned down.
- */
-describe('ErrorScreen: coded failures', () => {
-  const REPORT = 'localRec audio decode report\ncode: AUDIO_DECODE_REJECTED\ncodecs: aac-lc=no';
+describe('ErrorScreen: headline/message derivation', () => {
+  it('MODEL_LOAD_FAILED with no detail: headline and message both fall back to the model-load copy', () => {
+    const { container } = render(<ErrorScreen problem={problemOf('MODEL_LOAD_FAILED')} onStartDownload={() => {}} />);
+    expect(container.querySelector('.first-run__message')?.textContent).toBe('Modell konnte nicht geladen werden.');
+    expect(container.querySelector('.first-run__error-detail')?.textContent).toBe('Modell konnte nicht geladen werden.');
+    expect(container.querySelector('.first-run__error-code')?.textContent).toBe('MODEL_LOAD_FAILED');
+  });
 
-  function renderCoded(overrides: { errorDetails?: string | null } = {}) {
-    return render(
+  it('MODEL_LOAD_FAILED with a detail shows the detail as the message line', () => {
+    const { container } = render(
+      <ErrorScreen problem={problemOf('MODEL_LOAD_FAILED', { detail: 'network error' })} onStartDownload={() => {}} />,
+    );
+    expect(container.querySelector('.first-run__error-detail')?.textContent).toBe('network error');
+  });
+
+  it('IMPORT_FAILED with no detail falls back to the localized fallback line', () => {
+    const { container } = render(<ErrorScreen problem={problemOf('IMPORT_FAILED')} onStartDownload={() => {}} />);
+    expect(container.querySelector('.first-run__message')?.textContent).toBe('Verarbeitung fehlgeschlagen.');
+    expect(container.querySelector('.first-run__error-detail')?.textContent).toBe(
+      'Audio konnte nicht verarbeitet werden',
+    );
+    expect(container.querySelector('.first-run__error-code')?.textContent).toBe('IMPORT_FAILED');
+  });
+
+  it('IMPORT_FAILED with a detail shows the detail verbatim', () => {
+    const { container } = render(
       <ErrorScreen
-        errorHeadline="Verarbeitung fehlgeschlagen."
-        errorMessage="The browser cannot decode this file’s audio codec."
-        errorCode="AUDIO_DECODE_REJECTED"
-        errorDetails={'errorDetails' in overrides ? overrides.errorDetails : REPORT}
-        modelLoadFailed={false}
-        onStartDownload={vi.fn()}
+        problem={problemOf('IMPORT_FAILED', { detail: 'some raw error message' })}
+        onStartDownload={() => {}}
       />,
     );
-  }
+    expect(container.querySelector('.first-run__error-detail')?.textContent).toBe('some raw error message');
+  });
 
-  it('shows the code, the one-line description and the copy button — and nothing else', () => {
-    const { container, getByRole } = renderCoded();
-
+  it('an AUDIO_* code gets the IMPORT_FAILED headline and its own localized one-liner as the message', () => {
+    const { container } = render(
+      <ErrorScreen problem={problemOf('AUDIO_DECODE_REJECTED')} onStartDownload={() => {}} />,
+    );
+    expect(container.querySelector('.first-run__message')?.textContent).toBe('Verarbeitung fehlgeschlagen.');
+    expect(container.querySelector('.first-run__error-detail')?.textContent).toBe(
+      'Diese Datei konnte nicht geöffnet werden, oder ihr Audio-Codec lässt sich in diesem Browser nicht dekodieren.',
+    );
     expect(container.querySelector('.first-run__error-code')?.textContent).toBe('AUDIO_DECODE_REJECTED');
-    expect(container.textContent).toContain('The browser cannot decode this file’s audio codec.');
-    expect(getByRole('button', { name: 'Copy error details' })).not.toBeNull();
-    // The report itself stays behind the button while copying still works —
-    // the display has room for about three lines.
-    expect(container.querySelector('.first-run__error-report')).toBeNull();
   });
+});
 
-  it('copies the full report verbatim and confirms it', async () => {
-    const writeText = vi.fn(() => Promise.resolve());
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
-    const { getByRole, findByRole } = renderCoded();
-
-    fireEvent.click(getByRole('button', { name: 'Copy error details' }));
-
-    expect(writeText).toHaveBeenCalledWith(REPORT);
-    expect(await findByRole('button', { name: 'Copied' })).not.toBeNull();
-  });
-
-  it('reveals the report for hand-selection when the clipboard is unavailable', async () => {
-    // Without this the one thing the screen exists for — getting the report
-    // off a locked-down machine — would be impossible on a browser with no
-    // Clipboard API.
-    // @ts-expect-error deleting an optional navigator member for this test
-    delete navigator.clipboard;
-    const { container, getByRole, findByRole } = renderCoded();
-
-    fireEvent.click(getByRole('button', { name: 'Copy error details' }));
-
-    expect(await findByRole('button', { name: 'Copy failed — select below' })).not.toBeNull();
-    expect(container.querySelector('.first-run__error-report')?.textContent).toBe(REPORT);
-  });
-
-  it('reveals the report when the clipboard write is rejected (insecure context, denied permission)', async () => {
-    Object.defineProperty(navigator, 'clipboard', {
-      value: { writeText: () => Promise.reject(new Error('denied')) },
-      configurable: true,
-    });
-    const { container, getByRole, findByRole } = renderCoded();
-
-    fireEvent.click(getByRole('button', { name: 'Copy error details' }));
-
-    await findByRole('button', { name: 'Copy failed — select below' });
-    expect(container.querySelector('.first-run__error-report')?.textContent).toBe(REPORT);
-  });
-
-  it('leaves the uncoded error screen exactly as it was — no code line, no copy button', () => {
-    const { container, queryByRole } = render(
-      <ErrorScreen
-        errorHeadline="Modell konnte nicht geladen werden."
-        errorMessage="network error"
-        modelLoadFailed={false}
-        onStartDownload={vi.fn()}
-      />,
-    );
-
+describe('ErrorScreen: problem === null (defensive)', () => {
+  it('renders an empty alert rather than crashing', () => {
+    const { getByRole, container } = render(<ErrorScreen problem={null} onStartDownload={() => {}} />);
+    expect(getByRole('alert')).toBeInTheDocument();
     expect(container.querySelector('.first-run__error-code')).toBeNull();
-    expect(queryByRole('button', { name: 'Copy error details' })).toBeNull();
+    expect(container.querySelector('.copy-report__button')).toBeNull();
   });
+});
 
-  it('omits the copy button when a code arrived without a report', () => {
-    const { container, queryByRole } = renderCoded({ errorDetails: null });
+/**
+ * The copy-report affordance (`CopyReportButton`, `../diagnostics/report.ts`).
+ * What matters here is that a user who cannot open DevTools can still get a
+ * report OFF the machine — so the copy path is pinned down at this call
+ * site. `CopyReportButton`'s own failure-fallback behavior (no Clipboard API,
+ * a rejected write) is covered once, directly, in `CopyReportButton.test.tsx`
+ * — not re-verified per caller.
+ */
+describe('ErrorScreen: the copy-report affordance', () => {
+  it('is present for every problem now (not gated on a coded failure) and copies a report carrying the code', async () => {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { getByRole, findByRole } = render(
+      <ErrorScreen
+        problem={problemOf('AUDIO_DECODE_REJECTED', { detail: 'localRec audio decode report\ncodecs: aac-lc=no' })}
+        onStartDownload={() => {}}
+      />,
+    );
 
-    expect(container.querySelector('.first-run__error-code')?.textContent).toBe('AUDIO_DECODE_REJECTED');
-    expect(queryByRole('button', { name: 'Copy error details' })).toBeNull();
+    fireEvent.click(getByRole('button', { name: 'Copy error details' }));
+
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const report = writeText.mock.calls[0][0] as string;
+    expect(report.startsWith('localRec report')).toBe(true);
+    expect(report).toContain('code: AUDIO_DECODE_REJECTED');
+    expect(report).toContain('detail: localRec audio decode report\ncodecs: aac-lc=no');
+    expect(await findByRole('button', { name: 'Copied' })).not.toBeNull();
   });
 });

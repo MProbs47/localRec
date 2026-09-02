@@ -1,45 +1,18 @@
 /**
- * U19 (IM-2) + Plan 003 U3/U4: the landing-page switch between the input
- * sources — "Lokale Aufnahme" ("local recording", the U12 one-button mic path),
- * "Datei laden" ("load file")
- * (U19 import) and, on capable browsers, "Online Meeting" (Plan 003's
- * mic+system-audio meeting mode). Purely presentational and controlled —
- * like `RecordButton`/`VuMeter`, it holds no state of its own; `App.tsx`
- * owns the `mode` value and only renders this component while `deviceState`
- * is `idle`/`ready` (before/between recordings — never mid-recording, never
- * mid-download; see `App.tsx`'s wiring comment).
+ * The landing-page switch between input sources: "Lokale Aufnahme"
+ * ("local recording") (mic only), "Online Meeting" (mic + system audio,
+ * capable browsers only), and "Datei laden" ("load file") (existing file).
+ * Purely presentational and controlled — no
+ * state of its own; `App.tsx` owns `mode` and renders this only while
+ * `deviceState` is `idle`/`ready`.
  *
- * The three names name the SOURCE directly, so the user reads what each does
- * without a legend: "Lokale Aufnahme" = only me (mic), "Online Meeting" = me
- * plus the others (mic + system audio), "Datei laden" = an existing file.
+ * "Online Meeting" is feature-gated (KTD-M3): offered only when `App.tsx`
+ * passes `meetingAvailable`; hidden, never a dead/disabled button, when not.
  *
- * **"Online Meeting" is feature-gated (KTD-M3).** System-/tab-audio capture
- * exists only on Chromium desktop, so the option is offered only when
- * `App.tsx` passes `meetingAvailable` (i.e. `canCaptureSystemAudio()`); where
- * it's false the toggle stays a clean two-way switch and the whole app is
- * fully usable — the meeting mode is simply invisible, never a dead/disabled
- * button (graceful degradation, never a blocking error).
- *
- * **Net-new element — not in the owner's device spec.**
- * That spec (§2's tokens, §3-§8's states) predates the file-import track
- * (Phase E, added 2026-07-23) and has no opinion on a mode switch. This
- * component reuses the spec's existing visual language (mono uppercase
- * labels, `--ink` hairline border, no third colour, no icon library — the
- * same restraint U12's `first-run__action`/`recovery__option` buttons use)
- * rather than inventing a new visual idiom, but its exact placement/sizing
- * is a functional placeholder, the same posture the original first-run
- * screen (now `FirstRunScreens.tsx`) shipped with before U12 gave it real
- * styling. **Flagged for the project owner's
- * design pass**, not a final look.
- *
- * **Accessibility.** `role="radiogroup"` + `role="radio"` buttons is the
- * standard exclusive-choice pattern (mirrors a native `<input type="radio">`
- * group's semantics for a screen reader without actually using radio inputs,
- * which can't be styled as a segmented control without fighting native UA
- * chrome). Plain `<button>` elements are already keyboard-operable via Tab +
- * Enter/Space with no extra wiring; ArrowLeft/ArrowRight additionally move the
- * selection across the currently-offered options (two or three), the
- * conventional roving behavior for a `radiogroup` once it has focus.
+ * `role="radiogroup"` + `role="radio"` buttons mirrors native `<input
+ * type="radio">` semantics for a screen reader without fighting native UA
+ * chrome on a segmented control. ArrowLeft/ArrowRight moves the selection
+ * across the currently-offered options, the conventional roving behavior.
  */
 import type { KeyboardEvent } from 'react';
 import { t, type StringKey } from '../i18n';

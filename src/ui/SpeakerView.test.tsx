@@ -3,7 +3,7 @@
  * U18: `SpeakerView`'s turn grouping + rename UI, proven against
  * `align.ts`'s `AlignedSegment` fixtures (no diarization model involved —
  * this component only ever sees the already-aligned result). Covers: turns
- * group consecutive same-speaker segments under the default "Sprecher N"
+ * group consecutive same-speaker segments under the default "Sprecher N" ("speaker N")
  * label; renaming a speaker relabels every one of that speaker's turns and
  * notifies `onRenameSpeaker`; an all-`null` fixture (SD-3 fallback) renders
  * with no speaker labels at all, same as a plain transcript; and an empty
@@ -26,7 +26,7 @@ const MULTI_SPEAKER_SEGMENTS: AlignedSegment[] = [
 ];
 
 describe('SpeakerView', () => {
-  it('groups consecutive same-speaker segments into turns under default "Sprecher N" labels', () => {
+  it('groups consecutive same-speaker segments into turns under default "Sprecher N" ("speaker N") labels', () => {
     const { container } = render(<SpeakerView segments={MULTI_SPEAKER_SEGMENTS} />);
 
     const turns = container.querySelectorAll('.speaker-view__turn');

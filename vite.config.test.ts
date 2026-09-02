@@ -7,12 +7,20 @@ import {
   DEV_PARITY_HEADERS,
   PREVIEW_HEADERS,
   checkBuildOutput,
+  computeBuildStamp,
   pwaOptions,
   type BuiltFile,
 } from './vite.config';
-import viteConfig from './vite.config';
+import resolveViteConfig from './vite.config';
 import { CSP_HEADER_STRING } from './src/trust/csp';
 import { KEPT_CACHE_NAMES } from './src/storage/appShellCache';
+
+// The config is a function of `command` now (KTD-E5: the build stamp's
+// `define` must differ between `vite build` and `vite`/`vite preview`), so
+// every existing assertion below resolves it for the `serve` command first —
+// none of them depend on the command, only on the static shape the function
+// returns for it.
+const viteConfig = resolveViteConfig({ command: 'serve', mode: 'development' });
 
 const repoRoot = dirname(fileURLToPath(import.meta.url));
 
@@ -279,5 +287,57 @@ describe('checkBuildOutput (vite.config.ts)', () => {
     const plugins = (viteConfig.plugins ?? []) as unknown as (MaybePlugin | MaybePlugin[])[];
     const names = plugins.flat().map((p) => (p ? p.name : undefined));
     expect(names).toContain('localrec:build-output-guard');
+  });
+});
+
+// KTD-E5: the report's build stamp — short SHA + date, so a pasted report is
+// attributable to a build. Pure precedence/fallback logic, tested directly
+// (same discipline as checkBuildOutput above); the `define` wiring itself is
+// covered by the 'build vs dev define' describe block below.
+describe('computeBuildStamp (vite.config.ts)', () => {
+  const fixedNow = () => new Date('2026-08-11T00:00:00Z');
+
+  it('prefers CF_PAGES_COMMIT_SHA when set, truncated to 7 characters', () => {
+    expect(
+      computeBuildStamp({ CF_PAGES_COMMIT_SHA: 'a1b2c3d4e5f6' }, () => {
+        throw new Error('must not call git when CF_PAGES_COMMIT_SHA is set');
+      }, fixedNow),
+    ).toBe('a1b2c3d (2026-08-11)');
+  });
+
+  it('falls back to git rev-parse when CF_PAGES_COMMIT_SHA is unset', () => {
+    expect(computeBuildStamp({}, () => 'deadbee', fixedNow)).toBe('deadbee (2026-08-11)');
+  });
+
+  it('falls back to "unknown" when git rev-parse throws (no .git directory)', () => {
+    expect(
+      computeBuildStamp(
+        {},
+        () => {
+          throw new Error('not a git repository');
+        },
+        fixedNow,
+      ),
+    ).toBe('unknown (2026-08-11)');
+  });
+
+  it('formats the date as YYYY-MM-DD only, never a full timestamp', () => {
+    const stamp = computeBuildStamp({}, () => 'abc1234', () => new Date('2026-01-02T23:59:59Z'));
+    expect(stamp).toBe('abc1234 (2026-01-02)');
+  });
+});
+
+// The dev server must not carry the build stamp at all (it shows 'dev' via
+// `src/diagnostics/build.ts`'s typeof-guard) — only `vite build` computes one.
+describe('build stamp define (vite.config.ts)', () => {
+  it('does not define __LOCALREC_BUILD__ for the dev server', () => {
+    const dev = resolveViteConfig({ command: 'serve', mode: 'development' });
+    expect(dev.define ?? {}).not.toHaveProperty('__LOCALREC_BUILD__');
+  });
+
+  it('defines __LOCALREC_BUILD__ as a JSON string for the build command', () => {
+    const build = resolveViteConfig({ command: 'build', mode: 'production' });
+    expect(build.define).toHaveProperty('__LOCALREC_BUILD__');
+    expect(() => JSON.parse(build.define!.__LOCALREC_BUILD__ as string)).not.toThrow();
   });
 });

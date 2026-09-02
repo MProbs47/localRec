@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { defineConfig, type Plugin } from 'vite';
@@ -347,7 +348,61 @@ function buildOutputGuard(outDir = 'dist'): Plugin {
   };
 }
 
-export default defineConfig({
+/** The subset of Cloudflare Pages' build environment KTD-E5 needs. */
+export interface BuildStampEnv {
+  /** Set by Cloudflare Pages, which clones shallow — wins over a local `git rev-parse` when present. */
+  CF_PAGES_COMMIT_SHA?: string;
+}
+
+/**
+ * The report's build stamp (plan 009b, KTD-E5): short SHA + build date, so a
+ * pasted report is attributable to a build. Pure — `env`, the SHA lookup and
+ * "now" are all injected, so precedence and every fallback are directly
+ * testable without a real git checkout.
+ *
+ * `CF_PAGES_COMMIT_SHA` wins when set: Cloudflare Pages' build container
+ * clones shallow, so `git rev-parse` there can see the wrong commit or none
+ * at all. Otherwise `gitShortSha()` (production: `git rev-parse --short
+ * HEAD`), wrapped by the caller in try/catch — a build without a `.git`
+ * directory (a tarball, some CI containers) must not fail over a stamp, so a
+ * thrown lookup falls back to `'unknown'`.
+ *
+ * The date is `YYYY-MM-DD` only, **never a full timestamp**: this stamp ends
+ * up in a report that gets shared, and a full timestamp is a needlessly
+ * precise data point to hand out in something pasted into a public issue.
+ */
+export function computeBuildStamp(
+  env: BuildStampEnv,
+  gitShortSha: () => string,
+  now: () => Date = () => new Date(),
+): string {
+  let sha: string;
+  if (env.CF_PAGES_COMMIT_SHA) {
+    sha = env.CF_PAGES_COMMIT_SHA.slice(0, 7);
+  } else {
+    try {
+      sha = gitShortSha();
+    } catch {
+      sha = 'unknown';
+    }
+  }
+  const date = now().toISOString().slice(0, 10);
+  return `${sha} (${date})`;
+}
+
+/** The real `git rev-parse --short HEAD` lookup — kept apart from `computeBuildStamp` so that function stays pure and testable. */
+function readGitShortSha(): string {
+  return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf-8' }).trim();
+}
+
+/**
+ * `defineConfig` takes a function here (rather than a plain object) for one
+ * reason: `command` — "is this `vite build`?" — is exactly what decides
+ * whether `__LOCALREC_BUILD__` is defined at all. The dev server must NOT
+ * define it, so `src/diagnostics/build.ts`'s `typeof`-guard falls through to
+ * `'dev'` there; only `vite build` computes a real stamp.
+ */
+export default defineConfig(({ command }) => ({
   // Cloudflare Pages serves the app from the domain root (KTD12).
   base: '/',
   plugins: [
@@ -357,4 +412,10 @@ export default defineConfig({
   ],
   server: { headers: DEV_PARITY_HEADERS },
   preview: { headers: PREVIEW_HEADERS },
-});
+  define:
+    command === 'build'
+      ? {
+          __LOCALREC_BUILD__: JSON.stringify(computeBuildStamp(process.env, readGitShortSha)),
+        }
+      : {},
+}));

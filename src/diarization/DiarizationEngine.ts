@@ -1,15 +1,11 @@
 /**
- * The swappable diarization model seam (U15, KTD1/KTD14) — the diarization
- * analogue of `transcriptionEngine.ts`'s `TranscriptionEngine`. Deliberately
- * tiny and free of any pyannote / onnxruntime / transcription specifics, so:
- *  - a plain fake can satisfy it in tests (proves substitutability, and keeps
- *    the documented sherpa-onnx fallback a local swap, not an interface change);
- *  - `diarize.ts` (U16) can drive the whole segment→embed→cluster pipeline
- *    against this contract with no model, no worker, and no GPU.
- *
- * The real implementation (segmentation via transformers.js pyannote,
- * embedding via onnxruntime-web + `features.ts` Fbank) lives behind this
- * interface; real inference is a hardware milestone, like the ASR engine's.
+ * The swappable diarization model seam (KTD1) — the diarization analogue of
+ * `transcriptionEngine.ts`'s `TranscriptionEngine`. Deliberately tiny and
+ * free of any pyannote/onnxruntime specifics, so a plain fake can satisfy it
+ * in tests and `diarize.ts` can drive the whole pipeline against this
+ * contract with no model, no worker, and no GPU. The real implementation
+ * (transformers.js pyannote segmentation, onnxruntime-web embedding) lives
+ * behind this interface; real inference is a hardware milestone.
  */
 
 /**

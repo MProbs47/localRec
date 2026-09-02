@@ -1,5 +1,13 @@
 # Debug handoff — `App.test.tsx`-Flakes unter Volllast (U1, reine Diagnose)
 
+**Hinweis (2026-09-02):** Historisches Protokoll. Die hier vermutete Grundursache — die
+Aufnahme-Uhr liess sich nicht stubben — ist seither durch Uhr-Injektion behoben
+(`src/runtime/clock.ts`, `src/App.clock.test.tsx`). Die drei hier benannten Race-Tests (#1
+double-start, #4 stop-then-start, #9 meeting double-tap) sind entfernt (Owner-Entscheid
+2026-08-15, siehe `src/App.test.tsx`-Dateikopf) — anders als teils angenommen bleibt
+`stubRequestAnimationFrame()` selbst aber im Einsatz, jetzt zusammen mit der injizierten Uhr.
+Die Session-Logik aus `App.tsx`, um die es hier ging, lebt heute in `src/session/sessionController.ts`.
+
 **Datum:** 2026-07-25 · **Status:** **DIAGNOSTIZIERT** (zwei Fehlschläge reproduziert, Ursache für
 den häufigeren mit hoher Sicherheit belegt) — **kein Fix in dieser Einheit**, siehe U2 · **Branch:**
 `feat/i18n-info-consent`

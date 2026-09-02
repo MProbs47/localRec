@@ -1,39 +1,16 @@
 /**
- * The visible UI-language switcher (KTD17, U4 part b): flag + a native
- * `<select>`, top-right corner of the header.
+ * The visible UI-language switcher (KTD17): flag + a native `<select>`,
+ * top-right corner of the header. A dropdown, not a cycle button — every
+ * language one selection away, listed by its two-letter code.
  *
- * **Owner feedback after hardware test (2026-07-26):** this used to be a
- * cycle button — one click advanced `de → en → it → fr → es → de`. Reaching
- * Spanish meant four clicks through three languages you don't read, and the
- * button's own tooltip ("Sprache wechseln zu …") ran off the right edge of
- * the viewport. It is a dropdown now: every language one selection away,
- * listed by its two-letter code (`DE`/`EN`/`IT`/`FR`/`ES`) — device lettering
- * in the housing's corner, not prose. Same `<select>`-not-custom-machinery
- * posture as `LanguageSelect` (the RECORDING language) — YAGNI, and a native
- * listbox is the only one that behaves correctly on touch and with a screen
- * reader.
+ * The flag renders as five tiny inline SVGs — no emoji (renders as plain
+ * text on Windows, this app's primary target), no external asset (a second
+ * network path this app's offline promise doesn't allow). Kept deliberately
+ * minimal — flat stripes/fields, no crests — matching this device's visual
+ * language and staying readable at the ~16px this renders at.
  *
- * The flag stays: it is the only thing that identifies the control at a
- * glance before you read it, and it renders as five tiny inline SVGs — no
- * emoji, no external asset:
- *  - Emoji flags render as plain two-letter country-code TEXT on Windows,
- *    not as flags (no flag glyphs in Windows' emoji font) — and Windows/
- *    Chrome is this app's primary target platform.
- *  - An external image asset would be a second network path in an app whose
- *    whole promise is "nothing after the model download" (CLAUDE.md). An
- *    inline SVG in the same bundle costs nothing at runtime and needs no
- *    CSP allowance.
- * Kept deliberately minimal — flat stripes/fields, no crests or coats of
- * arms — both because that IS this device's visual language (theme.css §1:
- * no gradients, no material imitation, no icon library) and because
- * anything finer is unreadable at the ~16px this renders at.
- *
- * Open interpretation call (not specified by the plan, flagged in the U4
- * report): `en`'s flag is England's St George's Cross, not the Union Jack.
- * The label next to it is "English" (a language), not "United Kingdom" (a
- * state) — a plain red-on-white cross is simpler to draw correctly at this
- * size AND sidesteps picking one single anglophone country to stand in for
- * the language.
+ * `en`'s flag is England's St George's Cross, not the Union Jack: the label
+ * is "English" (a language), not "United Kingdom" (a state).
  */
 import { setLocale, t, type Locale } from '../i18n';
 import { useLocale } from '../i18n/useLocale';
@@ -115,12 +92,9 @@ export function LocaleSwitch() {
         aria-label={label}
         onChange={(event) => handleChange(event.target.value as Locale)}
       >
-        {/* Owner feedback (2026-07-26): the two-letter code, not the spelled-out
-            language name — this is device lettering in the housing's corner
-            (`DE`/`EN`/`IT`/…, like `REC` and `IN`), and five full names made the
-            control several times wider than the flag beside it. The codes are
-            the `Locale` values themselves, so there is nothing to translate and
-            nothing that can drift out of sync with `SUPPORTED`. */}
+        {/* Two-letter code, not the spelled-out language name — device
+            lettering in the housing's corner. The codes are the `Locale`
+            values themselves, so nothing can drift out of sync with `SUPPORTED`. */}
         {SUPPORTED.map((entry) => (
           <option key={entry} value={entry}>
             {entry.toUpperCase()}

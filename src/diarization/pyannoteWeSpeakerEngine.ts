@@ -1,13 +1,11 @@
 /**
- * U15 concrete `DiarizationEngine` (KTD1/KTD14): composes the pyannote
- * segmenter (transformers.js) and the WeSpeaker embedder (onnxruntime-web)
- * behind the swappable interface `diarize.ts` consumes. The two models are
- * supplied by injected loaders (built in `diarization.worker.ts`), so this
- * composition + its combined load-progress are unit-testable without either
- * real model — real inference is the hardware milestone.
- *
- * The two models form the second, separate model set (KTD15): losing it means
- * no speaker labels, transcription untouched (SD-3).
+ * The concrete `DiarizationEngine` (KTD1): composes the pyannote segmenter
+ * (transformers.js) and the WeSpeaker embedder (onnxruntime-web) behind the
+ * swappable interface `diarize.ts` consumes. The two models are supplied by
+ * injected loaders (built in `diarization.worker.ts`), so this composition +
+ * its combined load-progress are unit-testable without either real model.
+ * The second, separate model set (KTD15): losing it means no speaker
+ * labels, transcription untouched (SD-3).
  */
 import type { DiarizationEngine, LocalSpeechSegment } from './DiarizationEngine';
 import { PyannoteSegmenter, type RunSegmentation } from './segmentation';

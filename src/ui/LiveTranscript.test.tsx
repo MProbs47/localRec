@@ -11,7 +11,7 @@
  * smoothness — that is the plan's declared manual milestone, not something
  * jsdom can prove.
  */
-import { act, StrictMode } from 'react';
+import { act } from 'react';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { LiveTranscript } from './LiveTranscript';
@@ -75,7 +75,7 @@ afterEach(() => {
   cleanup();
 });
 
-describe('LiveTranscript (U8: virtualized finalized log + independent interim line)', () => {
+describe('LiveTranscript (U8: virtualized finalized log)', () => {
   it('renders only a bounded window of DOM rows out of 40,000 stored segments (R14)', () => {
     const store = new TranscriptStore();
     seedSegments(store, 40_000);
@@ -122,59 +122,6 @@ describe('LiveTranscript (U8: virtualized finalized log + independent interim li
     });
   });
 
-  it('updates the interim line independently of the finalized log', async () => {
-    const store = new TranscriptStore();
-    seedSegments(store, 3);
-
-    const { container, rerender } = render(
-      <LiveTranscript store={store} rowHeightPx={ROW_HEIGHT_PX} interimText="hallo" />,
-    );
-
-    const finalTextsBefore = [...container.querySelectorAll('.transcript__row')].map((row) => row.textContent);
-    expect(finalTextsBefore).toEqual(['segment 0', 'segment 1', 'segment 2']);
-    expect(container.querySelector('.transcript__interim')?.textContent).toContain('hallo');
-
-    rerender(<LiveTranscript store={store} rowHeightPx={ROW_HEIGHT_PX} interimText="hallo welt" />);
-
-    // Wait one animation frame for the rAF-coalesced interim write.
-    await act(async () => {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    });
-
-    const finalTextsAfter = [...container.querySelectorAll('.transcript__row')].map((row) => row.textContent);
-    expect(finalTextsAfter).toEqual(finalTextsBefore);
-    expect(container.querySelector('.transcript__interim')?.textContent).toContain('hallo welt');
-  });
-
-  it('keeps updating the interim line under StrictMode (rAF coalescer survives the dev remount)', async () => {
-    // Regression: StrictMode's dev mount→unmount→remount cancelled the pending
-    // animation frame but left its id in the ref non-null, so the remounted
-    // effect's `if (frameRef.current !== null) return` guard blocked EVERY
-    // future frame — the interim text froze at its first value and live
-    // transcription never rendered while recording. This test fails on the
-    // pre-fix coalescer and passes once the cleanup nulls the ref.
-    const store = new TranscriptStore();
-    const { container, rerender } = render(
-      <StrictMode>
-        <LiveTranscript store={store} rowHeightPx={ROW_HEIGHT_PX} interimText="erst" />
-      </StrictMode>,
-    );
-    await act(async () => {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    });
-
-    rerender(
-      <StrictMode>
-        <LiveTranscript store={store} rowHeightPx={ROW_HEIGHT_PX} interimText="erst zweit dritt" />
-      </StrictMode>,
-    );
-    await act(async () => {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    });
-
-    expect(container.querySelector('.transcript__interim')?.textContent).toContain('erst zweit dritt');
-  });
-
   it('shows ↓ LIVE and pauses auto-scroll once the user scrolls away from the bottom, and jumping back re-enables it', () => {
     const store = new TranscriptStore();
     seedSegments(store, 30);
@@ -203,17 +150,14 @@ describe('LiveTranscript (U8: virtualized finalized log + independent interim li
     expect(container.querySelector('.transcript__live-jump')).toBeNull();
   });
 
-  it('marks the finalized log aria-live="polite" and excludes the interim line from it (§9)', () => {
+  it('marks the finalized log aria-live="polite" (§9)', () => {
     const store = new TranscriptStore();
     seedSegments(store, 2);
 
-    const { container } = render(<LiveTranscript store={store} rowHeightPx={ROW_HEIGHT_PX} interimText="läuft" />);
+    const { container } = render(<LiveTranscript store={store} rowHeightPx={ROW_HEIGHT_PX} />);
 
     const finalRegion = container.querySelector('.transcript__final');
     expect(finalRegion?.getAttribute('aria-live')).toBe('polite');
-
-    const interimLine = container.querySelector('.transcript__interim');
-    expect(interimLine?.getAttribute('aria-hidden')).toBe('true');
   });
 
   it('adds transcript--reduced-motion when prefers-reduced-motion matches, and omits it otherwise (§9)', () => {

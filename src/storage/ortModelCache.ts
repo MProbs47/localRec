@@ -1,42 +1,21 @@
 /**
- * Cache-Storage-backed byte loader for ONNX models that are handed to
- * onnxruntime-web **directly**, without transformers.js in between.
+ * Cache-Storage-backed byte loader for ONNX models handed to onnxruntime-web
+ * directly, without transformers.js in between. WeSpeaker's session is built
+ * from a URL (`InferenceSession.create(url)`), which makes ORT fetch the
+ * file itself, past transformers.js' own Cache Storage layer — so without
+ * this module, speaker detection would need the network on every run despite
+ * the Offline Promise. Handing ORT bytes instead of a URL makes the fetch
+ * (and the caching) ours.
  *
- * **Why this exists (offline measurement, 2026-07-28).** transformers.js caches
- * every file it downloads in Cache Storage on its own, which is why the Whisper
- * encoder/decoder and the pyannote segmentation model survive a reload and an
- * airplane-mode run. WeSpeaker does not go through transformers.js (it has no
- * embedding pipeline — see `diarization.worker.ts`'s header), so its session was
- * built from a *URL*: `InferenceSession.create(url)` makes ORT fetch the file
- * itself, past that caching layer. The measured consequence was that speaker
- * detection was the one feature that still needed the network after the
- * "one-time" download — the airplane-mode run transcribed fine from cache and
- * then died on `TypeError: Failed to fetch` for this single ~26 MB file.
+ * Cache Storage, not OPFS: for a ~26 MB file the recovery path is "fetch it
+ * again", so `modelCache.ts`'s heavier resumable-download machinery isn't
+ * worth a second storage mechanism next to the Cache Storage the other
+ * models already live in (see `appShellCache.ts`'s `KEPT_CACHE_NAMES`).
  *
- * Handing ORT **bytes** instead of a URL is what closes that hole: the fetch
- * becomes ours, and so does the decision to keep the result.
- *
- * **Cache Storage, not OPFS.** The heavier machinery in `modelCache.ts`
- * (resumable Range downloads, `.done` sentinels, completeness checks) earns its
- * keep for a 1.3 GB shard, where an interrupted download costs twenty minutes.
- * For a file this size the recovery path is "fetch it again", which costs
- * seconds — and a second storage mechanism next to the Cache Storage the other
- * models already live in would mean two eviction stories and two places to
- * clear. Same reason the cache name below is kept out of
- * `appShellCache.ts`'s wipe (see `KEPT_CACHE_NAMES` there).
- *
- * **A caching failure must never fail the load.** Every cache interaction is
- * best-effort: no Cache Storage at all (Node/Vitest, a locked-down webview), a
- * refused `open`, a `put` that hits the quota — each falls through to the plain
- * fetch that worked before this module existed. The one thing that DOES
- * propagate is a failed download, because there are no bytes to return then.
- * A refused `put` is logged (`console.warn`), not swallowed: silent
- * non-persistence is exactly the failure mode that cost this project a night.
- *
- * Browser surfaces come in through injected, structurally narrowed shims
- * (`OrtModelCacheDeps`, defaulting to `globalThis`) — the same discipline as
- * `modelCache.ts`'s `fetchImpl`/`storageGate` and `appShellCache.ts`'s deps, so
- * the logic here is testable in Node without Cache Storage or a real model.
+ * A caching failure must never fail the load: every cache interaction is
+ * best-effort and falls through to a plain fetch. Only a failed download
+ * propagates. A refused `put` is logged, not swallowed — silent
+ * non-persistence would quietly break the offline guarantee.
  */
 
 /**

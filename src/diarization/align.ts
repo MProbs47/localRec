@@ -1,10 +1,9 @@
 /**
- * U17 alignment core (SD-2, KTD13): attach a speaker to each finalized
- * transcript segment by maximum time-overlap with the diarization timeline.
- * Pure and model-free — the transcript's own global timestamps (Whisper's
- * native `[startMs, endMs)`, plan 002) never change; a speaker is only
- * *added*. A segment that spans a speaker boundary goes to the speaker it
- * overlaps most (by total overlapped milliseconds).
+ * Alignment core (SD-2): attach a speaker to each finalized transcript
+ * segment by maximum time-overlap with the diarization timeline. Pure and
+ * model-free — the transcript's own global timestamps never change; a
+ * speaker is only *added*. A segment that spans a speaker boundary goes to
+ * the speaker it overlaps most (by total overlapped milliseconds).
  *
  * No timeline (diarization skipped / model absent, SD-3) → every segment gets
  * `speaker: null`, and the speaker-aware writers fall straight back to their

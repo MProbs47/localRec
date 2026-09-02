@@ -1,68 +1,15 @@
 /**
- * U7 (plan 005, "architecture review; ADR-0001 continued, engine/view split")
- * — the model stack (CONTEXT.md **Engine** = Whisper transcription +
- * pyannote/WeSpeaker diarization) behind one deep module. Before this unit
- * the stack was **two worker refs** (`workerApiRef`,
- * `diarWorkerRef`/`diarWorkerApiRef`) plus **four scattered readiness
- * booleans** (`modelReady`, `modelLoadStartedRef`, `modelLoadFailed`,
- * `loadProgress`) smeared across `App.tsx`, with the *absent→downloading→
- * ready→failed* transitions open-coded in `beginModelLoad`'s
- * `setDeviceState((prev) => …)` guards. `Engine` pulls all of it behind one
- * seam, constructed once per mount (`App`'s `engineRef`, symmetric with
- * `coordinatorRef`/`liveCaptureRef`).
- *
- * Not to be confused with the per-model `WhisperEngine`/`DiarizationEngine`
- * (`src/worker/model/`, `src/diarization/`) — this `Engine` is the
- * main-thread HOST over the two model workers.
- *
- * **Scope.** Engine owns BOTH worker lifecycles (creation + teardown, one
- * place): the transcription worker is created EAGERLY (in the constructor —
- * mirrors the old mount effect's "worker wired, nothing fetched until the
- * click" posture) so `load()` can drive `initialize()` immediately; the
- * diarization worker is created LAZILY, on the first `diarizer()` call (no
- * GPU contention with the live Whisper worker, its ~30 MB model set
- * shouldn't load until actually needed — KTD15). Engine owns the
- * transcription readiness FSM + live control (`startLive`/`feedAudio`/
- * `stopLive`) + `transcribeFile` + the `final` segment stream, and exposes
- * a lazy, Comlink-adapted `diarizer()` handle. The diarization RUN
- * orchestration (decode/align/generation-guard) stays with the caller
- * (`runDiarization`, driven from `App.tsx`'s `runAnnotation`) — Engine only
- * hides the worker plumbing.
- *
- * **Readiness = source of truth (`useSyncExternalStore`).** Same
- * `subscribe`/`getSnapshot` shape as `TranscriptStore` (`src/ui/
- * transcriptStore.ts`) — an established pattern, no new infrastructure.
- * `App` reads via `useSyncExternalStore` and PROJECTS the idle/downloading/
- * error slice of its own `deviceState` from the snapshot (ADR-0001, "App
- * projiziert Zustand") rather than Engine owning any UI state itself.
- * `load()`'s idempotency latch lives INSIDE (a second call while
- * `downloading`/`ready` is a no-op — no second `initialize`); retry from
- * `failed` re-enters `downloading`.
- *
- * **Segment stream.** `onSegment(cb)` hides the raw `postMessage` channel +
- * its Comlink-coexistence subtlety (see `transcription.worker.ts`'s header)
- * behind a plain subscribe/unsubscribe pair. Engine stays PERSISTENCE-
- * IGNORANT — `App` wires the two sinks (`transcriptStore.append` +
- * `coordinator.handleFinal`) itself.
- *
- * **Stop-ordering invariant (unchanged).** `stopLive()` resolves only AFTER
- * the worker's trailing `final` block has been dispatched through
- * `onSegment` — it falls out of `stopLive` awaiting `stop()` on the SAME
+ * The model stack (CONTEXT.md **Engine** = Whisper transcription +
+ * pyannote/WeSpeaker diarization) behind one deep module — the main-thread
+ * HOST over the two model workers, distinct from the per-model
+ * `WhisperEngine`/`DiarizationEngine`. The transcription worker is created
+ * eagerly (constructor); the diarization worker lazily, on the first
+ * `diarizer()` call (no GPU contention with the live Whisper worker —
+ * KTD15). `stopLive()` resolves only after the worker's trailing `final`
+ * block reaches `onSegment` — it falls out of awaiting `stop()` on the same
  * worker whose raw `message` listener fires synchronously first (see
- * `transcription.worker.ts`'s `stop()` doc comment for exactly why). This is
- * what lets `App`'s `stopRecording` count on the last block having already
- * reached `coordinator.handleFinal` before it then calls `coordinator.stop()`.
- *
- * **Testability.** Engine creates workers via `new Worker(new URL(...),
- * {type:'module'})`, which doesn't run under Vitest — `EngineDeps` injects
- * both the worker factory and the Comlink-wrap step (mirrors
- * `RecordingCoordinator`/`LiveCapture`'s injectable-deps + private `#field`
- * discipline), with real defaults doing the actual `new Worker` +
- * `Comlink.wrap` + `addEventListener('message', …)`. `WorkerLike` is the
- * narrow structural slice of `Worker` Engine itself calls (not the ambient
- * DOM type) — a real `Worker` satisfies it for free; tests supply a fake
- * that can also DRIVE the raw message channel (call the captured listener
- * directly) to exercise `onSegment`/the stop-ordering invariant.
+ * `transcription.worker.ts`'s `stop()` doc). Workers can't run under Vitest,
+ * so `EngineDeps` injects the worker factory and Comlink-wrap step.
  */
 import * as Comlink from 'comlink';
 import type { WorkerApi, TranscriptMessage } from '../worker/transcription.worker';
@@ -73,60 +20,31 @@ import { t } from '../i18n';
 export type EngineStatus = 'absent' | 'downloading' | 'ready' | 'failed';
 
 /**
- * Stall-watchdog budget for `load()` (security audit gap 1): reset on every
- * `initialize` progress tick; only fires if this many ms pass with ZERO
- * ticks and no resolution/rejection at all — a GPU-driver deadlock that
- * hangs without ever crashing the worker (the `'error'` listener in the
- * constructor only catches a worker that dies outright, not one that's
- * merely stuck). Deliberately generous and NOT a download timeout: the
- * one-time 2.5 GB model fetch is allowed to run as long as it keeps ticking,
- * and after it completes, GPU shader/kernel compilation can legitimately run
- * a good while with no ticks at all.
+ * Stall-watchdog budget for `load()`: reset on every `initialize` progress
+ * tick; only fires after this many ms with zero ticks and no
+ * resolution/rejection — a GPU-driver deadlock that hangs without crashing
+ * the worker. Deliberately generous and NOT a download timeout: the one-time
+ * model fetch may run as long as it keeps ticking, and GPU shader/kernel
+ * compilation can legitimately run a good while with no ticks at all.
  */
 const STALL_WATCHDOG_MS = 180_000;
 
 /**
- * How long ONE ranged diarization step (segment + embed a range, or the final
- * clustering) may go without answering before it is called stuck (plan 011,
- * U11 step 4 / R20). The diarization worker had neither an error listener nor a
- * watchdog, so a crash or a GPU-driver deadlock left the speaker step spinning
- * its dots indefinitely — which, over a three-hour run, is indistinguishable
- * from "still working".
- *
- * **This value is provisional and deliberately generous.** A watchdog that
- * fires during healthy work is worse than none, and the honest per-range figure
- * comes from the owner's 4 h measurement, which has not happened yet. At the
- * measured ~8 min of speaker work per recorded hour, a 600 s range's segment +
- * embed step is a couple of minutes; 15 minutes leaves a large multiple of that
- * as headroom. Narrow it once the measurement exists — do not widen it to
- * silence a real stall.
+ * How long ONE ranged diarization step (segment + embed a range) may go
+ * without answering before it is called stuck (R20). Provisional and
+ * deliberately generous — a watchdog firing during healthy work is worse
+ * than none. Narrow it once real-hardware measurement exists; do not widen
+ * it to silence a real stall.
  */
 const DIARIZATION_STEP_WATCHDOG_MS = 900_000;
 
 /**
  * How long the FINAL whole-recording clustering step (`finishDiarization`,
- * KTD6) may go without answering before it is called stuck. Split out from
- * `DIARIZATION_STEP_WATCHDOG_MS` after a code review on the watchdog above
- * (plan 011, U11 follow-up): that budget's doc comment reasons only about ONE
- * per-range segment+embed step, but `#watchDiarization` was wrapping
- * `finishDiarization` in the SAME budget, and clustering is not "one step" —
- * it is O(segments²) or worse over the WHOLE recording's segments at once. A
- * container measurement at 4000 segments put clustering alone at ~25 s, and
- * the shape of the algorithm means that number grows roughly cubically with
- * segment count, not linearly — a long meeting can plausibly need far more
- * than one per-range step ever does. Reusing the per-range budget for it was
- * never obviously right; it happened to still be generous enough not to have
- * fired yet, not because anyone had reasoned it through for this shape of
- * work.
- *
- * **This value is provisional and deliberately generous, same posture as
- * `DIARIZATION_STEP_WATCHDOG_MS`.** A watchdog that fires during healthy work
- * is worse than none, and the honest figure — for clustering specifically,
- * at the owner's real recording lengths and segment counts — comes from the
- * owner's 4 h device measurement, which has not happened yet. Until then this
- * is set well above the one measured data point (25 s at 4000 segments) to
- * leave room for the cubic growth at longer recordings. Narrow it once the
- * measurement exists — do not widen it to silence a real stall.
+ * KTD6) may go without answering before it is called stuck. Its own,
+ * larger budget: clustering is O(segments²) or worse over the whole
+ * recording, not "one step" like `DIARIZATION_STEP_WATCHDOG_MS`. Provisional
+ * and deliberately generous, same posture as that constant — narrow once
+ * real-hardware measurement exists, do not widen to silence a real stall.
  */
 const DIARIZATION_FINISH_WATCHDOG_MS = 1_800_000;
 
@@ -140,8 +58,7 @@ export interface EngineSnapshot {
 type Listener = () => void;
 
 /**
- * The lazily-created, Comlink-adapted diarization handle — the exact shape
- * `App.tsx`'s `runAnnotation` used to build inline around the raw
+ * The lazily-created, Comlink-adapted diarization handle around the raw
  * `DiarizationWorkerApi` remote (`initialize` plus the ranged trio, with the
  * transfer/proxy already applied). Returned by `diarizer()`.
  */
@@ -166,7 +83,7 @@ export interface EngineDeps {
   createDiarizationWorker?: () => WorkerLike;
   /** Wraps the diarization worker's Comlink control channel. Defaults to `Comlink.wrap<DiarizationWorkerApi>`. */
   wrapDiarizationApi?: (worker: WorkerLike) => Comlink.Remote<DiarizationWorkerApi>;
-  /** Reports whether the browser has WebGPU at all (security audit gap 2) — checked at the very top of `load()`, before the worker is even asked to `initialize()`. Defaults to reading `navigator.gpu`, guarded behind `typeof navigator` since Engine's own test suite runs under `environment: 'node'` (no DOM globals). */
+  /** Reports whether the browser has WebGPU at all — checked at the top of `load()`, before the worker is asked to `initialize()`. Defaults to reading `navigator.gpu`, guarded by `typeof navigator` since Engine's own test suite runs under `environment: 'node'`. */
   hasWebGpu?: () => boolean;
   /** How long one diarization step may go unanswered before it is called stuck; defaults to `DIARIZATION_STEP_WATCHDOG_MS`. Injected so a test need not wait fifteen minutes. */
   diarizationWatchdogMs?: number;
@@ -201,8 +118,9 @@ function defaultHasWebGpu(): boolean {
  * (`engineRef`) and reused across recordings/imports/annotations for the
  * whole component lifetime; both workers die with the page. `dispose()` is
  * the explicit teardown for owners OUTSIDE a component (tests) — App
- * deliberately does NOT call it from an effect cleanup (see `App.tsx`'s
- * `onSegment` effect and the "model load stuck at 0 %" hang it fixes).
+ * deliberately does NOT call it from an effect cleanup — doing so caused the
+ * "model load stuck at 0 %" hang (see the `onSegment` wiring in
+ * `sessionController.ts`).
  */
 export class Engine {
   readonly #createDiarizationWorker: () => WorkerLike;
@@ -223,30 +141,16 @@ export class Engine {
   readonly #diarizationWatchdogMs: number;
   readonly #diarizationFinishWatchdogMs: number;
   /**
-   * Tracks the WORKER, not the caller (P1 follow-up to R20's watchdog — code
-   * review on plan 011, U11). `true` from the moment a watched diarization
-   * call is handed to the worker until the UNDERLYING Comlink promise
-   * actually settles — deliberately NOT until `#watchDiarization`'s watchdog
-   * gives up and rejects. The bug this closes: `App.tsx`'s `runAnnotation`
-   * clears its own `annotationInFlightRef` in a `finally`, so the moment the
-   * watchdog rejected, the UI considered itself free to retry — and a retry
-   * called `beginRangedDiarization` again on the SAME worker while the FIRST
-   * call was, as far as the worker knows, still running. Two ranged-diarizer
-   * passes sharing one ORT session is exactly the kind of concurrent-access
-   * bug `annotationInFlightRef`'s own comment ("no concurrent passes on one
-   * ORT session") exists to prevent — the watchdog had quietly reopened it.
-   * `beginRangedDiarization` below is the enforcement point: it is the one
-   * call that starts a NEW run (`App.tsx` never calls it mid-run), so gating
-   * only it is enough to stop a second run from starting on a worker still
-   * busy with an abandoned first one.
-   *
-   * Only `#watchDiarization`'s own `call.then`/`call.catch` handlers clear
-   * this (both branches), plus `#onDiarizationError`'s crash-triggered
-   * `fail()` (a crash is just as definitive a "no more answers coming"
-   * signal as a real settlement). The watchdog's timeout branch calls
-   * `settle()` DIRECTLY, bypassing `fail()`, specifically so it does NOT
-   * clear this flag — seeing `#watchDiarization`'s doc comment for why that
-   * asymmetry is deliberate, not an oversight.
+   * Tracks the WORKER, not the caller: `true` from the moment a watched
+   * diarization call is handed to the worker until the UNDERLYING Comlink
+   * promise actually settles — deliberately NOT until `#watchDiarization`'s
+   * watchdog gives up and rejects, or a caller retry could start a second
+   * run on a worker still busy with an abandoned first one (two ranged-
+   * diarizer passes cannot share one ORT session). `beginRangedDiarization`
+   * is the sole enforcement point since it is the only call that starts a
+   * new run. Cleared by `#watchDiarization`'s own settle handlers, by
+   * `#onDiarizationError`'s `fail()`, and by the watchdog's timeout branch
+   * via `#recreateDiarizationWorker`.
    */
   #diarizationBusy = false;
 
@@ -257,17 +161,18 @@ export class Engine {
   readonly #listeners = new Set<Listener>();
   readonly #segmentListeners = new Set<(message: TranscriptMessage) => void>();
 
-  // Stall-watchdog state for the CURRENT `load()` call (security audit gap
-  // 1). Instance-level (not a `load()`-local closure) so `#onError` — a
-  // worker crash can land at any time, including mid-load — can reach in and
-  // tear both down: a dead worker's `initialize()` promise never settles, so
-  // without this a crash mid-load would leave the stall timer armed for
-  // `STALL_WATCHDOG_MS` past the crash (a leaked timer) and, if the timer
-  // later fired, silently overwrite the crash's `failed` status. `#loadSettled`
-  // starts `true` (no load in flight); `load()` flips it `false` for the
-  // duration of one `initialize()` round-trip.
+  // Stall-watchdog state for the CURRENT `load()` call. Instance-level (not a
+  // `load()`-local closure) so `#onError` can reach in and tear both down
+  // when a worker crash lands mid-load: without this, a dead worker's
+  // `initialize()` promise never settles, leaking the stall timer and
+  // letting it later fire and silently overwrite the crash's `failed`
+  // status. `#loadSettled` starts `true`; `load()` flips it `false` for one
+  // `initialize()` round-trip.
   #loadSettled = true;
   #stallTimer: ReturnType<typeof setTimeout> | undefined;
+
+  /** `feedAudio` fires once per PCM chunk — logs at most once per live session, so a wedged/dead worker doesn't spam the console per-chunk. Reset at the start of each `startLive()`. */
+  #feedAudioErrorLogged = false;
 
   constructor(deps: EngineDeps = {}) {
     this.#createDiarizationWorker = deps.createDiarizationWorker ?? defaultCreateDiarizationWorker;
@@ -354,16 +259,12 @@ export class Engine {
    * Drives the transcription readiness FSM: `absent`/`failed` →
    * `downloading` → `ready` (or → `failed` with `error` set, un-latching so a
    * later call can retry). IDEMPOTENT: a no-op while already `downloading`/
-   * `ready` — no second `initialize()` fires. Fire-and-forget (mirrors the
-   * old `beginModelLoad`); callers observe progress via `subscribe`/
+   * `ready`. Fire-and-forget; callers observe progress via `subscribe`/
    * `getSnapshot`, not this call's return.
    *
-   * Two upfront/ongoing guards (security audit):
-   * - **WebGPU precheck** (gap 2): checked before the worker is asked to do
-   *   anything — a browser with no WebGPU at all would otherwise fail deep
-   *   inside the pipeline build, after wasting the user's time (and possibly
-   *   bandwidth) on a download that could never succeed.
-   * - **Stall watchdog** (gap 1): see `STALL_WATCHDOG_MS`'s doc comment.
+   * WebGPU is prechecked before the worker is asked to do anything — a
+   * browser with no WebGPU would otherwise fail deep inside the pipeline
+   * build after wasting a download. See `STALL_WATCHDOG_MS` for the timeout.
    */
   load(): void {
     if (this.#status === 'downloading' || this.#status === 'ready') return;
@@ -409,9 +310,20 @@ export class Engine {
 
   // ───────────────────────────── Live control ──────────────────────────────
 
-  /** Begins a new live pseudo-live block session. No-op if one is already running (mirrors `WorkerApi.start`). `language`: Whisper code (`'auto'` is a legacy sentinel that ends up as English — see `TranscribeOptions.language`). */
+  /**
+   * Begins a new live pseudo-live block session. No-op if one is already running (mirrors `WorkerApi.start`). `language`: Whisper code (`'auto'` is a legacy sentinel that ends up as English — see `TranscribeOptions.language`).
+   *
+   * A failed `start()` is caught and published through the same `'failed'`
+   * status `load()` uses, so the engine never looks alive while hearing
+   * nothing.
+   */
   startLive(language?: string): void {
-    void this.#transcriptionApi.start(language);
+    this.#feedAudioErrorLogged = false; // fresh session, fresh right to log its first failure
+    this.#transcriptionApi.start(language).catch((error: unknown) => {
+      // eslint-disable-next-line no-console
+      console.error('[engine] startLive failed:', error);
+      this.#publish({ status: 'failed', error: error instanceof Error ? error.message : String(error) });
+    });
   }
 
   /**
@@ -419,9 +331,17 @@ export class Engine {
    * session; hides the `Comlink.transfer`. A bound instance field (stable
    * identity, like `LiveCapture#getLevel`) so `liveCapture.start({ onPcm:
    * engine.feedAudio })` never needs a fresh closure per render.
+   *
+   * This fires once per audio chunk, so logging every failure would spam
+   * the console; `#feedAudioErrorLogged` caps it at one line per session.
    */
   feedAudio = (chunk: Float32Array): void => {
-    void this.#transcriptionApi.feedAudio(Comlink.transfer(chunk, [chunk.buffer]));
+    this.#transcriptionApi.feedAudio(Comlink.transfer(chunk, [chunk.buffer])).catch((error: unknown) => {
+      if (this.#feedAudioErrorLogged) return;
+      this.#feedAudioErrorLogged = true;
+      // eslint-disable-next-line no-console
+      console.error('[engine] feedAudio failed (further failures this session are suppressed):', error);
+    });
   };
 
   /**
@@ -451,30 +371,14 @@ export class Engine {
 
   /**
    * Pulls the ~40 MB diarization model set down as soon as transcription is
-   * ready, so "after the one-time download the app needs no network" holds for
-   * the WHOLE app — not just transcription.
+   * ready, so the Offline Promise holds for the WHOLE app, not just
+   * transcription — without this, the first "detect speakers" press after
+   * going offline would hit a raw network error.
    *
-   * The hole this closes: the diarization models used to load on the FIRST
-   * "detect speakers" press. Someone who did the airplane-mode proof —
-   * download, go offline, record, transcribe — and only then asked for
-   * speakers got a raw network error, with no way to guess that the fix is
-   * "go online once". The promise had an asterisk nobody had written down.
-   * 40 MB on top of ~1.5 GB is 2.7 %: cheaper than the asterisk.
-   *
-   * **Deliberately does not gate readiness.** It fires AFTER `#finishLoad`
-   * publishes `ready`, and a failure is swallowed with an info log. An
-   * optional feature must never keep the app from starting, and it must never
-   * turn an HF hiccup into a dead app (SD-3). The lazy path in
-   * `diarizationRun.ts` stays exactly as it was and remains the fallback: if
-   * this prefetch failed, the first "detect speakers" run downloads as before.
-   *
-   * Accepted trade-off: if the user starts recording within the few seconds
-   * this takes, the download and the ORT session build share CPU with live
-   * transcription. Whisper runs on the GPU and its live driver answers
-   * pressure by lowering the block rate rather than dropping audio, so the
-   * worst case is a slightly late first block — against a guarantee that
-   * holds every time. Building the session here also makes the first real
-   * diarization run start faster.
+   * Deliberately does not gate readiness: fires AFTER `#finishLoad`
+   * publishes `ready`, and a failure is swallowed with an info log (SD-3 —
+   * an optional feature must never keep the app from starting). The lazy
+   * path in `diarizationRun.ts` remains the fallback if this prefetch fails.
    */
   #prefetchDiarizationModels(): void {
     if (this.#diarizationPrefetched) return;
@@ -497,29 +401,24 @@ export class Engine {
   // ───────────────────────────── Diarization (lazy) ────────────────────────
 
   /**
-   * The lazily-created, Comlink-adapted diarization handle — replaces
-   * `getDiarWorkerApi` + the inline adapter `runAnnotation` used to build
-   * around it. Creates the diarization worker on the FIRST call (never
-   * during recording — KTD15, no GPU contention with the live Whisper
-   * worker); every later call returns the same handle. The diarization RUN
-   * orchestration (decode/align/generation-guard) stays with the caller.
+   * The lazily-created, Comlink-adapted diarization handle. Creates the
+   * diarization worker on the FIRST call (never during recording — KTD15,
+   * no GPU contention with the live Whisper worker); every later call
+   * returns the same handle. The diarization RUN orchestration
+   * (decode/align/generation-guard) stays with the caller.
    *
-   * No stall watchdog here (security audit gap 1 asked us to consider it
-   * "if trivial"): unlike transcription's `load()`, Engine doesn't own a
-   * readiness FSM for diarization at all — `initialize()` is just handed
-   * back to the caller (`diarizationRun.ts`), which awaits it directly. Engine
-   * never sees that promise settle, so it has no hook to arm/clear a timer
-   * around it without inventing new diarization-status plumbing — not a
-   * few-line addition, so left out (YAGNI).
+   * No stall watchdog here: unlike transcription's `load()`, Engine doesn't
+   * own a readiness FSM for diarization — `initialize()` is handed back to
+   * the caller (`diarizationRun.ts`), which awaits it directly, so Engine
+   * never sees that promise settle.
    */
   diarizer(): Diarizer {
     if (!this.#diarizer) {
       const worker = this.#createDiarizationWorker();
       this.#diarizationWorker = worker;
-      // A worker that dies outright used to be silent here: no `'error'`
-      // listener existed, so the pending Comlink promise simply never settled
-      // and the speaker step span forever (R20). The rejection below is what
-      // turns that into a message.
+      // Without an `'error'` listener a worker that dies outright is silent:
+      // the pending Comlink promise never settles and the speaker step spins
+      // forever (R20). The rejection below turns that into a message.
       worker.addEventListener('error', this.#onDiarizationError);
       const remote = this.#wrapDiarizationApi(worker);
       this.#diarizer = {
@@ -532,10 +431,10 @@ export class Engine {
         // worker still busy with an abandoned first one.
         beginRangedDiarization: (options) => {
           if (this.#diarizationBusy) {
-            // Localised, like `annotation.stalled` below: `App.tsx` puts a
-            // failed speaker pass's message straight on screen through
-            // `annotationError`, so an English sentence here reaches a German
-            // (or French, or Italian…) user unfiltered.
+            // Localised, like `annotation.stalled` below: a failed speaker
+            // pass's message goes straight on screen (`annotationProblem` →
+            // `StoppedScreen`), so an English sentence here would reach a
+            // German (or French, or Italian…) user unfiltered.
             return Promise.reject(new Error(t('annotation.workerBusy')));
           }
           return this.#watchDiarization(remote.beginRangedDiarization(options), this.#diarizationWatchdogMs);
@@ -570,43 +469,23 @@ export class Engine {
   }
 
   /**
-   * Stops the abandoned work after a stall (P1 follow-up to R20, plan 011
-   * U11 code review) by terminating the wedged worker outright and dropping
-   * BOTH cached handles, so the next `diarizer()` call builds a brand-new
-   * worker instead of reusing the one that just failed to answer within
-   * `#diarizationWatchdogMs`/`#diarizationFinishWatchdogMs`. Racing the call
-   * against a timer (the original R20 fix) only ever stopped the CALLER from
-   * waiting — the Comlink call itself is not cancellable, so the worker kept
-   * computing, and `diarizer()`'s "construct once, reuse for the Engine's
-   * whole lifetime" caching (by design, for the ordinary case) meant every
-   * retry after ONE stall re-entered the exact same wedged worker and was
-   * doomed to fail identically. This is what actually stops that: a fresh
-   * worker for whatever tries next.
+   * Stops the abandoned work after a stall by terminating the wedged worker
+   * and dropping BOTH cached handles, so the next `diarizer()` call builds a
+   * fresh worker instead of reusing one that just failed to answer. The
+   * Comlink call itself is not cancellable — the worker keeps computing —
+   * so without this, every retry after one stall would re-enter the same
+   * wedged worker and fail identically.
    *
-   * **This is also where `#diarizationBusy` is cleared, and that is
-   * deliberate.** The flag exists for exactly one reason: never run two
-   * inferences against one live ORT session. `terminate()` ends the worker's
-   * execution context outright, so once it has run there is no second session
-   * left to collide with — killing the worker is precisely what makes a retry
-   * safe again, and it is why this method exists at all.
+   * Also clears `#diarizationBusy` here, deliberately: that flag exists so
+   * two inferences never run against one live ORT session, and `terminate()`
+   * ends the worker's execution context outright, so there is no session
+   * left to collide with — leaving the flag set would mean one stall
+   * refuses speaker detection for the rest of the page's life, since the
+   * abandoned promise never settles to clear it.
    *
-   * A first version kept the flag set here, reasoning that `terminate()` sends
-   * no closing message so nothing can *prove* the in-flight GPU/WASM work
-   * stopped. That is right about the proof and wrong about the consequence:
-   * the abandoned Comlink promise can then never settle, so nothing would ever
-   * clear the flag, and ONE stall would refuse speaker detection for the rest
-   * of the page's life. Trading "a retry against a wedged worker" for "no
-   * retry at all, ever" is not a safety improvement — it is the same defect
-   * wearing a politer message.
-   *
-   * Any OTHER step still parked in `#diarizationInFlight` at this point
-   * (concurrent watched calls — today's callers only ever run one at a time,
-   * so this is belt-and-suspenders, not a reachable path) IS failed
-   * immediately via `#failAllDiarizationInFlight`, the same as a worker
-   * crash: unlike the timed-out call, those have no timer/promise of their
-   * own reasoning about this specific worker's death, so there is nothing to
-   * wait on — the worker dying now is already all the information they will
-   * ever get.
+   * Any OTHER step still parked in `#diarizationInFlight` (belt-and-
+   * suspenders — today's callers run only one at a time) is failed
+   * immediately too, the same as a worker crash.
    */
   #recreateDiarizationWorker(): void {
     const worker = this.#diarizationWorker;
@@ -676,7 +555,10 @@ export class Engine {
     this.#diarizationWorker = null;
     this.#diarizer = null;
     // A disposed engine must not leave a caller waiting on a worker that is
-    // gone — the same reason the crash listener exists.
-    this.#onDiarizationError(new Event('error'));
+    // gone — fail every in-flight step with a localized message. Deliberately
+    // NOT routed through #onDiarizationError: that path reads event.message,
+    // which is undefined for a plain Event, and would reject every caller
+    // with the generic untranslated fallback.
+    this.#failAllDiarizationInFlight(new Error(t('annotation.workerRecreated')));
   }
 }

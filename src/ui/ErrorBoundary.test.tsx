@@ -68,4 +68,33 @@ describe('ErrorBoundary', () => {
 
     vi.unstubAllGlobals();
   });
+
+  /**
+   * Plan 009b, U3: the fallback now reports `APP_CRASHED` with a build stamp
+   * — its visible identity (C-1) and, via the copy button, the same
+   * generalized report shape every other error surface produces
+   * (`formatProblemReport`, `../diagnostics/report.ts`). `buildStamp` is
+   * `'dev'` under vitest (no real `vite build`, see `../diagnostics/build.ts`).
+   */
+  it('shows APP_CRASHED and the build stamp, and the copy button stays functional', async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+
+    render(
+      <ErrorBoundary onError={() => {}}>
+        <Boom message="boom" />
+      </ErrorBoundary>,
+    );
+
+    expect(screen.getByText('APP_CRASHED · dev')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button'));
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const report = writeText.mock.calls[0][0] as string;
+    expect(report).toContain('code: APP_CRASHED');
+    expect(report).toContain('build: dev');
+    await screen.findByText('Copied');
+
+    vi.unstubAllGlobals();
+  });
 });

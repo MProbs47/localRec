@@ -1,45 +1,25 @@
 /**
  * Cosine-distance agglomerative clustering (average linkage) — the pure,
- * model-free core of U16 (SD-1, KTD13/KTD14). Groups per-segment speaker
- * embeddings into global speakers with no model, no worker, no GPU, so the
- * whole grouping behaviour is unit-testable with synthetic vectors
- * (`clustering.test.ts`).
+ * model-free core of speaker grouping (SD-1). Groups per-segment speaker
+ * embeddings into global speakers, unit-testable with synthetic vectors.
  *
- * Cost at long-recording scale (plan 011 KTD14/R21): the pairwise distance
- * matrix is a single flat `Float32Array`, and merged distances are updated by
- * the exact Lance-Williams formula rather than recomputed from members. Both
- * are cost changes only — the labels are identical either way.
+ * Complexity: the per-merge closest-pair search scans all active cluster
+ * pairs, so the merge loop is O(n²) per merge and Θ(n³) overall — the flat
+ * `Float32Array` distance matrix and the Lance-Williams update are constant-
+ * factor wins, not a complexity-class change. This module's own memory
+ * ceiling is ~11 000 segments (n²×4 B ≈ 500 MB for the flat matrix), where
+ * cubic growth would start to make the merge loop's complexity class, not
+ * just its constant, matter — that is the number that would justify a
+ * nearest-neighbour-chain algorithm (deliberately not built here).
  *
- * What this did NOT change, corrected after a review caught the file
- * previously overclaiming it here: the per-merge closest-pair search still
- * scans all active cluster pairs, so the merge loop is still O(n²) per merge
- * and Θ(n³) overall — Lance-Williams only took the PER-MERGE linkage update
- * from a rescan of both clusters' members (up to O(n) each) to O(1) matrix
- * reads plus an O(n) distance-row update, which is a large constant-factor
- * win, not a change of complexity class. Measured in this container: n=1000 →
- * 345 ms, n=2000 → 2836 ms, n=4000 → 25483 ms (8.2× then 9.0× per doubling —
- * clean cubic growth), against 4583 ms and 50220 ms at n=1000/2000 for the
- * pre-change implementation — roughly 13–18× faster at the same n, not a
- * different curve. A nearest-neighbour-chain algorithm would bring the whole
- * loop to true O(n²) and was deliberately NOT built here: the decision was to
- * measure before optimizing further, because 25 s inside a recording that
- * takes ~3 h to transcribe is noise. The number that WOULD justify revisiting
- * it: this module's own stated memory ceiling is ~11 000 segments (n²×4 B ≈
- * 500 MB for the flat matrix, see the allocation comment below), and cubic
- * growth from the measurements above puts the merge loop at that size around
- * 9 minutes — that is the regime where the chain algorithm's complexity
- * class, not just its constant, would start to matter.
- *
- * Two stopping modes (KTD14 "Auto-Zahl per Schwellwert ODER bekannte Zahl"):
+ * Two stopping modes:
  *  - `auto`: keep merging the two closest clusters until the closest pair's
- *    average-linkage cosine distance exceeds `distanceThreshold` (tighter
- *    threshold → more speakers). This is the default a caller uses when the
- *    speaker count is unknown.
+ *    average-linkage cosine distance exceeds `distanceThreshold` — the
+ *    default when the speaker count is unknown.
  *  - `fixed`: keep merging until exactly `k` clusters remain.
  *
- * Labels returned are 0-based and assigned by first appearance (the cluster
- * containing the smallest original index gets 0, the next new one 1, …), so
- * the output is deterministic and stable regardless of internal merge order.
+ * Labels returned are 0-based and assigned by first appearance, so the
+ * output is deterministic regardless of internal merge order.
  */
 
 export type ClusterOptions =
@@ -131,13 +111,11 @@ export function clusterEmbeddings(embeddings: readonly Float32Array[], options: 
   if (n === 0) return [];
   if (n === 1) return [0];
 
-  // The symmetric pairwise distance matrix, flat (KTD14/R21): ONE
-  // `Float32Array` of n² entries indexed `i * n + j`, not n JS arrays of
-  // doubles — half the bytes and none of the per-row object overhead. At 4 B an
-  // entry it costs ~64 MB at 4000 segments (a 4 h recording) and reaches 500 MB
-  // at roughly 11 000, which is the stated ceiling for this term. It is also
-  // the CLUSTER distance matrix: row/column `i` holds the current cluster
-  // represented by `i`, kept up to date by the Lance-Williams update below.
+  // The symmetric pairwise distance matrix, flat: ONE `Float32Array` of n²
+  // entries indexed `i * n + j`, not n JS arrays of doubles — half the bytes,
+  // no per-row object overhead. Reaches 500 MB around 11 000 segments, the
+  // stated ceiling. Also the CLUSTER distance matrix: row/column `i` holds
+  // the current cluster represented by `i`, kept up to date by Lance-Williams.
   const dist = new Float32Array(n * n);
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
@@ -420,10 +398,9 @@ function relabelByFirstAppearance(raw: readonly number[]): number[] {
 }
 
 /**
- * What the two decisions inside `clusterWithDurationGuard` actually saw. Purely
- * observational — three hardware rounds were spent guessing whether a collapsed
- * speaker count came from phase 1 (clusters never separated) or from the share
- * floor (a real speaker folded away), which these numbers answer outright.
+ * What the two decisions inside `clusterWithDurationGuard` actually saw —
+ * purely observational, so a collapsed speaker count can be traced to phase 1
+ * (clusters never separated) or the share floor (a real speaker folded away).
  */
 export interface ClusterDiagnostics {
   /** Total segments, and how many cleared `minReliableDurationMs` to take part in phase 1. */
@@ -449,7 +426,7 @@ export interface DurationGuardedClusterOptions {
    * transfer to this pipeline: it was tuned for pyannote's dense segmentation
    * (hundreds of regions), while phase 1 here sees only the reliable subset —
    * a few dozen segments — so an absolute floor deleted real minority speakers
-   * on short recordings (hardware test 01).
+   * on short recordings.
    * A SHARE scales with the recording instead: a genuine second voice in a
    * 2-speaker conversation holds tens of percent, while a cluster split off a
    * handful of oddly-embedded segments holds a few. Duration-weighted, not
@@ -458,19 +435,18 @@ export interface DurationGuardedClusterOptions {
    */
   minSpeakerShare?: number;
   /**
-   * The speaker count the USER stated (they usually know it — hardware test
-   * 01 round 5). When set, it overrides both automatic count decisions: the
-   * share floor (`minSpeakerShare` is skipped — a quiet real speaker must
-   * survive when the user said they exist) and, when the threshold cut finds a
-   * different count, the reconciliation below.
+   * The speaker count the USER stated (they usually know it). When set, it
+   * overrides both automatic count decisions: the share floor
+   * (`minSpeakerShare` is skipped — a quiet real speaker must survive when
+   * the user said they exist) and, when the threshold cut finds a different
+   * count, the reconciliation below.
    *
    * Deliberately NOT implemented as plain agglomerative-to-k
    * (`ClusterOptions`'s `fixed` mode): merging until k remain merges by
-   * closest pair, and two real voices (average distance ~0.6 on hardware) are
-   * closer to each other than a far-off artifact cluster (~0.85+) — so
-   * fixed-k=2 would happily produce [both-voices-merged, artifact] and label
-   * it "Sprecher 1/2". Instead the natural threshold cut runs first and the
-   * count only CORRECTS it:
+   * closest pair, and two real voices are typically closer to each other
+   * than a far-off artifact cluster — so fixed-k=2 would happily produce
+   * [both-voices-merged, artifact]. Instead the natural threshold cut runs
+   * first and the count only CORRECTS it:
    *  - too many clusters → fold the smallest (by reliable speech time) into
    *    its nearest neighbour until k remain — artifacts hold little time, so
    *    they fold first;

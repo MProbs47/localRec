@@ -1,8 +1,4 @@
-/**
- * U8: formatting helpers used across the device's footer/screens — moved
- * out of `App.tsx` verbatim (the presentation-extraction unit of the
- * recording-session aggregate refactor).
- */
+/** Formatting helpers used across the device's footer/screens. */
 import { t } from '../i18n';
 
 /** mm:ss / HH:MM:SS recording timer (§4/§8), always zero-padded. */
@@ -26,11 +22,10 @@ export function formatElapsedShort(ms: number): string {
 }
 
 /**
- * Human-readable crashed-session length for the recovery headline (§8),
- * e.g. "1H 23MIN". `H`/`MIN` come from `format.hours`/`format.minutes` —
- * extracted for key-completeness (every locale must supply them) but
- * deliberately NOT translated (device-label characters, Owner decision on
- * plan open point 4): they read identically in all five tables.
+ * Human-readable crashed-session length for the recovery headline, e.g.
+ * "1H 23MIN". `H`/`MIN` come from `format.hours`/`format.minutes` —
+ * extracted for key-completeness but deliberately NOT translated: they read
+ * identically in all five tables.
  */
 export function formatRecoveryDuration(ms: number): string {
   const totalMinutes = Math.round(ms / 60000);

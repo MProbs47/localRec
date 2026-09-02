@@ -1,47 +1,21 @@
 /**
- * The one seam every recording enters the pipeline through (plan 011, U1):
- * a whole file becomes **consecutive 16 kHz mono ranges**, and nothing
- * downstream ever sees the container, the codec, or the whole recording at
- * once.
+ * The one seam every recording enters the pipeline through: a whole file
+ * becomes consecutive 16 kHz mono ranges, so a recording read a range at a
+ * time has a peak bounded by one range, whatever the recording's length
+ * (R1). This file is the pure half; `fileRangeReader.ts` is the adapter —
+ * everything that decides anything lives here behind two injected
+ * structural types, since there is no WebCodecs under Vitest.
  *
- * **Why ranges at all.** The retired whole-file decoder decoded a file in one
- * call, which costs several GB for a long interview — and Chromium reports
- * that allocation failure as `EncodingError: Unable to decode audio data`,
- * indistinguishable from a missing codec. File size does not predict the cost;
- * duration does. A recording read a time range at a time has a peak bounded by
- * one range, whatever the recording's length (R1).
+ * A packet's frames are placed by the packet's OWN timestamp, never by
+ * concatenation order: a range isn't guaranteed to begin exactly where the
+ * previous one ended, so anchoring on the timestamp and clipping to the
+ * range's own frame count means every frame lands at its true global
+ * position exactly once — nothing duplicated at a seam, nothing dropped.
  *
- * **This file is the pure half; `fileRangeReader.ts` is the adapter.**
- * Everything that decides anything — range arithmetic, the 10 s rounding, the
- * downmix, where a packet's frames belong, the trim at the tail, progress —
- * lives here behind two injected structural types (`DecodedSampleLike`,
- * `RangeSampleReader`), the same injected-seam discipline the retired
- * whole-file decoder used. That matters because the real reader hands us
- * WebCodecs `AudioData`, and there is no WebCodecs in Vitest: a fake emitting
- * known packets exercises every line below for real.
- *
- * **A packet's frames are placed by the packet's OWN timestamp, never by
- * concatenation order.** A range is not guaranteed to begin exactly where the
- * previous one ended: the reader yields the packet that *contains* the range
- * start (so its first frames belong to the previous range) and may run past
- * the range end, and upstream states the seek position "may be slightly off".
- * Anchoring on the timestamp and clipping to the range's own frame count makes
- * both harmless — every frame lands at its true global position exactly once,
- * so nothing is duplicated at a seam and nothing is dropped. The overhanging
- * frames are not carried in state; the next range re-reads that packet and
- * places them itself, which is the same outcome with no seam bookkeeping.
- *
- * **The accumulator is at the SOURCE rate and is the largest live object.**
- * At a 600 s range and 48 kHz that is ~115 MB (`600 × 48000 × 4 B`), against
- * ~38 MB for the same range at 16 kHz — so it, not the 16 kHz figure, is what
- * bounds the range-length choice. It is pre-allocated from the range's expected
- * frame count, because growing it per packet doubles the transient at exactly
- * the moment the budget is tightest.
- *
- * **Resampling happens once per range, not per packet.** Interpolating each
- * packet separately would put a seam at every packet boundary — hundreds per
- * range. `resampleLinear` (`resample.ts`) stays the resampler; the reader
- * library's own `AudioResampler` is not exported from its public API.
+ * The accumulator is at the SOURCE rate and is the largest live object —
+ * that, not the 16 kHz output rate, is what bounds the range-length choice.
+ * Resampling happens once per range, not per packet, so interpolation never
+ * puts a seam at a packet boundary.
  */
 import { TARGET_SAMPLE_RATE } from '../diarization/audioDecode';
 import { SEGMENTATION_WINDOW_SEC } from '../diarization/segmentation';
@@ -156,21 +130,14 @@ const BYTES_PER_FLOAT32 = 4;
  * more than one range: the accumulator is rebuilt per range and dropped when
  * the range is yielded.
  *
- * **A read failure inside ONE range does not end the run** (R19; owner
- * decision, this round of review fixes). It is attached to that range as
- * `error`, the range is yielded empty, and the loop moves on. What it replaced:
- * the failure was thrown, so minute 187 being unreadable discarded the three
- * hours that had already been transcribed — while the status line for exactly
- * this case read "the run continues".
+ * A read failure inside ONE range does not end the run (R19): it is attached
+ * to that range as `error`, the range is yielded empty, and the loop moves
+ * on. The containment has to live here, not in the caller — a generator
+ * cannot be resumed after it throws, so catching one range's failure at the
+ * top of the loop body is the only place continuation is possible at all.
  *
- * **The containment has to live here, not in the caller.** A generator cannot
- * be resumed after it throws, so a caller that catches the rejection has no way
- * back into the loop; catching one range's failure at the top of the loop body
- * is the only place continuation is possible at all.
- *
- * Failing to obtain the packets for a range is per-range. A file whose
- * container is broken outright fails at `open` time, in `fileRangeReader.ts`,
- * and stays fatal there.
+ * A file whose container is broken outright fails at `open` time, in
+ * `fileRangeReader.ts`, and stays fatal there.
  */
 export async function* readPcmRanges(options: ReadPcmRangesOptions): AsyncGenerator<PcmRange, void, undefined> {
   const resample = options.resample ?? resampleLinear;

@@ -1,28 +1,14 @@
 /**
- * MediaRecorder-based Opus (or platform-fallback) capture, running
- * parallel to the AudioWorklet/ring-buffer pipeline (`worklet-processor.js`,
- * `ringBuffer.ts`) that feeds the model. This recorder exists purely to
- * produce the `.webm`/`.mp4` audio artifact the user keeps (R9) — it is
- * intentionally independent from the ring buffer: losing a resampled
- * model-input sample is a transcription-quality problem, losing a recorder
- * chunk is a saved-file problem, and KTD6 (append-only, crash-safe) wants
- * each timeslice's blob handed off to the caller as soon as it completes,
- * not batched until the end of the session.
+ * MediaRecorder-based Opus (or platform-fallback) capture, running parallel
+ * to the AudioWorklet/ring-buffer pipeline that feeds the model — produces
+ * the `.webm`/`.mp4` audio artifact the user keeps (R9), intentionally
+ * independent from the ring buffer, and hands each timeslice's blob to the
+ * caller as soon as it completes (KTD6, append-only, crash-safe).
  *
- * No React/DOM-UI here (per plan) — a thin, framework-free wrapper so U6
- * (persistence) and U9/U10 (file mirroring/writers) can consume it
- * directly.
- *
- * Type note: this file is imported by `recorder.test.ts`, which — like the
- * rest of `src/**` test files — is type-checked under `tsconfig.node.json`
- * (Node-only libs, no "DOM") so Vitest can run in a plain Node
- * environment. `MediaStream`/`MediaRecorder` only exist in the "DOM" lib
- * that `tsconfig.json` uses, so this file can't reference those ambient
- * names directly without breaking the Node-side typecheck — same problem
- * and same fix as `transcription.worker.ts`'s `WorkerScope`: narrow local
- * structural interfaces covering exactly what's used, satisfied
- * structurally by the real DOM types at runtime. `Blob` is unaffected —
- * Node's own global types declare it too, so it's used directly.
+ * Test files are type-checked under `tsconfig.node.json` (no "DOM" lib), so
+ * `MediaStream`/`MediaRecorder` can't be referenced directly — narrow local
+ * structural interfaces cover exactly what's used, satisfied structurally
+ * by the real DOM types at runtime.
  */
 interface MediaStreamLike {
   readonly id: string;

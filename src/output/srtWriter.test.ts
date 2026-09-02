@@ -35,7 +35,7 @@ describe('formatSrtTimestamp (pure)', () => {
     expect(formatSrtTimestamp(60_000)).toBe('00:01:00,000');
   });
 
-  it('formats an exact hour boundary correctly (plan grenzfall)', () => {
+  it('formats an exact hour boundary correctly (plan edge case)', () => {
     expect(formatSrtTimestamp(3_600_000)).toBe('01:00:00,000');
   });
 
@@ -95,6 +95,37 @@ describe('formatSrtCue / formatSrt (pure, whole-sequence reference)', () => {
   it('returns an empty string for an empty segment sequence', () => {
     expect(formatSrt([])).toBe('');
   });
+
+  /**
+   * Finding #7: cue text was written unescaped, so any `\n\n` inside a
+   * segment's text (a model artifact, or user-edited text) reads as SRT's
+   * OWN cue-terminating blank line and silently ends the cue early —
+   * corrupting the rest of the file's cue numbering with it.
+   */
+  it('(#7) collapses internal newline runs in cue text to a single space', () => {
+    const cue = formatSrtCue(1, { text: 'a\n\nb', startMs: 0, endMs: 1000 });
+    expect(cue).toBe('1\n00:00:00,000 --> 00:00:01,000\na b\n\n');
+  });
+
+  /**
+   * Finding #7: `formatTranscriptText`/`TxtWriter` already skip a
+   * whitespace-only segment (`txtWriter.ts`'s own doc); `formatSrt` did not,
+   * so a blank segment produced a malformed empty cue — the two writers
+   * disagreed. Cue numbering stays contiguous across the skip.
+   */
+  it('(#7) skips a whitespace-only segment, keeping cue numbering contiguous', () => {
+    const segments: SrtSegment[] = [
+      { text: 'one', startMs: 0, endMs: 1000 },
+      { text: '   ', startMs: 1000, endMs: 1000 },
+      { text: 'three', startMs: 2000, endMs: 3000 },
+    ];
+
+    const srt = formatSrt(segments);
+
+    expect(srt).toBe(
+      '1\n00:00:00,000 --> 00:00:01,000\none\n\n' + '2\n00:00:02,000 --> 00:00:03,000\nthree\n\n',
+    );
+  });
 });
 
 describe('SrtWriter (incremental append vs. full-write equivalence, plan test scenario 4)', () => {
@@ -134,5 +165,30 @@ describe('SrtWriter (incremental append vs. full-write equivalence, plan test sc
 
     expect(file.text()).toBe('');
     expect(file.closed).toBe(true);
+  });
+
+  /**
+   * Finding #7, at the incremental writer: matches `TxtWriter`'s no-op on a
+   * whitespace-only segment, and keeps append/full-write equivalence with
+   * `formatSrt`'s own skip above.
+   */
+  it('(#7) skips a whitespace-only segment without consuming a cue number', async () => {
+    const segments: SrtSegment[] = [
+      { text: 'one', startMs: 0, endMs: 1000 },
+      { text: '   ', startMs: 1000, endMs: 1000 },
+      { text: 'three', startMs: 2000, endMs: 3000 },
+    ];
+
+    const file = new FakeAppendableFile();
+    const writer = new SrtWriter(file);
+    for (const segment of segments) {
+      await writer.writeSegment(segment);
+    }
+    await writer.close();
+
+    expect(file.text()).toBe(formatSrt(segments));
+    expect(file.text()).toContain('1\n00:00:00,000');
+    expect(file.text()).toContain('2\n00:00:02,000');
+    expect(file.text()).not.toContain('\n3\n');
   });
 });

@@ -1,23 +1,15 @@
-import { useState } from 'react';
 import type { ImportPhase } from '../session/importPipeline';
+import type { Problem } from '../session/problem';
+import { formatProblemReport } from '../diagnostics/report';
+import { buildStamp } from '../diagnostics/build';
 import { t } from '../i18n';
 import { formatElapsedShort } from './format';
 import { RecordingDots } from './RecordingDots';
+import { CopyReportButton } from './CopyReportButton';
 
-/**
- * U8: the four `first-run`-wrapped screens extracted from the deleted
- * `ScreenContent`'s `idle`/`downloading`/`importing`/`error` branches —
- * these are the genuinely-new (i.e. not a verbatim move) pieces of that
- * extraction, since each now takes only its own props instead of the full
- * 22-prop pass-through. They share the `first-run` CSS wrapper.
- *
- * NOTE: there used to be an unrelated `src/ui/FirstRun.tsx` (U11's guided
- * OPFS-download component, kept as deferred dead code per the "Model cache
- * Variante A" decision) — it was deleted as dead code (never wired up);
- * this file was always named differently and never depended on it.
- */
+/** The four `idle`/`downloading`/`importing`/`error` screens, sharing the `first-run` CSS wrapper. */
 
-/** §1: the model load is user-initiated — nothing is fetched until this. */
+/** The model load is user-initiated — nothing is fetched until this. */
 export function IdleScreen({ onStartDownload }: { onStartDownload: () => void }) {
   return (
     <div className="first-run" data-status="idle">
@@ -43,17 +35,17 @@ export function DownloadingScreen({ loadProgress }: { loadProgress: number }) {
 }
 
 /**
- * U20b decode + batch-transcribe. Whisper's long-form transcription reports
- * NO mid-inference progress (only 0→1, see `whisperEngine.transcribe`), so a
- * percentage bar would sit at 0 % for the whole multi-minute run and read as
- * "hung" (it isn't — a 14-min file just takes minutes). Show an HONEST signal
- * instead: the phase label, activity dots, and an elapsed timer that actually
- * moves — plus a reassurance once it has run a while.
+ * Whisper's long-form transcription reports no mid-inference progress (only
+ * 0→1, see `whisperEngine.transcribe`), so a percentage bar would sit at 0 %
+ * for the whole multi-minute run and read as hung. Show an honest signal
+ * instead: the phase label, activity dots, and an elapsed timer that
+ * actually moves.
  */
 export function ImportingScreen({
   importPhase,
   importElapsedMs,
 }: {
+  /** Import progress phase (decode vs. transcribe) — read only while `deviceState === 'importing'`. */
   importPhase: ImportPhase;
   importElapsedMs: number;
 }) {
@@ -76,74 +68,51 @@ export function ImportingScreen({
 }
 
 /**
- * The error screen. Beyond the headline + one-line detail it has carried
- * since U20b, a *coded* failure (today: `AudioDecodeError`, see
- * `audioDecode.ts`) also gets its code and a "Copy error details" button.
+ * The full-screen `ErrorScreen`, i.e. `App`'s `fatalProblem`
+ * (`../session/problem.ts`). Every failure carries its code and the
+ * copy-report affordance (`CopyReportButton`).
  *
- * **Why the code and the button and nothing more.** The screen is inside the
- * device display and has room for about three lines; the support case that
- * motivated this involved a user whose organisation blocks DevTools, so the
- * report has to leave the machine through the clipboard rather than be read
- * on screen. Code + one line + one button is the whole visible surface; the
- * multi-line report stays behind the button.
- *
- * **English, not localised** — see `AUDIO_DECODE_CODE_DESCRIPTIONS`'s comment:
- * comparable support text beats a translated error code. The headline above
- * remains localised.
- *
- * The copy path mirrors `InfoView`'s `PromptBlock` (no `execCommand`
- * fallback, no toast system, never throws) with one addition: a *failed* copy
- * reveals the report in a `<pre>` so the text is still selectable by hand.
- * Without that, a browser with no Clipboard API would leave the user with no
- * way at all to get the report out — which is the one thing this screen
- * exists to prevent.
+ * Code + one line + one button is the whole visible surface — the screen
+ * has room for about three lines, and the report has to leave the machine
+ * through the clipboard for users whose organisation blocks DevTools.
  */
-export function ErrorScreen({
-  errorHeadline,
-  errorMessage,
-  errorCode,
-  errorDetails,
-  modelLoadFailed,
-  onStartDownload,
-}: {
-  /** U20b: the `error` screen's headline — context-dependent (model load vs. import), see `App`'s `errorHeadline` state. */
-  errorHeadline: string;
-  errorMessage: string | null;
-  /** The machine-readable failure code, when the error carried one (`AudioDecodeErrorCode`). Rendered verbatim so the user can read it out over the phone. */
-  errorCode?: string | null;
-  /** The copy-paste support report, when one was collected (`audioDiagnostics.ts`). Gates the copy button. */
-  errorDetails?: string | null;
-  /** #6: whether the current error screen is a retryable model-load failure — shows the "Erneut versuchen" button. */
-  modelLoadFailed: boolean;
-  onStartDownload: () => void;
-}) {
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
-
-  const handleCopy = () => {
-    const clipboard = typeof navigator === 'object' ? navigator.clipboard : undefined;
-    if (!clipboard || typeof clipboard.writeText !== 'function' || !errorDetails) {
-      setCopyStatus('failed'); // no Clipboard API — the <pre> below takes over
-      return;
-    }
-    clipboard.writeText(errorDetails).then(
-      () => setCopyStatus('copied'),
-      () => setCopyStatus('failed'), // permission denied, insecure context, ... — never throws
+export function ErrorScreen({ problem, onStartDownload }: { problem: Problem | null; onStartDownload: () => void }) {
+  // Defensive: `DeviceScreen` only routes here while `fatalProblemOf(problems)`
+  // is non-null, so this should not happen in practice — mirrors the shape of
+  // today's null-message case (an empty screen, not a crash).
+  if (!problem) {
+    return (
+      <div className="first-run first-run--error" role="alert">
+        <p className="first-run__message"></p>
+        <p className="first-run__error-detail"></p>
+      </div>
     );
-  };
+  }
+
+  const modelLoadFailed = problem.code === 'MODEL_LOAD_FAILED';
+  const headline = modelLoadFailed ? t('problem.MODEL_LOAD_FAILED') : t('problem.IMPORT_FAILED');
+
+  // Checked inline (not through a separately-stored boolean) so TypeScript's
+  // narrowing of `problem.code` survives into the ternary's "then" branch —
+  // `problem.code` there is then exactly the 3-member audio union, which
+  // `t(`problem.${problem.code}`)`'s template-literal type checks against
+  // `StringKey` on its own, no cast needed (a cast here would silently
+  // defeat the compile-time key check `RunStatus.tsx`'s own comment names).
+  const message = modelLoadFailed
+    ? (problem.detail ?? t('problem.MODEL_LOAD_FAILED'))
+    : problem.code === 'AUDIO_EMPTY_FILE' || problem.code === 'AUDIO_DECODE_REJECTED' || problem.code === 'AUDIO_NO_AUDIO_TRACK'
+      ? t(`problem.${problem.code}`)
+      : (problem.detail ?? t('error.importFailedDetailFallback'));
 
   return (
     <div className="first-run first-run--error" role="alert">
-      <p className="first-run__message">{errorHeadline}</p>
-      {errorCode && <p className="first-run__error-code">{errorCode}</p>}
-      <p className="first-run__error-detail">{errorMessage}</p>
-      {errorDetails && (
-        <button type="button" className="first-run__copy" onClick={handleCopy}>
-          {copyStatus === 'copied' ? 'Copied' : copyStatus === 'failed' ? 'Copy failed — select below' : 'Copy error details'}
-        </button>
-      )}
-      {errorDetails && copyStatus === 'failed' && <pre className="first-run__error-report">{errorDetails}</pre>}
-      {/* #6: a transient model-download blip no longer bricks the session —
-          offer a retry (only for model-load failures, not import errors). */}
+      <p className="first-run__message">{headline}</p>
+      {/* Every error carries its raw, machine-readable code. */}
+      <p className="first-run__error-code">{problem.code}</p>
+      <p className="first-run__error-detail">{message}</p>
+      <CopyReportButton report={formatProblemReport(problem, { build: buildStamp, userAgent: navigator.userAgent })} />
+      {/* A transient model-download blip must not brick the session — offer
+          a retry (only for model-load failures, not import errors). */}
       {modelLoadFailed && (
         <button type="button" className="first-run__action" onClick={onStartDownload}>
           {t('common.retry')}

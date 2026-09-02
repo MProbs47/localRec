@@ -12,8 +12,11 @@ import type { AppendableFile, FileSink } from './fileSink';
 class FakeAppendableFile implements AppendableFile {
   chunks: Uint8Array[] = [];
   closed = false;
+  /** When set, `append()` rejects with this error instead of recording data. */
+  failAppendWith: Error | null = null;
 
   async append(data: Uint8Array): Promise<void> {
+    if (this.failAppendWith) throw this.failAppendWith;
     this.chunks.push(data);
   }
 
@@ -139,6 +142,26 @@ describe('writeSpeakerTranscripts (U18/U21, SD-2/SD-3)', () => {
     expect(srt.text()).toContain('Ben: yo');
   });
 
+  /**
+   * Ticket #18: `SessionController`'s per-run rename map only knows names
+   * it has actually been given — an un-renamed speaker's resolver call
+   * returns `undefined` rather than the generic label, so `src/session/`
+   * never has to compute "Sprecher N" ("speaker N") itself (the i18n boundary,
+   * `trust/i18nBoundary.ts`). This proves the output layer still fills that
+   * gap in with the ordinary default.
+   */
+  it('a speakerName resolver returning undefined for one speaker falls back to the generic label for just that speaker', async () => {
+    const sink = new FakeFileSink();
+    const segments = [seg('hi', 0, 1000, 0), seg('yo', 1000, 2000, 1)];
+    const speakerName = (s: number) => (s === 0 ? 'Anna' : undefined);
+
+    await writeSpeakerTranscripts(sink, segments, { speakerName });
+
+    const txt = sink.files.get('transkript-sprecher.txt')!;
+    expect(txt.text()).toContain('Anna: hi');
+    expect(txt.text()).toContain('Sprecher 2: yo');
+  });
+
   it('SD-3: an all-null-speaker transcript has no speaker prefixes in the txt output', async () => {
     const sink = new FakeFileSink();
     const segments = [seg('hallo', 0, 1000, null), seg('welt', 1000, 2000, null)];
@@ -151,5 +174,29 @@ describe('writeSpeakerTranscripts (U18/U21, SD-2/SD-3)', () => {
 
     const srt = sink.files.get('transkript-sprecher.srt')!;
     expect(srt.text()).not.toMatch(/Sprecher \d+:/);
+  });
+
+  it('closes both handles and does not leave the srt file empty-and-open when the txt append rejects', async () => {
+    const sink = new FakeFileSink();
+    const segments = [seg('hallo', 0, 1000, 0), seg('gut danke', 1000, 2000, 1)];
+    const boom = new Error('disk full');
+
+    // Rig the txt file (opened first) to fail its append.
+    const originalOpenFile = sink.openFile.bind(sink);
+    sink.openFile = async (name: string, options?: { truncate?: boolean }) => {
+      const file = await originalOpenFile(name, options);
+      if (name === 'transkript-sprecher.txt') {
+        (file as FakeAppendableFile).failAppendWith = boom;
+      }
+      return file;
+    };
+
+    await expect(writeSpeakerTranscripts(sink, segments)).rejects.toThrow('disk full');
+
+    const txt = sink.files.get('transkript-sprecher.txt')!;
+    const srt = sink.files.get('transkript-sprecher.srt')!;
+
+    expect(txt.closed).toBe(true);
+    expect(srt.closed).toBe(true);
   });
 });

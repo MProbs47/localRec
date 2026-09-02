@@ -1,27 +1,14 @@
 /**
- * U10 (R9): turns finalized transcript segments into the `.srt` output —
- * numbered, timestamped cues that stay in sync with the parallel `.webm`
- * recording, appended incrementally through the U9 `fileSink` as each
- * segment finalizes.
+ * Turns finalized transcript segments into the `.srt` output — numbered,
+ * timestamped cues appended incrementally through `fileSink` as each
+ * segment finalizes. `formatSrtCue`/`formatSrt` are pure and unit-testable
+ * without any `AppendableFile`; `SrtWriter` is the thin stateful wrapper
+ * that assigns the next cue number.
  *
- * Same pure-formatting/thin-I/O split as `txtWriter.ts`: `formatSrtCue`
- * (one cue) and `formatSrt` (a whole sequence, the "write everything at
- * once" reference the append/full-write equivalence test checks against)
- * are pure and fully unit-testable without any `AppendableFile`; `SrtWriter`
- * is the thin stateful wrapper that assigns the next cue number and pushes
- * the UTF-8 result through an `AppendableFile`.
- *
- * Timestamps: `segment.startMs`/`endMs` are U5's *global* wall-clock range
- * (`transcriptChannel.ts`'s `final` message, `GlobalClock` in
- * `segmentation.ts`) — continuous across a sub-session reset, never the
- * model's own per-sub-session clock. This file only formats them; it does
- * not (and must not) recompute or re-derive timing — see `segmentation.ts`
- * for why the global clock is already reset-safe and monotonic by
- * construction. Cue numbering (1, 2, 3, ...) is this writer's own concern,
- * independent of any store-assigned `seq`.
- *
- * Segment type: a narrowed `Pick` of `TranscriptSegment`
- * (`ui/transcriptStore.ts`), same DRY rationale as `txtWriter.ts`.
+ * `segment.startMs`/`endMs` are the global wall-clock range, continuous
+ * across a sub-session reset — this file only formats them, never
+ * recomputes them. Cue numbering (1, 2, 3, ...) is this writer's own
+ * concern, independent of any store-assigned `seq`.
  */
 import type { TranscriptSegment } from '../ui/transcriptStore';
 import type { AppendableFile } from './fileSink';
@@ -37,7 +24,7 @@ function pad(value: number, length: number): string {
  * Formats a global-clock millisecond offset as an SRT timestamp:
  * `HH:MM:SS,mmm` — zero-padded, comma as the decimal separator (SRT's exact
  * required format, not the ISO/`.` variant). Negative input clamps to 0
- * (defensive only; U5's `GlobalClock` never produces negative offsets).
+ * (defensive only; the global clock never produces negative offsets).
  */
 export function formatSrtTimestamp(ms: number): string {
   const totalMs = Math.max(0, Math.round(ms));
@@ -49,6 +36,16 @@ export function formatSrtTimestamp(ms: number): string {
 }
 
 /**
+ * Collapses any run of CR/LF in `text` to a single space. Cue text is
+ * written unescaped into the `.srt`, so an embedded `\n\n` would read as
+ * SRT's own cue-terminating blank line and silently truncate the cue — and
+ * everything numbered after it — early.
+ */
+function collapseNewlines(text: string): string {
+  return text.replace(/[\r\n]+/g, ' ');
+}
+
+/**
  * Formats one complete SRT cue block: cue number, `start --> end` timestamp
  * line, the segment's text, then the blank line that separates cues (SRT's
  * required trailing blank line — each cue's own, so simply concatenating
@@ -56,27 +53,41 @@ export function formatSrtTimestamp(ms: number): string {
  */
 export function formatSrtCue(cueNumber: number, segment: SrtSegment): string {
   const timing = `${formatSrtTimestamp(segment.startMs)} --> ${formatSrtTimestamp(segment.endMs)}`;
-  return `${cueNumber}\n${timing}\n${segment.text.trim()}\n\n`;
+  return `${cueNumber}\n${timing}\n${collapseNewlines(segment.text.trim())}\n\n`;
+}
+
+/**
+ * True for a segment with visible text — the shared whitespace-only-skip
+ * rule `formatSrt` and `formatSrtWithSpeakers` both filter by, so a
+ * null-speaker whitespace-only segment can't slip past one and not the
+ * other and break SD-3's byte-identical equality.
+ */
+export function hasCueText(segment: Pick<SrtSegment, 'text'>): boolean {
+  return segment.text.trim().length > 0;
 }
 
 /**
  * Pure reference formatting: the whole `.srt` file's content if every
  * segment were written at once, in order, numbered 1..N. `SrtWriter`'s
  * incremental `writeSegment()` calls must reproduce this exact string when
- * concatenated — the plan's test scenario 4 (append/full-write
- * equivalence).
+ * concatenated. A whitespace-only segment is skipped — the same rule
+ * `formatTranscriptText`/`TxtWriter` apply — so cue numbers stay contiguous
+ * across the skip.
  */
 export function formatSrt(segments: readonly SrtSegment[]): string {
-  return segments.map((segment, index) => formatSrtCue(index + 1, segment)).join('');
+  return segments
+    .filter(hasCueText)
+    .map((segment, index) => formatSrtCue(index + 1, segment))
+    .join('');
 }
 
 const encoder = new TextEncoder();
 
 /**
- * Thin I/O wrapper over one `.srt` `AppendableFile` (U9): opens once at
- * session start (by the caller), then `writeSegment()` once per finalized
- * segment, in arrival order (cue numbers are assigned in call order, not
- * derived from the segment's own timestamps).
+ * Thin I/O wrapper over one `.srt` `AppendableFile`: opens once at session
+ * start (by the caller), then `writeSegment()` once per finalized segment,
+ * in arrival order (cue numbers are assigned in call order, not derived
+ * from the segment's own timestamps).
  */
 export class SrtWriter {
   readonly #file: AppendableFile;
@@ -86,8 +97,9 @@ export class SrtWriter {
     this.#file = file;
   }
 
-  /** Appends the next numbered cue for one finalized segment. */
+  /** Appends the next numbered cue for one finalized segment. No-op for an only-whitespace segment — matches `TxtWriter.writeSegment`'s own skip, and keeps cue numbers contiguous. */
   async writeSegment(segment: SrtSegment): Promise<void> {
+    if (segment.text.trim().length === 0) return;
     const cue = formatSrtCue(this.#nextCueNumber, segment);
     this.#nextCueNumber += 1;
     await this.#file.append(encoder.encode(cue));

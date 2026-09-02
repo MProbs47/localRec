@@ -42,20 +42,13 @@ export const READER_PACKAGE = 'mediabunny';
  *    that doesn't even need a server in the CSP's `connect-src` allowlist,
  *    which is exactly what would make it dangerous here.
  *
- * `serviceWorker` was considered and DELIBERATELY LEFT OUT, on evidence
- * rather than the symmetry that made the other three look obvious. Before
- * adding it, the emitted app-shell chunk was grepped, and it already
- * contains the identifier: `src/storage/appShellCache.ts` reads
- * `navigator.serviceWorker` to enumerate this app's OWN registrations for
- * cache housekeeping, and that code lands in the very same chunk the reader
- * is bundled into (`checkEmittedReaderChunk` cannot tell the two apart, the
- * same shape of problem `fetch` already has). Adding `serviceWorker` here
- * would fail every build on this app's own legitimate code, not on anything
- * mediabunny does — a false positive that would make someone weaken this
- * list instead of trusting it. If mediabunny ever starts registering a
- * service worker of its own, `checkReaderPackage`'s scan of the PACKAGE
- * (which contains no `serviceWorker` reference at all today) still catches
- * it; only the emitted-chunk half is unsafe to extend this way.
+ * `serviceWorker` is DELIBERATELY LEFT OUT: `appShellCache.ts` reads
+ * `navigator.serviceWorker` for this app's OWN cache housekeeping, and that
+ * code lands in the same chunk the reader is bundled into, so adding it here
+ * would fail every build on the app's own legitimate code. `checkReaderPackage`'s
+ * scan of the PACKAGE (which contains no `serviceWorker` reference today)
+ * still catches mediabunny registering one of its own; only the
+ * emitted-chunk half is unsafe to extend this way.
  */
 export const FORBIDDEN_NETWORK_APIS = [
   'XMLHttpRequest',
@@ -104,28 +97,18 @@ export const MODULES_THAT_SPAWN_WORKERS = ['media-sink', 'media-source', 'misc']
 
 /**
  * The modules that may mention `fetch`, as an EXACT set — not a
- * pattern-and-exemptions heuristic, which is what a first attempt at this used
- * and what quietly failed: the real reference in the URL source reads
- * `this._options.fetchFn ?? fetch`, which no `fetch(` search finds. Matching
- * the identifier instead then hit a retry LOG STRING and a code COMMENT in two
- * unrelated modules, so a substring rule is either blind or noisy.
+ * pattern-and-exemptions heuristic: the real reference in the URL source
+ * reads `this._options.fetchFn ?? fetch`, which no `fetch(` search finds,
+ * and matching the identifier instead hits a retry log string and a code
+ * comment in two unrelated modules, so a substring rule is either blind or
+ * noisy. Any change to this set — a new module reaching for the network, or
+ * an old one dropping it — fails the build and makes somebody look.
  *
- * An exact set is neither. It says what is true of the pinned version, and any
- * change to it — a new module reaching for the network, or an old one dropping
- * it — fails the build and makes somebody look. That is precisely the job:
- * mediabunny moves fast, and this exists so a version bump cannot break R12
- * without a human noticing.
- *
- * Why each of the three is benign at the pinned version:
- *  - `source` — the URL-backed `Source` implementations. This app constructs a
- *    `BlobSource` and nothing else, so that code is unreached and tree-shaken.
- *  - `misc` — one retry log string ("Retrying failed fetch").
- *  - `sample` — one code comment about extracting a single plane.
- *  - `isobmff-demuxer` — one code comment about reading aux info.
- *
- * The last of those is why this is an exact set and not a hand-maintained
- * hunch: it sits a directory deeper than the others and a manual grep missed
- * it. The scan did not.
+ * Why each of the three is benign at the pinned version: `source` is the
+ * URL-backed `Source` implementations (this app constructs a `BlobSource`
+ * and nothing else, so that code is unreached and tree-shaken); `misc` is
+ * one retry log string; `sample` and `isobmff-demuxer` are one code comment
+ * each.
  */
 export const MODULES_THAT_MENTION_FETCH = ['isobmff-demuxer', 'misc', 'sample', 'source'] as const;
 
@@ -211,12 +194,11 @@ export function checkReaderPackage(files: readonly ScannedFile[], binaries: read
  * String literals that live ONLY inside `source.js`'s URL-backed `Source`
  * implementations — the code path `MODULES_THAT_MENTION_FETCH`'s comment on
  * `source` claims is "unreached and tree-shaken" because this app only ever
- * constructs a `BlobSource`. That claim used to be exactly that: a claim, in
- * a comment, never checked against the artifact that actually ships. Nothing
- * stopped a future refactor from accidentally pulling in the URL source
- * (e.g. a helper import that drags the whole module along) while every
- * scanner above kept passing, because they scan the PACKAGE, not the bundle
- * the bundler actually produced.
+ * constructs a `BlobSource`. Checking for these in the emitted chunk is what
+ * makes that claim a checked property of the shipped artifact rather than
+ * an assertion in a comment: nothing stops a future refactor from
+ * accidentally pulling in the URL source while the package-level scanners
+ * above keep passing, since they scan the PACKAGE, not the actual bundle.
  *
  * Verified present, verbatim, in the pinned
  * `node_modules/mediabunny/dist/modules/src/source.js`:
