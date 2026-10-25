@@ -82,8 +82,11 @@ test/
 # WICHTIG beim Spiegeln nach public (localRec, Remote nur im Klon des Owners): `plans/`, `ui/`,
 # `test/` und lose `*.md`-Berichte gehören NICHT in den öffentlichen Baum —
 # die read-tree-Prüfung (`git ls-tree -r --name-only public-main | grep -iE
-# 'docs/|\.png$'`) muss weiterhin exakt die zehn freigegebenen Dateien zeigen,
-# sonst vor dem Push explizit aus dem Index entfernen.
+# 'docs/|\.png$'`) muss weiterhin exakt die vierzehn freigegebenen Dateien
+# zeigen (VENDORED.md, agents/, debug/, solutions/), sonst vor dem Push
+# explizit aus dem Index entfernen. Der Spiegel hat eine EIGENE Historie
+# (nur noreply-Autoren) — nie die recordz-Historie pushen, sondern einen
+# Commit mit dem freigegebenen Baum auf public/main setzen (zuletzt 2026-09-02).
 docs/*
 !docs/solutions/
 !docs/debug/
