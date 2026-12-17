@@ -401,7 +401,10 @@ describe("clusterEmbeddings: bounded cost at long-recording scale", () => {
   /** Deterministic generator, so the fixture is reproducible rather than random. */
   const lcg = (seed: number) => {
     let s = seed >>> 0;
-    return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
+    return () => {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
   };
 
   /** `count` embeddings leaning on `axis`, with enough noise that the groups genuinely overlap. */

@@ -95,11 +95,15 @@ vi.mock("./engine/engine", () => {
         progress: patch.progress ?? this.snapshot.progress,
         error: patch.error ?? null,
       };
-      this.#listeners.forEach((l) => l());
+      this.#listeners.forEach((l) => {
+        l();
+      });
     }
 
     emitSegment(message: { text: string; startMs: number; endMs: number }) {
-      this.#segmentListeners.forEach((cb) => cb({ type: "final", ...message }));
+      this.#segmentListeners.forEach((cb) => {
+        cb({ type: "final", ...message });
+      });
     }
   }
   return { Engine };

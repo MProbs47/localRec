@@ -491,7 +491,7 @@ describe("probeCodecSupport", () => {
     });
 
     expect(support!["aac-lc"]).toBe(false);
-    expect(support!["mp3"]).toBe(true);
+    expect(support!.mp3).toBe(true);
   });
 });
 

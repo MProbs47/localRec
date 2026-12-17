@@ -67,11 +67,10 @@ class FakeWorkletNode implements WorkletNodeLike {
   readonly port: WorkletNodeLike["port"];
 
   constructor() {
-    const self = this;
     this.port = {
       onmessage: null,
       close: () => {
-        self.portClosed = true;
+        this.portClosed = true;
       },
     };
   }

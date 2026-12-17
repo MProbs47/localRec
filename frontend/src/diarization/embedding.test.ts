@@ -102,7 +102,7 @@ function fakeBatchSession(
     outputNames: ["embeddings"],
     runCalls: 0,
     async run(feeds) {
-      const feats = feeds["input_features"];
+      const feats = feeds.input_features;
       session.lastFeats = feats;
       session.runCalls++;
       const [n, maxFrames] = feats.dims;

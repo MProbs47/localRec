@@ -93,9 +93,11 @@ function buildEngine(overrides?: {
   const diarizationWorkers: ReturnType<typeof fakeWorker>[] = [fakeWorker()];
   let diarizationWorkersCreated = 0;
   const createDiarizationWorker = () => {
-    const worker =
-      diarizationWorkers[diarizationWorkersCreated] ??
-      (diarizationWorkers[diarizationWorkersCreated] = fakeWorker());
+    let worker = diarizationWorkers[diarizationWorkersCreated];
+    if (worker === undefined) {
+      worker = fakeWorker();
+      diarizationWorkers[diarizationWorkersCreated] = worker;
+    }
     diarizationWorkersCreated += 1;
     return worker;
   };

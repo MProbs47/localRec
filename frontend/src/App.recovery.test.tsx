@@ -87,7 +87,9 @@ vi.mock("./engine/engine", () => {
         progress: patch.progress ?? this.snapshot.progress,
         error: patch.error ?? null,
       };
-      this.#listeners.forEach((l) => l());
+      this.#listeners.forEach((l) => {
+        l();
+      });
     }
   }
   return { Engine };
