@@ -588,3 +588,234 @@ describe("RecordingCoordinator: persistence failures reach the caller (R22)", ()
     expect(h.persistenceFailures).toEqual([]);
   });
 });
+
+/** The file a sink opened under `name`; fails the test with a clear message instead of a non-null assertion. */
+function openedFile(sink: FakeSink, name: string): FakeFile {
+  const file = sink.files.get(name);
+  if (!file) throw new Error(`not opened: ${name}`);
+  return file;
+}
+
+describe("RecordingCoordinator getters", () => {
+  it("reports the session id and output folder name: null before start, live while recording, id cleared but name kept after stop", async () => {
+    const named = Object.assign(new FakeSink(), { name: "Meetings" });
+    const h = makeHarness({ createSink: async () => named });
+    expect(h.coordinator.sessionId).toBeNull();
+    expect(h.coordinator.outputName).toBeNull();
+
+    await h.coordinator.start(h.recorder.start);
+    expect(h.coordinator.sessionId).toBe("sess-0");
+    expect(h.coordinator.outputName).toBe("Meetings");
+
+    await h.coordinator.stop();
+    expect(h.coordinator.sessionId).toBeNull();
+    expect(h.coordinator.outputName).toBe("Meetings");
+  });
+
+  it("reports no output name for a sink without one (the fallback sink)", async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+
+    expect(h.coordinator.outputName).toBeNull();
+  });
+});
+
+describe("RecordingCoordinator custom baseName", () => {
+  it("names the output files after the baseName and reads the recording back from it", async () => {
+    const sink = new FakeSink();
+    const recorder = fakeRecorder();
+    const coordinator = new RecordingCoordinator({
+      createSink: async () => sink,
+      sessionStore: new SessionStore({ dbName: `coord-db-${dbCounter++}` }),
+      baseName: "mitschrift",
+      setIntervalImpl: () => 1,
+      clearIntervalImpl: () => {},
+    });
+    await coordinator.start(recorder.start);
+    recorder.emit(new Blob(["klang"]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await coordinator.stop();
+
+    expect([...sink.files.keys()].sort()).toEqual([
+      "mitschrift.srt",
+      "mitschrift.txt",
+      "mitschrift.webm",
+    ]);
+    const audio = await coordinator.readRecordedAudio();
+    expect(await audio?.text()).toBe("klang");
+  });
+});
+
+describe("RecordingCoordinator with only the required deps", () => {
+  it("falls back to Date.now, crypto.randomUUID, a 15 s window interval and runs without a wake lock", async () => {
+    const stored = { handler: null as (() => void) | null, ms: 0, cleared: null as number | null };
+    vi.stubGlobal("window", {
+      setInterval: (handler: () => void, ms: number) => {
+        stored.handler = handler;
+        stored.ms = ms;
+        return 42;
+      },
+      clearInterval: (id: number) => {
+        stored.cleared = id;
+      },
+    });
+    vi.spyOn(Date, "now").mockReturnValue(7777);
+    const uuid = "11111111-2222-3333-4444-555555555555";
+    vi.spyOn(crypto, "randomUUID").mockReturnValue(uuid);
+    try {
+      const store = new SessionStore({ dbName: `coord-db-${dbCounter++}` });
+      const heartbeat = vi.spyOn(store, "heartbeat");
+      const coordinator = new RecordingCoordinator({
+        createSink: async () => new FakeSink(),
+        sessionStore: store,
+      });
+
+      await coordinator.start(() => null);
+      expect(coordinator.sessionId).toBe(uuid);
+      expect((await store.getSession(uuid))?.createdAt).toBe(7777);
+      expect(stored.ms).toBe(15_000);
+
+      stored.handler?.();
+      expect(heartbeat).toHaveBeenCalledWith(uuid, 7777);
+
+      await coordinator.stop();
+      expect(stored.cleared).toBe(42);
+      expect(coordinator.phase).toBe("stopped");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("RecordingCoordinator without a persistence-failure handler", () => {
+  it("carries on silently when audio, transcript, close and flush all fail", async () => {
+    const sink = new FakeSink();
+    const store = new SessionStore({ dbName: `coord-db-${dbCounter++}` });
+    const recorder = fakeRecorder();
+    const coordinator = new RecordingCoordinator({
+      createSink: async () => sink,
+      sessionStore: store,
+      wakeLock: null,
+      setIntervalImpl: () => 1,
+      clearIntervalImpl: () => {},
+    });
+    await coordinator.start(recorder.start);
+
+    const boom = new Error("disk refused");
+    openedFile(sink, "transkript.webm").append = async () => {
+      throw boom;
+    };
+    recorder.emit(new Blob(["audio"]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    openedFile(sink, "transkript.txt").append = async () => {
+      throw boom;
+    };
+    await expect(coordinator.handleFinal({ text: "x", startMs: 0, endMs: 1 })).rejects.toBe(boom);
+
+    openedFile(sink, "transkript.srt").failCloseWith = boom;
+    store.flush = async () => {
+      throw boom;
+    };
+    await expect(coordinator.stop()).resolves.toBeUndefined();
+    expect(coordinator.phase).toBe("stopped");
+  });
+});
+
+describe("RecordingCoordinator re-entrancy", () => {
+  it("ignores a second start() while a recording is active", async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+    await h.coordinator.start(h.recorder.start);
+
+    expect(h.createSink).toHaveBeenCalledTimes(1);
+    expect(h.heartbeats).toHaveLength(1);
+    expect(h.coordinator.sessionId).toBe("sess-0");
+    expect(h.coordinator.phase).toBe("active");
+  });
+
+  it("does nothing on stop() when no recording was ever started", async () => {
+    const h = makeHarness();
+    await expect(h.coordinator.stop()).resolves.toBeUndefined();
+
+    expect(h.coordinator.phase).toBe("idle");
+    expect(h.wake.provider.request).not.toHaveBeenCalled();
+    expect(await h.coordinator.readRecordedAudio()).toBeNull();
+    expect(h.persistenceFailures).toEqual([]);
+  });
+
+  it("refuses start() and drops finals while a stop() is still closing the files", async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+    const txt = openedFile(h.sink, "transkript.txt");
+    let releaseClose!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      releaseClose = resolve;
+    });
+    const realClose = txt.close.bind(txt);
+    txt.close = async () => {
+      await gate;
+      return realClose();
+    };
+
+    const stopping = h.coordinator.stop();
+    await Promise.resolve();
+    expect(h.coordinator.phase).toBe("stopping");
+    await h.coordinator.start(h.recorder.start);
+    await h.coordinator.handleFinal({ text: "TOO LATE", startMs: 0, endMs: 1 });
+    expect(h.createSink).toHaveBeenCalledTimes(1);
+    expect(h.coordinator.phase).toBe("stopping");
+
+    releaseClose();
+    await stopping;
+    expect(h.coordinator.phase).toBe("stopped");
+    expect(await h.store.listSegments("sess-0")).toEqual([]);
+  });
+});
+
+describe("RecordingCoordinator session leftovers", () => {
+  it("starts a fresh session after stop: new id, seq restarts, and the old recording is no longer read back", async () => {
+    const sinks: FakeSink[] = [];
+    const h = makeHarness({
+      createSink: async () => {
+        const next = new FakeSink();
+        sinks.push(next);
+        return next;
+      },
+    });
+    await h.coordinator.start(h.recorder.start);
+    await h.coordinator.handleFinal({ text: "ERSTE", startMs: 0, endMs: 1 });
+    await h.coordinator.stop();
+
+    await h.coordinator.start(() => null); // transcript-only second recording
+    await h.coordinator.handleFinal({ text: "ZWEITE", startMs: 0, endMs: 1 });
+    await h.coordinator.stop();
+    await h.store.flush(now());
+
+    expect(h.coordinator.sink).toBe(sinks[1]);
+    expect(await h.coordinator.readRecordedAudio()).toBeNull();
+    const first = await h.store.listSegments("sess-0");
+    const second = await h.store.listSegments("sess-1");
+    expect(first.map((s) => [s.seq, s.text])).toEqual([[1, "ERSTE"]]);
+    expect(second.map((s) => [s.seq, s.text])).toEqual([[1, "ZWEITE"]]);
+  });
+
+  // Characterisation (reported, not endorsed): a start that fails after the
+  // recorder began leaves that recorder running and `sessionId` set.
+  it("leaves the recorder running and the session id set when start() fails after the recorder began, yet a retry works", async () => {
+    const h = makeHarness();
+    vi.spyOn(h.store, "createSession").mockRejectedValueOnce(new Error("IndexedDB unavailable"));
+
+    await expect(h.coordinator.start(h.recorder.start)).rejects.toThrow("IndexedDB unavailable");
+
+    expect(h.coordinator.phase).toBe("idle");
+    expect(h.recorder.handle.stopped).toBe(false);
+    expect(h.coordinator.sessionId).toBe("sess-0");
+    expect(h.heartbeats).toHaveLength(0);
+    expect(h.wake.provider.request).not.toHaveBeenCalled();
+
+    await expect(h.coordinator.start(h.recorder.start)).resolves.toBeUndefined();
+    expect(h.coordinator.phase).toBe("active");
+    expect(h.coordinator.sessionId).toBe("sess-1");
+  });
+});
