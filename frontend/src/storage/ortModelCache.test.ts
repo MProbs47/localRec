@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   fetchOrtModelCached,
   type ModelCacheLike,
@@ -215,5 +215,94 @@ describe("fetchOrtModelCached", () => {
     await expect(
       fetchOrtModelCached(URL, { caches: fakeCaches(cache), fetchImpl }),
     ).rejects.toThrow("Failed to fetch");
+  });
+});
+
+// The default environment: no injected ports, so the module reads the globals.
+// Stubbed per test and restored afterwards — Node has no Cache Storage.
+describe("fetchOrtModelCached (default fetch)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("rejects when no fetch is available at all", async () => {
+    vi.stubGlobal("fetch", undefined);
+
+    await expect(fetchOrtModelCached(URL)).rejects.toThrow("no fetch available");
+  });
+
+  it("downloads through the global fetch when no ports are injected and no Cache Storage exists", async () => {
+    const fetchImpl = countingFetch();
+    vi.stubGlobal("caches", undefined);
+    vi.stubGlobal("fetch", fetchImpl);
+
+    const bytes = await fetchOrtModelCached(URL);
+
+    expect(decode(bytes)).toBe("MODEL-BYTES");
+    expect(fetchImpl.calls).toBe(1);
+  });
+
+  it("calls the global fetch bound to the global object", async () => {
+    // A detached browser `fetch` throws "Illegal invocation" unless `this` is
+    // the global object — the default must not hand it over unbound.
+    let receiver: unknown;
+    vi.stubGlobal("caches", undefined);
+    vi.stubGlobal("fetch", function (this: unknown) {
+      receiver = this;
+      return Promise.resolve(fakeResponse("MODEL-BYTES"));
+    });
+
+    await fetchOrtModelCached(URL);
+
+    expect(receiver).toBe(globalThis);
+  });
+
+  it("prefers an injected fetch over the global one", async () => {
+    const globalFetch = countingFetch("GLOBAL");
+    const injected = countingFetch("INJECTED");
+    vi.stubGlobal("caches", undefined);
+    vi.stubGlobal("fetch", globalFetch);
+
+    const bytes = await fetchOrtModelCached(URL, { fetchImpl: injected });
+
+    expect(decode(bytes)).toBe("INJECTED");
+    expect(globalFetch.calls).toBe(0);
+  });
+});
+
+describe("fetchOrtModelCached (default Cache Storage)", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("stores into and serves from the global Cache Storage when none is injected", async () => {
+    const cache = fakeCache();
+    const caches = fakeCaches(cache);
+    const fetchImpl = countingFetch();
+    vi.stubGlobal("caches", caches);
+    vi.stubGlobal("fetch", fetchImpl);
+
+    const cold = await fetchOrtModelCached(URL);
+    const warm = await fetchOrtModelCached(URL);
+
+    expect(decode(cold)).toBe("MODEL-BYTES");
+    expect(decode(warm)).toBe("MODEL-BYTES");
+    expect(caches.openedNames).toEqual([ORT_MODEL_CACHE_NAME, ORT_MODEL_CACHE_NAME]);
+    expect(cache.putCalls).toEqual([URL]);
+    expect(fetchImpl.calls).toBe(1);
+  });
+
+  it("prefers an injected Cache Storage over the global one", async () => {
+    const globalCache = fakeCache();
+    const injectedCache = fakeCache();
+    vi.stubGlobal("caches", fakeCaches(globalCache));
+
+    await fetchOrtModelCached(URL, {
+      caches: fakeCaches(injectedCache),
+      fetchImpl: countingFetch(),
+    });
+
+    expect(injectedCache.putCalls).toEqual([URL]);
+    expect(globalCache.putCalls).toEqual([]);
   });
 });
