@@ -9,6 +9,7 @@
  */
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { buildStamp } from "../diagnostics/build";
+import { fileAndPosition, showsDirectory } from "../diagnostics/location";
 import { formatProblemReport } from "../diagnostics/report";
 import { t } from "../i18n";
 import { problemOf } from "../session/problem";
@@ -26,14 +27,6 @@ interface ErrorBoundaryState {
   /** Only in the copied report: on screen it would bury the message. */
   componentStack: string | null;
 }
-
-/** `Boom.tsx?v=1:19:17`, `/a/b/Boom.tsx:19:17` and `https://h/a.js:1:2` all become `Boom.tsx:19:17`; anything else stays as it was. */
-function fileAndPosition(location: string): string {
-  const match = /([^/\\?#:]+)(?:[?#][^:]*)?(:\d+:\d+)$/.exec(location);
-  return match ? `${match[1]}${match[2]}` : location;
-}
-
-const PATH_LEFT = /[/\\]/;
 
 /**
  * The report is pasted into public issues, so a frame keeps at most its name
@@ -63,7 +56,7 @@ function withoutPaths(componentStack: string): string {
         safe = line;
         kept = "";
       }
-      return PATH_LEFT.test(safe) ? kept : safe;
+      return showsDirectory(safe) ? kept : safe;
     })
     .join("\n");
 }

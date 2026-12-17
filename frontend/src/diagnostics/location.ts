@@ -1,0 +1,17 @@
+/**
+ * The shortening the crash report and the Diagnostics Journal share
+ * (`docs/specs/diagnostics-journal.md`, criterion 14).
+ */
+
+/** `Boom.tsx?v=1:19:17`, `/a/b/Boom.tsx:19:17` and `https://h/a.js:1:2` all become `Boom.tsx:19:17`; anything else stays as it was. */
+export function fileAndPosition(location: string): string {
+  const match = /([^/\\?#:]+)(?:[?#][^:]*)?(:\d+:\d+)$/.exec(location);
+  return match ? `${match[1]}${match[2]}` : location;
+}
+
+const PATH_LEFT = /[/\\]/;
+
+/** True when the text still shows a directory or URL. */
+export function showsDirectory(text: string): boolean {
+  return PATH_LEFT.test(text);
+}

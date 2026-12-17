@@ -12,6 +12,7 @@
 import type { AudioDecodeErrorCode } from "../diarization/audioDecode";
 import { type DiagnosticsInput, formatAudioFacts } from "../diarization/audioDiagnostics";
 import type { Problem, ProblemCode } from "../session/problem";
+import type { JournalEntry } from "./journal";
 
 export interface ReportEnv {
   /** `src/diagnostics/build.ts`'s `buildStamp`. */
@@ -61,11 +62,15 @@ function isAudioProblemCode(code: ProblemCode): code is keyof typeof AUDIO_PROBL
  * is not a `ProblemCode` at all, see `problem.ts`); for any other code it is
  * accepted but ignored, so a caller that always has a `DiagnosticsInput`
  * handy doesn't need to guard the call site itself.
+ *
+ * `journal` entries end the report as a `--- diagnostics journal ---` section
+ * (`docs/specs/diagnostics-journal.md`, criteria 7-8); none, no section.
  */
 export function formatProblemReport(
   problem: Problem,
   env: ReportEnv,
   audio?: DiagnosticsInput,
+  journal: readonly JournalEntry[] = [],
 ): string {
   const lines: string[] = [
     "localRec report",
@@ -86,6 +91,13 @@ export function formatProblemReport(
   if (audio && isAudioProblemCode(problem.code)) {
     lines.push("--- audio ---");
     lines.push(...formatAudioFacts(audio));
+  }
+
+  if (journal.length > 0) {
+    lines.push("--- diagnostics journal ---");
+    for (const { offsetMs, code, detail } of journal) {
+      lines.push(detail ? `+${offsetMs}ms ${code} ${detail}` : `+${offsetMs}ms ${code}`);
+    }
   }
 
   return lines.join("\n");
