@@ -51,7 +51,10 @@ import {
 
 /** Says a pass's coverage gaps out loud once, at the end. Shared by both post-hoc passes; a failed range is reported last, winning the one-message channel. */
 export function reportPassGaps(
-  pass: Pick<PostHocRunResult, "emptyRanges" | "failedRanges" | "rangeCount">,
+  pass: Pick<
+    PostHocRunResult,
+    "emptyRanges" | "failedRanges" | "rangeCount" | "firstFailureDetails"
+  >,
   report: (p: Problem) => void,
 ): void {
   if (pass.emptyRanges > 0) {
@@ -61,7 +64,10 @@ export function reportPassGaps(
   }
   if (pass.failedRanges > 0) {
     report(
-      problemOf("RANGE_FAILED", { context: { count: pass.failedRanges, total: pass.rangeCount } }),
+      problemOf("RANGE_FAILED", {
+        detail: pass.firstFailureDetails,
+        context: { count: pass.failedRanges, total: pass.rangeCount },
+      }),
     );
   }
 }

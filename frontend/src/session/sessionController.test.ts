@@ -1108,6 +1108,26 @@ describe("importAudio()", () => {
     expect(controller.getSnapshot().phase).toBe("finished");
   });
 
+  it("reports RANGE_FAILED with the first failed range's reader diagnostics as its detail", async () => {
+    const runPass = vi.fn(async () => ({
+      rangeCount: 3,
+      timeline: null,
+      emptyRanges: 0,
+      failedRanges: 2,
+      firstFailureDetails: "container: mp4\nfailed while reading range 1",
+    }));
+    const { controller, onProblem } = makeController({ runPass });
+
+    await controller.importAudio(new Blob(["x"]), "de");
+
+    expect(onProblem).toHaveBeenCalledWith({
+      code: "RANGE_FAILED",
+      severity: "degraded",
+      detail: "container: mp4\nfailed while reading range 1",
+      context: { count: 2, total: 3 },
+    });
+  });
+
   /**
    * Finding #4: an import used to reset the transcript store out from under
    * a live recording — the store `RecordingCoordinator.handleFinal` is

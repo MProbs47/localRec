@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AudioDecodeError } from "../diarization/audioDecode";
+import { collectAudioDecodeDiagnostics } from "../diarization/audioDiagnostics";
 import {
   type AudioTrackLike,
   createScanProgressListener,
@@ -421,6 +422,49 @@ describe("openFileRangeSource: reading ranges", () => {
     expect(ranges[1].error?.message).toContain("range 1");
     expect(ranges[2].error?.message).toContain("range 2");
     expect(diagnose).toHaveBeenCalledTimes(1);
+  });
+
+  it("carries the diagnostic report on the first failed range's error only", async () => {
+    const { input } = fakeInput(fakeTrack({ computeDuration: async () => 30 }));
+    const read = async function* (): AsyncIterable<DecodedSampleLike> {
+      yield* [];
+      throw new Error("disk read failed");
+    };
+
+    const source = await open(file, {
+      openInput: () => input,
+      createSampleReader: () => read,
+      rangeLengthSec: 10,
+      diagnose: async () => "the report",
+    });
+    const ranges = await collect(source.ranges());
+
+    expect(ranges[0].error?.details).toBe("the report");
+    expect(ranges[1].error?.details).toBeUndefined();
+    expect(ranges[2].error?.details).toBeUndefined();
+  });
+
+  it("never puts the file name into the diagnostic report it carries", async () => {
+    const named = new File([mp4Head(64) as unknown as BlobPart], "geheim-meeting.mp4", {
+      type: "video/mp4",
+    });
+    const { input } = fakeInput(fakeTrack({ computeDuration: async () => 10 }));
+    const read = async function* (): AsyncIterable<DecodedSampleLike> {
+      yield* [];
+      throw new Error("disk read failed");
+    };
+
+    const source = await open(named, {
+      openInput: () => input,
+      createSampleReader: () => read,
+      rangeLengthSec: 10,
+      diagnose: collectAudioDecodeDiagnostics,
+    });
+    const [range] = await collect(source.ranges());
+
+    expect(range.error?.details).toContain("failed while reading range 0");
+    expect(range.error?.details).not.toContain("geheim");
+    expect(range.error?.details).not.toContain("meeting");
   });
 
   it("releases the reader when the caller disposes", async () => {

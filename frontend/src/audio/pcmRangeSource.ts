@@ -279,6 +279,12 @@ export class PcmRangeReadError extends Error {
   readonly rangeIndex: number;
   readonly startSec: number;
   readonly endSec: number;
+  /**
+   * The pasteable diagnostic report, attached by `fileRangeReader.ts` to the
+   * FIRST failed range of a file only. Free of file names (it is pasted into
+   * public issues); absent when no report could be built.
+   */
+  details?: string;
 
   constructor(rangeIndex: number, startSec: number, endSec: number, cause: unknown) {
     super(`range ${rangeIndex} (${startSec.toFixed(1)}–${endSec.toFixed(1)} s) could not be read`, {

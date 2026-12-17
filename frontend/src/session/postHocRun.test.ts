@@ -772,4 +772,80 @@ describe("postHocRun: teardown survives every failure", () => {
     expect(runDeps.transcribeFile).not.toHaveBeenCalled();
     expect(source.dispose).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps only the first failed range's details when several ranges fail", async () => {
+    const coordinator = fakeCoordinator([]);
+    const failure = (index: number, details?: string) => {
+      const error = new PcmRangeReadError(index, index * 10, index * 10 + 10, new Error("x"));
+      error.details = details;
+      return error;
+    };
+    const source: PcmRangeSource = {
+      durationMs: 30_000,
+      rangeCount: 3,
+      async *ranges(): AsyncGenerator<PcmRange, void, undefined> {
+        yield {
+          index: 0,
+          startMs: 0,
+          endMs: 10_000,
+          pcm: new Float32Array(0),
+          error: failure(0, "report of range 0"),
+        };
+        yield {
+          index: 1,
+          startMs: 10_000,
+          endMs: 20_000,
+          pcm: new Float32Array(0),
+          error: failure(1, "report of range 1"),
+        };
+        yield {
+          index: 2,
+          startMs: 20_000,
+          endMs: 30_000,
+          pcm: new Float32Array(0),
+          error: failure(2),
+        };
+      },
+      dispose: vi.fn(async () => {}),
+    };
+
+    const result = await postHocRun(FILE, {
+      openSource: vi.fn(async () => source),
+      transcription: {
+        coordinator,
+        transcribeFile: vi.fn(async (): Promise<TranscriptSegment[]> => []),
+      },
+    });
+
+    expect(result.failedRanges).toBe(3);
+    expect(result.firstFailureDetails).toBe("report of range 0");
+  });
+
+  it("leaves firstFailureDetails out when the failed range carries no diagnostics", async () => {
+    const coordinator = fakeCoordinator([]);
+    const source: PcmRangeSource = {
+      durationMs: 10_000,
+      rangeCount: 1,
+      async *ranges(): AsyncGenerator<PcmRange, void, undefined> {
+        yield {
+          index: 0,
+          startMs: 0,
+          endMs: 10_000,
+          pcm: new Float32Array(0),
+          error: new PcmRangeReadError(0, 0, 10, new Error("x")),
+        };
+      },
+      dispose: vi.fn(async () => {}),
+    };
+
+    const result = await postHocRun(FILE, {
+      openSource: vi.fn(async () => source),
+      transcription: {
+        coordinator,
+        transcribeFile: vi.fn(async (): Promise<TranscriptSegment[]> => []),
+      },
+    });
+
+    expect(result).not.toHaveProperty("firstFailureDetails");
+  });
 });

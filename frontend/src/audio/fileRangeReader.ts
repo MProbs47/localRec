@@ -280,19 +280,11 @@ export async function openFileRangeSource(
       })) {
         if (range.error && !reported) {
           reported = true;
-          const details = await buildRangeFailureDetails(
+          range.error.details = await buildRangeFailureDetails(
             file,
             options.diagnose,
             codecNote,
             range.error,
-          );
-          // eslint-disable-next-line no-console
-          console.error(
-            "[import] range read failed:",
-            range.error.message,
-            range.error.cause,
-            "\n",
-            details,
           );
         }
         yield range;

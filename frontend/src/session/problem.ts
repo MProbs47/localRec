@@ -47,8 +47,9 @@ type NonAudioProblemCode =
  * `AUDIO_RANGE_READ_FAILED` is excluded on purpose: it is thrown mid-run for
  * a single range and caught per-range in `postHocRun.ts` — it never reaches
  * App as a failure of its own; only the `RANGE_FAILED` counter line does.
- * The code itself lives on UNRENAMED in `AudioDecodeErrorCode` and in
- * diagnostics reports — it is simply not a `Problem`.
+ * The code itself lives on UNRENAMED in `AudioDecodeErrorCode`; the first
+ * failed range's diagnostic report rides along as the `detail` of
+ * `RANGE_FAILED` — it is simply not a `Problem` of its own.
  */
 export type ProblemCode =
   | Exclude<AudioDecodeErrorCode, "AUDIO_RANGE_READ_FAILED">

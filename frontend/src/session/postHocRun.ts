@@ -125,6 +125,8 @@ export interface PostHocRunResult {
    * Same caveat as `emptyRanges`: stops counting at the same early break.
    */
   failedRanges: number;
+  /** The reader's diagnostic report for the FIRST failed range, when it built one. Carried into the `RANGE_FAILED` problem's detail. */
+  firstFailureDetails?: string;
 }
 
 /**
@@ -195,6 +197,7 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
     const rangeCount = source.rangeCount;
     let emptyRanges = 0;
     let failedRanges = 0;
+    let firstFailureDetails: string | undefined;
     deps.onRangeCount?.(rangeCount);
     for await (const range of source.ranges()) {
       // A range that could not be READ leaves a marker in the transcript
@@ -203,6 +206,7 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
       // would not do: it is dismissible, and it is gone by the time someone
       // reads the exported file and wonders why an hour is missing.
       if (range.error) {
+        if (failedRanges === 0) firstFailureDetails = range.error.details;
         failedRanges++;
         const marker: FinalSegment = {
           text: t("transcript.rangeGap"),
@@ -275,7 +279,14 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
         timeline = await consumer.finish();
       });
     }
-    return { rangeCount, timeline, diarizationError, emptyRanges, failedRanges };
+    return {
+      rangeCount,
+      timeline,
+      diarizationError,
+      emptyRanges,
+      failedRanges,
+      ...(firstFailureDetails !== undefined ? { firstFailureDetails } : {}),
+    };
   } finally {
     try {
       await deps.transcription?.coordinator.stop();
