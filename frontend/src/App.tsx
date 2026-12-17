@@ -10,13 +10,8 @@ import type { DiagnosticsJournal } from "./diagnostics/journal";
 import {
   diarizationProblemOf,
   fatalProblemOf,
-  insertProblem,
   lineProblemOf,
-  type Problem,
-  type ProblemCode,
   problemOf,
-  withoutCode,
-  withoutProblem,
 } from "./diagnostics/problem";
 import { Engine } from "./engine/engine";
 import { t } from "./i18n";
@@ -45,6 +40,8 @@ import { RecordButton } from "./ui/RecordButton";
 import { RunStatus } from "./ui/RunStatus";
 import { Steps } from "./ui/Steps";
 import { VuMeter } from "./ui/VuMeter";
+import { useProblemChannel } from "./useProblemChannel";
+import { useRunClocks } from "./useRunClocks";
 import type { TranscriptionLanguage } from "./worker/model/transcriptionLanguage";
 import "./ui/theme.css";
 
@@ -66,18 +63,14 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
   useLocale();
 
   const [infoOpen, setInfoOpen] = useState(false);
-  const [elapsedMs, setElapsedMs] = useState(0);
   const [recoveryCandidate, setRecoveryCandidate] = useState<SessionRecord | null>(null);
   const [mode, setMode] = useState<Mode>("record");
   const meetingAvailable = useMemo(() => canCaptureSystemAudio(), []);
   const [meetingHint, setMeetingHint] = useState<string | null>(null);
   const [micDenied, setMicDenied] = useState(false);
-  const [problems, setProblems] = useState<readonly Problem[]>([]);
   const [setupHint, setSetupHint] = useState(false);
-  const [importElapsedMs, setImportElapsedMs] = useState(0);
 
   const [language, setLanguage] = useState<TranscriptionLanguage>("de");
-  const [annotationElapsedMs, setAnnotationElapsedMs] = useState(0);
 
   const transcriptStoreRef = useRef<TranscriptStore | null>(null);
   if (transcriptStoreRef.current === null) {
@@ -106,17 +99,7 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
   const engine = engineRef.current;
   const engineSnapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
 
-  const reportProblem = useCallback(
-    (p: Problem) => {
-      journal?.append("PROBLEM_REPORTED", p.detail ? `${p.code} ${p.detail}` : p.code);
-      setProblems((prev) => insertProblem(prev, p));
-    },
-    [journal],
-  );
-
-  const clearProblem = useCallback((code: ProblemCode) => {
-    setProblems((prev) => withoutCode(prev, code));
-  }, []);
+  const { problems, reportProblem, clearProblem, dismissLineProblem } = useProblemChannel(journal);
 
   // Built after `reportProblem`/`clearProblem` because their identity is
   // stable; a ref initialiser, not `useMemo`, because React may discard the
@@ -141,30 +124,6 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
     recoveryOffered: recoveryCandidate !== null,
   });
   const recording = deviceState === "recording";
-
-  useEffect(() => {
-    const onRejection = (event: PromiseRejectionEvent) => {
-      const reason = event.reason;
-      const message = reason instanceof Error ? reason.message : String(reason);
-      reportProblem(problemOf("UNEXPECTED_REJECTION", { context: { error: message } }));
-    };
-    // Backstop for a synchronous throw outside the React tree (an event
-    // handler before its first `await`, a timer callback, …). Render throws
-    // never reach here: in React 19 a boundary-caught render throw goes to
-    // onCaughtError (console only) and never fires a window `error` event,
-    // so this and `APP_CRASHED` cover disjoint paths — one crash, one report.
-    const onError = (event: ErrorEvent) => {
-      const error = event.error;
-      const message = error instanceof Error ? error.message : event.message;
-      reportProblem(problemOf("UNEXPECTED_ERROR", { context: { error: message } }));
-    };
-    window.addEventListener("unhandledrejection", onRejection);
-    window.addEventListener("error", onError);
-    return () => {
-      window.removeEventListener("unhandledrejection", onRejection);
-      window.removeEventListener("error", onError);
-    };
-  }, [reportProblem]);
 
   // Best-effort wipe; `clearAppShellCache` runs outside the try because it
   // must not be skipped. Models and exported files are kept on purpose.
@@ -227,15 +186,6 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
     }
   }, [engineSnapshot.status, engineSnapshot.error, reportProblem]);
 
-  // Must happen the instant `session.phase` flips to `'recording'`: the
-  // recording-clock effect below computes `startedAt` from `elapsedMs` at
-  // that same flip, so resetting any later would carry over a stale value.
-  useEffect(() => {
-    if (session.phase === "recording") {
-      setElapsedMs(0);
-    }
-  }, [session.phase]);
-
   useEffect(() => {
     const store = sessionStoreRef.current;
     if (!store) return;
@@ -275,35 +225,13 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
-  useEffect(() => {
-    if (!recording) return;
-    const startedAt = clock.now() - elapsedMs;
-    const id = clock.setInterval(() => setElapsedMs(clock.now() - startedAt), 250);
-    return () => clock.clearInterval(id);
-    // elapsedMs intentionally excluded: it is the running value we set here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [recording, clock]);
-
-  useEffect(() => {
-    if (session.annotation.status !== "running") {
-      setAnnotationElapsedMs(0);
-      return;
-    }
-    const startedAt = clock.now();
-    setAnnotationElapsedMs(0);
-    const id = clock.setInterval(() => setAnnotationElapsedMs(clock.now() - startedAt), 500);
-    return () => clock.clearInterval(id);
-  }, [session.annotation.status, clock]);
-
-  // Not merged with the annotation timer above: each needs its own gating
-  // value and setter, for no real second caller.
-  useEffect(() => {
-    if (deviceState !== "importing") return;
-    const startedAt = clock.now();
-    setImportElapsedMs(0);
-    const id = clock.setInterval(() => setImportElapsedMs(clock.now() - startedAt), 500);
-    return () => clock.clearInterval(id);
-  }, [deviceState, clock]);
+  const { elapsedMs, importElapsedMs, annotationElapsedMs } = useRunClocks({
+    clock,
+    phase: session.phase,
+    recording,
+    annotationStatus: session.annotation.status,
+    importing: deviceState === "importing",
+  });
 
   const beginModelLoad = useCallback(() => {
     engine.load();
@@ -457,12 +385,7 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
                 <RunStatus
                   journal={journal}
                   problem={lineProblemOf(problems)}
-                  onDismiss={() =>
-                    setProblems((prev) => {
-                      const line = lineProblemOf(prev);
-                      return line ? withoutProblem(prev, line) : prev;
-                    })
-                  }
+                  onDismiss={dismissLineProblem}
                 />
                 <DeviceScreen
                   deviceState={deviceState}
