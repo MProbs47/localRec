@@ -42,6 +42,13 @@ function readHeadersFile(): Record<string, string> {
   return map;
 }
 
+// U4/S3 (plan 006 F3): urlPattern is now a same-origin-scoped match
+// function, not a bare RegExp — find it by shape rather than by regex test.
+const wasmRule = (pwaOptions.workbox?.runtimeCaching ?? []).find(
+  (rule) => typeof rule.urlPattern === "function",
+);
+const matchWasm = wasmRule?.urlPattern as (options: { url: URL; sameOrigin: boolean }) => unknown;
+
 // U1 test scenario 1: the build must not be able to precache the ~1.5 GB
 // Whisper model (KTD5). We assert on the *config shape* rather than running
 // a real `vite build` — a full build is slow, needs the whole plugin chain
@@ -65,22 +72,14 @@ describe("pwaOptions (vite.config.ts)", () => {
     // would silently shadow it or fight over the <link rel="manifest">.
     expect(pwaOptions.manifest).toBe(false);
   });
+});
 
+describe("pwaOptions (vite.config.ts)", () => {
   // U13: the onnxruntime-web WASM backend is excluded from the precache
   // (above) but must still be reachable offline, or the first airplane-mode
   // reload can't instantiate ONNX Runtime and transcription breaks (R11/R12).
   // A CacheFirst runtimeCaching rule fills exactly that gap.
   describe("onnxruntime WASM offline caching", () => {
-    // U4/S3 (plan 006 F3): urlPattern is now a same-origin-scoped match
-    // function, not a bare RegExp — find it by shape rather than by regex test.
-    const wasmRule = (pwaOptions.workbox?.runtimeCaching ?? []).find(
-      (rule) => typeof rule.urlPattern === "function",
-    );
-    const matchWasm = wasmRule?.urlPattern as (options: {
-      url: URL;
-      sameOrigin: boolean;
-    }) => unknown;
-
     it("keeps the WASM out of the precache glob (it is runtime-cached instead)", () => {
       // The two mechanisms are a pair: excluded from precache (2 MiB limit /
       // lean SW install) AND cached at runtime. Dropping either one silently
@@ -103,7 +102,11 @@ describe("pwaOptions (vite.config.ts)", () => {
         }),
       ).toBeFalsy();
     });
+  });
+});
 
+describe("pwaOptions (vite.config.ts)", () => {
+  describe("onnxruntime WASM offline caching", () => {
     // F3: origin-scope the SW runtime cache — the SW must never cache a
     // cross-origin wasm, even one that slipped through by URL shape alone.
     it("matches a same-origin .wasm URL", () => {
@@ -189,7 +192,9 @@ describe("dev/preview header parity (vite.config.ts)", () => {
       "Cross-Origin-Embedder-Policy": "credentialless",
     });
   });
+});
 
+describe("dev/preview header parity (vite.config.ts)", () => {
   // KTD4 (revised): COOP/COEP now ship on purpose (credentialless unlocks
   // SharedArrayBuffer for the diarization worker's WASM thread pool, see
   // ortWasmPaths.ts's resolveOrtNumThreads) — but `credentialless`, not

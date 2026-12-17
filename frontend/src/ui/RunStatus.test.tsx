@@ -59,7 +59,9 @@ describe("RunStatus", () => {
     fireEvent.click(screen.getByRole("button", { name: "Meldung schliessen" }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
+});
 
+describe("RunStatus", () => {
   it("shows a second problem after the first was dismissed", () => {
     const { rerender } = render(
       <RunStatus problem={problemOf("MIC_SILENT")} onDismiss={() => {}} />,
@@ -96,7 +98,9 @@ describe("RunStatus", () => {
       ),
     ).toBeInTheDocument();
   });
+});
 
+describe("RunStatus", () => {
   it("shows the raw code alongside the translated message", () => {
     render(<RunStatus problem={problemOf("MIC_SILENT")} onDismiss={() => {}} />);
     expect(document.querySelector(".run-status__code")?.textContent).toBe("MIC_SILENT");

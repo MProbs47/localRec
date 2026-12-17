@@ -400,7 +400,9 @@ describe("chooseOutputTarget", () => {
 
     expect(controller.getSnapshot().output.isFallback).toBe(true);
   });
+});
 
+describe("chooseOutputTarget", () => {
   it("fallback honesty (b): the coordinator-facing createSink path records the same flag", async () => {
     const { controller, coordinatorDeps } = makeController({
       createSink: async () => fakeSink("fallback", undefined),
@@ -572,7 +574,9 @@ describe("start() — record mode", () => {
     expect(coordinator.startCalls).toBe(0);
     expect(engine.startLiveCalls).toEqual([]);
   });
+});
 
+describe("start() — record mode", () => {
   // 4 / #1 (double start): the window the synchronous guard closes is
   // between it being set and the first `await` inside the guarded section —
   // invisible from outside except by holding that first `await` open with a
@@ -622,7 +626,9 @@ describe("start() — record mode", () => {
     gate.resolve();
     await stopPromise;
   });
+});
 
+describe("start() — record mode", () => {
   // 7: the stop-ordering invariant that keeps `.txt`/`.srt` from being
   // written empty — `engine.stopLive()` must RESOLVE before
   // `coordinator.stop()` is even called, not merely be called first. Only
@@ -667,7 +673,9 @@ describe("start() — record mode", () => {
     expect(controller.getSnapshot().annotation.canRun).toBe(false);
     expect(controller.getSnapshot().phase).toBe("finished");
   });
+});
 
+describe("start() — record mode", () => {
   // 10: a `.webm` that was written but cannot be read back is a `degraded`
   // report, not a run-ending failure (#10 is now structural, not a rule to
   // remember — see the controller's `#readRecordedAudio` doc comment).
@@ -720,7 +728,9 @@ describe("start() — record mode", () => {
     expect(controller.getSnapshot().phase).toBe("idle");
     expect(capture.stopCalls).toBe(1);
   });
+});
 
+describe("start() — record mode", () => {
   // Plan 009 U3 step 5, record mode: the mic-denial branch — the only one of
   // the six teardown branches with no test until now. Nothing was acquired
   // (`getUserMedia` itself is what threw), so `capture.start` is never
@@ -822,7 +832,9 @@ describe("start() — meeting mode", () => {
       expect(controller.getSnapshot().phase).toBe("idle");
     },
   );
+});
 
+describe("start() — meeting mode", () => {
   it('captureSystemAudio failing for any other reason -> outcome "capture-failed", nothing acquired, no problem, phase idle', async () => {
     const getUserMedia = vi.fn(async () => fakeMediaStream(1).stream);
     const { controller, onProblem, capture } = makeController({
@@ -859,7 +871,9 @@ describe("start() — meeting mode", () => {
     expect(options.system).toBe(systemStream);
     expect("onPcm" in options).toBe(false);
   });
+});
 
+describe("start() — meeting mode", () => {
   // 6 / #9 (double meeting stop): the guard blocks the second `stop()`
   // entirely — it never even reaches `coordinator.stop()` — and the
   // fire-and-forget import that the first stop kicks off still runs exactly
@@ -889,7 +903,9 @@ describe("start() — meeting mode", () => {
 
     expect(runPass).toHaveBeenCalledTimes(1);
   });
+});
 
+describe("start() — meeting mode", () => {
   // 8 / #10: the recorder's last chunk is written only DURING
   // `coordinator.stop()` — the blob handed onward must be read back AFTER
   // that resolves, or the trailing chunk is silently lost. Modelled by
@@ -943,7 +959,9 @@ describe("start() — meeting mode", () => {
     expect(runPass).not.toHaveBeenCalled();
     expect(controller.getSnapshot().annotation.canRun).toBe(false);
   });
+});
 
+describe("start() — meeting mode", () => {
   // 11c: liveCapture.start() rejecting in meeting mode.
   it("liveCapture.start() rejecting reports MEETING_START_FAILED and falls back to idle", async () => {
     const { controller, capture, onProblem } = makeController();
@@ -1051,7 +1069,9 @@ describe("importAudio()", () => {
       problemOf("AUDIO_EMPTY_FILE", { detail: "AUDIO_EMPTY_FILE: zero bytes" }),
     );
   });
+});
 
+describe("importAudio()", () => {
   // Structurally unreachable (a range failure is contained per range), but the
   // branch exists so the screen is never blank: it degrades to IMPORT_FAILED.
   it("an AUDIO_RANGE_READ_FAILED that reaches the import catch reports IMPORT_FAILED with its message", async () => {
@@ -1110,7 +1130,9 @@ describe("importAudio()", () => {
     expect(transcriptStore.resetCalls).toBe(1);
     expect(controller.getSnapshot().phase).toBe("finished");
   });
+});
 
+describe("importAudio()", () => {
   it("reports RANGE_FAILED with the first failed range's reader diagnostics as its detail", async () => {
     const runPass = vi.fn(async () => ({
       rangeCount: 3,
@@ -1309,7 +1331,9 @@ describe("annotate() — the speaker pass", () => {
     );
     expect(transcriptStore.appended).toHaveLength(1);
   });
+});
 
+describe("annotate() — the speaker pass", () => {
   it("an empty transcript skips without running a pass at all", async () => {
     const runPass = vi.fn(async () => PASS_WITH_TIMELINE);
     const harness = makeController({ runPass });
@@ -1365,7 +1389,9 @@ describe("annotate() — the speaker pass", () => {
     await controller.start({ mode: "record", language: "de", startable: true });
     expect(controller.getSnapshot().annotation.speakerCount).toBeNull();
   });
+});
 
+describe("annotate() — the speaker pass", () => {
   // Bug fix: a failed writeSpeakerTranscripts() must reach the user, not just the console.
   it("a failed speaker-file write reports TRANSCRIPT_WRITE_FAILED but still finishes the stage", async () => {
     const { controller, coordinator, onProblem } = await reachParkedAudio({
@@ -1443,7 +1469,9 @@ describe("renameSpeaker()", () => {
     // A doubled/appended write would contain the line twice.
     expect(txt.match(/Hallo Welt/g)).toHaveLength(1);
   });
+});
 
+describe("renameSpeaker()", () => {
   it("renaming before any pass has produced a timeline records the name but writes nothing (SpeakerView only mounts once aligned is set)", async () => {
     const output = fakeWritableSink();
     const { controller, coordinator } = await reachParkedAudio({});
@@ -1485,7 +1513,9 @@ describe("renameSpeaker()", () => {
     expect(output.contents.get("transkript-sprecher.txt")).toContain("Anna: Hallo Welt");
     expect(output.contents.get("transkript-sprecher.srt")).toContain("Anna: Hallo Welt");
   });
+});
 
+describe("renameSpeaker()", () => {
   it("a rename whose run is superseded mid-write leaves the new session's annotation state untouched (no unhandled rejection)", async () => {
     const output = fakeWritableSink();
     const { controller, coordinator, onProblem } = await reachParkedAudio({
@@ -1618,7 +1648,9 @@ describe("finding #3: a superseded run does not contaminate the new session", ()
     expect(runPass).toHaveBeenCalledTimes(1);
     expect(controller.getSnapshot().annotation.status).not.toBe("running");
   });
+});
 
+describe("finding #3: a superseded run does not contaminate the new session", () => {
   it("(3b) a stale pass's gap problems (reportPassGaps) do not reach onProblem", async () => {
     const held = deferred<PostHocRunResult>();
     const output = fakeWritableSink();

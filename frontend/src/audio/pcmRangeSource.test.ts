@@ -116,11 +116,26 @@ describe("rangeCountFor", () => {
   });
 });
 
-describe("readPcmRanges", () => {
-  // 16 kHz source, so `resampleLinear` is a passthrough and every asserted
-  // value is the global frame index itself.
-  const RATE = TARGET_SAMPLE_RATE;
+// 16 kHz source, so `resampleLinear` is a passthrough and every asserted
+// value is the global frame index itself.
+const RATE = TARGET_SAMPLE_RATE;
 
+function failingOnThirdRange(healthy: ReturnType<typeof fakeReader>["read"]) {
+  let rangeSeen = -1;
+  return async function* (startSec: number, endSec: number) {
+    rangeSeen += 1;
+    if (rangeSeen === 2) {
+      // Half the range arrives, then the read dies — the failure a silently
+      // short recording would otherwise hide.
+      for await (const sample of healthy(startSec, startSec + (endSec - startSec) / 2))
+        yield sample;
+      throw new Error("disk read failed");
+    }
+    yield* healthy(startSec, endSec);
+  };
+}
+
+describe("readPcmRanges", () => {
   it("yields contiguous ranges whose frame counts match the requested length", async () => {
     const { read } = fakeReader({ totalFrames: 90 * RATE, sampleRate: RATE, packetFrames: 1024 });
     const ranges = await collect(readPcmRanges({ durationMs: 90_000, read, rangeLengthSec: 30 }));
@@ -161,7 +176,9 @@ describe("readPcmRanges", () => {
     // And the last frame is real audio, not padding.
     expect(ranges[2].pcm[5 * RATE - 1]).toBe(totalFrames - 1);
   });
+});
 
+describe("readPcmRanges", () => {
   it("trims the tail to what actually decoded when the container overstates the duration", async () => {
     // The container says 25 s; only 24.5 s of audio is there. The difference
     // must come back as a short range, never as half a second of silence that
@@ -198,7 +215,9 @@ describe("readPcmRanges", () => {
     expect(range.pcm[0]).toBeCloseTo(0.5, 6);
     expect(range.pcm[range.pcm.length - 1]).toBeCloseTo(0.5, 6);
   });
+});
 
+describe("readPcmRanges", () => {
   it("resamples once per range, not once per packet", async () => {
     const packetFrames = 1024;
     const totalFrames = 20 * 48_000;
@@ -243,7 +262,9 @@ describe("readPcmRanges", () => {
     const rangeSized = allocated.filter((length) => length >= 10 * 48_000);
     expect(rangeSized).toEqual([10 * 48_000, 10 * 48_000]);
   });
+});
 
+describe("readPcmRanges", () => {
   it("closes every sample it is handed", async () => {
     const { read, emitted } = fakeReader({
       totalFrames: 20 * RATE,
@@ -275,7 +296,9 @@ describe("readPcmRanges", () => {
     expect(handed).toHaveLength(2);
     expect(handed.every((sample) => sample.closed === 1)).toBe(true);
   });
+});
 
+describe("readPcmRanges", () => {
   /**
    * R19, owner decision: a range that cannot be read must not cost the rest of
    * the run. This used to throw out of the generator, so minute 187 of a four
@@ -290,18 +313,7 @@ describe("readPcmRanges", () => {
       sampleRate: RATE,
       packetFrames: 1024,
     });
-    let rangeSeen = -1;
-    const read = async function* (startSec: number, endSec: number) {
-      rangeSeen += 1;
-      if (rangeSeen === 2) {
-        // Half the range arrives, then the read dies — the failure a silently
-        // short recording would otherwise hide.
-        for await (const sample of healthy(startSec, startSec + (endSec - startSec) / 2))
-          yield sample;
-        throw new Error("disk read failed");
-      }
-      yield* healthy(startSec, endSec);
-    };
+    const read = failingOnThirdRange(healthy);
 
     const ranges = await collect(readPcmRanges({ durationMs: 40_000, read, rangeLengthSec: 10 }));
 
@@ -324,11 +336,15 @@ describe("readPcmRanges", () => {
     // Nothing leaks, not even on the failing range.
     expect(emitted.every((sample) => sample.closed === 1)).toBe(true);
   });
+});
 
+describe("readPcmRanges", () => {
   it("gives each failed range its own empty buffer, so one transfer cannot empty the next", async () => {
-    const read = async function* () {
-      throw new Error("the decoder is gone");
-    };
+    const read = (): AsyncIterable<DecodedSampleLike> => ({
+      [Symbol.asyncIterator]: () => ({
+        next: () => Promise.reject(new Error("the decoder is gone")),
+      }),
+    });
 
     const ranges = await collect(readPcmRanges({ durationMs: 30_000, read, rangeLengthSec: 10 }));
 
@@ -367,7 +383,9 @@ describe("readPcmRanges", () => {
     expect(seen).toEqual([0.25, 0.5, 0.75, 1]);
     expect(seen.filter((f) => f === 1)).toHaveLength(1);
   });
+});
 
+describe("readPcmRanges", () => {
   it("retains one range at a time, not one per range read so far", async () => {
     const { read } = fakeReader({ totalFrames: 40 * RATE, sampleRate: RATE, packetFrames: 1024 });
     const ranges = await collect(readPcmRanges({ durationMs: 40_000, read, rangeLengthSec: 10 }));
@@ -400,7 +418,9 @@ describe("readPcmRanges", () => {
     expect(ranges[1].pcm.length).toBe(0);
     expect(ranges[2].pcm[0]).toBe(20 * RATE);
   });
+});
 
+describe("readPcmRanges", () => {
   it("ignores packets with no frames, no channels or no sample rate, but still closes them", async () => {
     const valid = (startFrame: number) => packet({ startFrame, frames: 1000, sampleRate: RATE });
     const handed = [
@@ -437,7 +457,9 @@ describe("readPcmRanges", () => {
     expect(range.error).toBeUndefined();
     expect(range.pcm).toHaveLength(0);
   });
+});
 
+describe("readPcmRanges", () => {
   it("turns a sample-rate change inside one range into a Gap and carries on with the next range", async () => {
     const handed: ReturnType<typeof packet>[] = [];
     const read = async function* (startSec: number) {
@@ -469,7 +491,9 @@ describe("readPcmRanges", () => {
     expect(ranges[1].pcm.length).toBeGreaterThan(0);
     expect(handed.every((sample) => sample.closed === 1)).toBe(true);
   });
+});
 
+describe("readPcmRanges", () => {
   it("places packets that arrive out of order by timestamp and trims to the highest frame written", async () => {
     const read = async function* () {
       // The later packet first; the earlier one must neither shorten the range

@@ -57,7 +57,9 @@ describe("ModeToggle", () => {
     fireEvent.keyDown(getByRole("radiogroup"), { key: "ArrowLeft" });
     expect(onChange).toHaveBeenLastCalledWith("record");
   });
+});
 
+describe("ModeToggle", () => {
   it("the resting-symbol buttons stay reachable via Tab/Enter with no extra wiring (native <button> semantics)", () => {
     const { getByRole } = render(<ModeToggle value="record" onChange={() => {}} />);
     const recordOption = getByRole("radio", { name: "Lokale Aufnahme" });

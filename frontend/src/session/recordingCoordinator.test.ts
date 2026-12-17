@@ -211,7 +211,9 @@ describe("RecordingCoordinator.start", () => {
     // Sink stays usable after stop — the annotate stage writes -sprecher.* to it.
     expect(h.coordinator.sink).toBe(h.sink);
   });
+});
 
+describe("RecordingCoordinator.start", () => {
   /**
    * Plan 011, U1 step 12 (R1/R16). The caller used to assemble the post-hoc
    * input from every recorder chunk it had teed into an array — for a four hour
@@ -271,7 +273,9 @@ describe("RecordingCoordinator.start", () => {
     // the plan makes an unreadable handle a stop condition instead.
     await expect(h.coordinator.readRecordedAudio()).rejects.toBe(boom);
   });
+});
 
+describe("RecordingCoordinator.start", () => {
   it("rejects and stays inactive when the sink cannot be opened (picker cancelled)", async () => {
     const h = makeHarness({
       createSink: async () => {
@@ -309,7 +313,9 @@ describe("RecordingCoordinator.handleFinal", () => {
     expect(srt.text()).toContain("00:00:00,000 --> 00:00:01,500");
     expect(srt.text()).toContain("HALLO WELT");
   });
+});
 
+describe("RecordingCoordinator.handleFinal", () => {
   it("stop() waits for a still-in-flight final write before closing the files", async () => {
     // Regression: the App wires handleFinal fire-and-forget (a worker message)
     // and then stops. The worker's trailing `final` (often the whole short
@@ -424,7 +430,9 @@ describe("RecordingCoordinator.stop", () => {
     await expect(h2.coordinator.start(h2.recorder.start)).resolves.toBeUndefined();
     expect(h2.coordinator.phase).toBe("active");
   });
+});
 
+describe("RecordingCoordinator.stop", () => {
   // Losing the wake lock is not a write failure and has no problem code: a
   // rejecting release must neither brick the record button nor be reported.
   it('still reaches phase "stopped" and reports nothing when the wake lock release rejects', async () => {
@@ -550,7 +558,9 @@ describe("RecordingCoordinator: persistence failures reach the caller (R22)", ()
     await h.coordinator.handleFinal({ text: "danach", startMs: 500, endMs: 1000 });
     expect(txt.text()).toContain("danach");
   });
+});
 
+describe("RecordingCoordinator: persistence failures reach the caller (R22)", () => {
   /**
    * The third write path. The two above have reported to the caller since R22;
    * this one logged to the console and nowhere else — and it is the LAST thing

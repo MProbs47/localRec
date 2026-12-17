@@ -375,7 +375,9 @@ describe("recording clock (U1)", () => {
     act(() => clock.advanceBy(65_000));
     expect(document.querySelector(".device__timer")?.textContent).toBe("00:01:05");
   });
+});
 
+describe("recording clock (U1)", () => {
   it("holds its last value once stopped, instead of resetting or continuing", async () => {
     const clock = createFakeClock();
     await reachReady(clock);
@@ -396,7 +398,9 @@ describe("recording clock (U1)", () => {
     act(() => clock.advanceBy(10_000));
     expect(document.querySelector(".device__timer")?.textContent).toBe("00:00:05");
   });
+});
 
+describe("recording clock (U1)", () => {
   it("resumes from its current value if the effect re-subscribes mid-recording, rather than restarting at zero", async () => {
     const clockA = createFakeClock();
     const { rerender } = await reachReady(clockA);

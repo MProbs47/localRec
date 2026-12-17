@@ -122,7 +122,9 @@ describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
       formatTranscriptTextWithSpeakers(segments),
     );
   });
+});
 
+describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
   it("honors a custom baseName", async () => {
     const sink = new FakeFileSink();
     await writeSpeakerTranscripts(sink, [seg("hi", 0, 1000, 0)], { baseName: "meeting-2026" });
@@ -168,7 +170,9 @@ describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
     expect(txt.text()).toContain("Anna: hi");
     expect(txt.text()).toContain("Sprecher 2: yo");
   });
+});
 
+describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
   it("SD-3: an all-null-speaker transcript has no speaker prefixes in the txt output", async () => {
     const sink = new FakeFileSink();
     const segments = [seg("hallo", 0, 1000, null), seg("welt", 1000, 2000, null)];

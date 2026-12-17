@@ -291,7 +291,9 @@ describe("DeviceScreen — ready matrix", () => {
     );
     expect(getByText("Mikrofon-Zugriff abgelehnt.")).toBeTruthy();
   });
+});
 
+describe("DeviceScreen — ready matrix", () => {
   it("mode=record & !hasOutputTarget renders RecordSetupView", () => {
     const { container } = render(
       <DeviceScreen
@@ -318,7 +320,9 @@ describe("DeviceScreen — ready matrix", () => {
     );
     expect(container.querySelector('.setup-view[data-status="ready"]')).not.toBeNull();
   });
+});
 
+describe("DeviceScreen — ready matrix", () => {
   it("mode=record & hasOutputTarget & !setupHint renders DemoLoop + consent note + language select", () => {
     const { container, getByText } = render(
       <DeviceScreen

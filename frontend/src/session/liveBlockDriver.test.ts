@@ -420,7 +420,9 @@ describe("LiveBlockDriver durability & bounds (U4)", () => {
     await ticks[0]();
     expect(emitted.map((b) => b.text)).toContain("RECOVERED"); // the driver kept working
   });
+});
 
+describe("LiveBlockDriver durability & bounds (U4)", () => {
   it("bounds the pending window under sustained silence — no commit ever prunes (#2)", async () => {
     const ticks: Array<() => unknown> = [];
     const windowLengths: number[] = [];

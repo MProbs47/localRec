@@ -66,7 +66,9 @@ describe("clusterEmbeddings", () => {
     expect(new Set(loose).size).toBeLessThanOrEqual(new Set(tight).size);
     expect(new Set(tight).size).toBe(3);
   });
+});
 
+describe("clusterEmbeddings", () => {
   it("fixed-k mode yields exactly k clusters", () => {
     const embeddings = [v(1, 0), v(0.9, 0.1), v(0, 1), v(0.1, 0.9), v(-1, 0)];
     const labels = clusterEmbeddings(embeddings, { mode: "fixed", k: 2 });
@@ -109,7 +111,9 @@ describe("clusterEmbeddings", () => {
     expect(withMin[12]).toBe(withMin[0]); // C absorbed into A
     expect(withMin[25]).toBe(withMin[13]); // D absorbed into B
   });
+});
 
+describe("clusterEmbeddings", () => {
   it("minClusterSize is a no-op when no cluster reaches the size (nothing to absorb into)", () => {
     const embeddings = [v(1, 0), v(0, 1), v(-1, 0)];
     const labels = clusterEmbeddings(embeddings, {
@@ -172,7 +176,9 @@ describe("clusterWithDurationGuard", () => {
     });
     expect(new Set(labels).size).toBe(2); // fallback clusters both (orthogonal → 2 speakers)
   });
+});
 
+describe("clusterWithDurationGuard", () => {
   it("fallback honours a user-stated speaker count as plain agglomerative-to-k, and ignores a count below 1", () => {
     // Nothing is reliable (100 ms < 1000 ms). A twice, then B and C, which are
     // 0.4 apart while A is a full 1.0 from both: fixed k merges the closest pair first.
@@ -197,7 +203,9 @@ describe("clusterWithDurationGuard", () => {
       }),
     ).toEqual([]);
   });
+});
 
+describe("clusterWithDurationGuard", () => {
   /**
    * Regression lock for hardware test 01: a real 2-speaker interview came
    * out as ONE speaker. Cause was the pyannote
@@ -325,20 +333,20 @@ describe("clusterWithDurationGuard: minSpeakerShare edge cases", () => {
   });
 });
 
-describe("clusterWithDurationGuard: knownSpeakerCount", () => {
-  const guard = (
-    embeddings: Float32Array[],
-    durationsMs: number[],
-    knownSpeakerCount: number | undefined,
-    distanceThreshold = DEFAULT_CLUSTER_THRESHOLD,
-  ) =>
-    clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: "auto", distanceThreshold },
-      minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
-      minSpeakerShare: DEFAULT_MIN_SPEAKER_SHARE,
-      knownSpeakerCount,
-    });
+const guard = (
+  embeddings: Float32Array[],
+  durationsMs: number[],
+  knownSpeakerCount: number | undefined,
+  distanceThreshold = DEFAULT_CLUSTER_THRESHOLD,
+) =>
+  clusterWithDurationGuard(embeddings, durationsMs, {
+    clustering: { mode: "auto", distanceThreshold },
+    minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
+    minSpeakerShare: DEFAULT_MIN_SPEAKER_SHARE,
+    knownSpeakerCount,
+  });
 
+describe("clusterWithDurationGuard: knownSpeakerCount", () => {
   it("overrides the share floor: a quiet real speaker survives when the user said 2", () => {
     // Hardware round 4's shape: second voice holds ~7 % — the floor alone folds it.
     const loud = Array.from({ length: 10 }, (_, i) => v(1, 0.02 * (i % 3), 0));
@@ -372,7 +380,9 @@ describe("clusterWithDurationGuard: knownSpeakerCount", () => {
     expect(labels[0]).not.toBe(labels[voiceA.length]); // A and B stay apart
     expect(labels[voiceA.length + voiceB.length]).toBe(labels[0]); // artifact folded into its nearest voice (A)
   });
+});
 
+describe("clusterWithDurationGuard: knownSpeakerCount", () => {
   it("re-cuts at lower thresholds when the default cut under-counts (round 5: merge cliff)", () => {
     // Two voices whose average distance sits just UNDER the threshold — the
     // auto cut merges them, but the user said 2 and a lower cut separates them.
@@ -455,6 +465,160 @@ describe("clusterWithDurationGuard: segments with no embedding signal (R10)", ()
     expect(labels).toEqual([0, 0, 0]);
   });
 });
+/** Deterministic generator, so the fixture is reproducible rather than random. */
+const lcg = (seed: number) => {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+};
+
+/** `count` embeddings leaning on `axis`, with enough noise that the groups genuinely overlap. */
+const spread = (count: number, dims: number, axis: number, seed: number) => {
+  const rnd = lcg(seed);
+  return Array.from({ length: count }, () => {
+    const e = new Float32Array(dims);
+    for (let d = 0; d < dims; d++) e[d] = rnd() * 0.75;
+    e[axis] = 1 + rnd() * 0.35;
+    return e;
+  });
+};
+
+const twoTight = [v(1, 0.01), v(0.99, 0), v(0, 1), v(0.01, 0.99)];
+const chain = [v(1, 0), v(0.7, 0.7), v(0, 1)];
+const small = [v(1, 0, 0), v(0.99, 0.01, 0), v(0.98, 0, 0.01), v(0, 1, 0), v(0, 0, 1)];
+const messy = [
+  ...spread(9, 4, 0, 1),
+  ...spread(7, 4, 1, 2),
+  ...spread(5, 4, 2, 3),
+  ...spread(3, 4, 3, 4),
+];
+const messyDurations = messy.map((_, i) => (i % 4 === 0 ? 400 : 2500));
+
+const guardMessy = (options: Partial<DurationGuardedClusterOptions>) =>
+  clusterWithDurationGuard(messy, messyDurations, {
+    clustering: { mode: "auto", distanceThreshold: 0.35 },
+    minReliableDurationMs: 1500,
+    ...options,
+  });
+
+const cases: [string, number[], () => number[]][] = [
+  [
+    "two tight groups, auto",
+    [0, 0, 1, 1],
+    () => clusterEmbeddings(twoTight, { mode: "auto", distanceThreshold: 0.5 }),
+  ],
+  [
+    "two tight groups, k=1",
+    [0, 0, 0, 0],
+    () => clusterEmbeddings(twoTight, { mode: "fixed", k: 1 }),
+  ],
+  [
+    "two tight groups, k=3",
+    [0, 0, 1, 2],
+    () => clusterEmbeddings(twoTight, { mode: "fixed", k: 3 }),
+  ],
+  [
+    "chain, loose threshold",
+    [0, 0, 0],
+    () => clusterEmbeddings(chain, { mode: "auto", distanceThreshold: 0.9 }),
+  ],
+  [
+    "chain, tight threshold",
+    [0, 1, 2],
+    () => clusterEmbeddings(chain, { mode: "auto", distanceThreshold: 0.2 }),
+  ],
+  [
+    "minClusterSize absorption",
+    [0, 0, 0, 0, 0],
+    () => clusterEmbeddings(small, { mode: "auto", distanceThreshold: 0.5, minClusterSize: 2 }),
+  ],
+  [
+    "minClusterSize off",
+    [0, 0, 0, 1, 2],
+    () => clusterEmbeddings(small, { mode: "auto", distanceThreshold: 0.5 }),
+  ],
+  // The overlapping population, cut at every depth from "barely merged" to
+  // "everything is one speaker" — this is where merge order actually decides.
+  [
+    "messy, threshold 0.08",
+    [0, 1, 0, 1, 2, 1, 0, 0, 1, 3, 3, 3, 3, 4, 5, 3, 6, 7, 6, 7, 7, 8, 8, 8],
+    () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.08 }),
+  ],
+  [
+    "messy, threshold 0.12",
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+    () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.12 }),
+  ],
+  [
+    "messy, threshold 0.35",
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+    () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.35 }),
+  ],
+  [
+    "messy, threshold 0.6 (all one)",
+    new Array(24).fill(0),
+    () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.6 }),
+  ],
+  [
+    "messy, k=2",
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+    () => clusterEmbeddings(messy, { mode: "fixed", k: 2 }),
+  ],
+  [
+    "messy, k=3",
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0, 0],
+    () => clusterEmbeddings(messy, { mode: "fixed", k: 3 }),
+  ],
+  [
+    "messy, k=5",
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 3, 2, 3, 3, 4, 4, 4],
+    () => clusterEmbeddings(messy, { mode: "fixed", k: 5 }),
+  ],
+  [
+    "messy, k=8",
+    [0, 1, 0, 1, 2, 1, 0, 0, 1, 3, 3, 3, 3, 3, 4, 3, 5, 6, 5, 6, 6, 7, 7, 7],
+    () => clusterEmbeddings(messy, { mode: "fixed", k: 8 }),
+  ],
+  [
+    "messy, k=12",
+    [0, 1, 0, 2, 3, 1, 0, 0, 2, 4, 4, 4, 4, 5, 6, 4, 7, 8, 7, 9, 9, 10, 11, 11],
+    () => clusterEmbeddings(messy, { mode: "fixed", k: 12 }),
+  ],
+  [
+    "messy, k=18",
+    [0, 1, 0, 2, 3, 1, 4, 0, 2, 5, 6, 7, 8, 9, 10, 5, 11, 12, 11, 13, 14, 15, 16, 17],
+    () => clusterEmbeddings(messy, { mode: "fixed", k: 18 }),
+  ],
+  [
+    "messy, minClusterSize 6",
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+    () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.35, minClusterSize: 6 }),
+  ],
+  // The second clustering path (`clusterWithDurationGuard`'s reliable subset)
+  // runs on the same primitive, so it is locked here too.
+  [
+    "guarded, defaults",
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+    () => guardMessy({}),
+  ],
+  [
+    "guarded, share floor",
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+    () => guardMessy({ minSpeakerShare: 0.1 }),
+  ],
+  [
+    "guarded, known count 2",
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+    () => guardMessy({ knownSpeakerCount: 2 }),
+  ],
+  [
+    "guarded, known count 5",
+    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+    () => guardMessy({ knownSpeakerCount: 5 }),
+  ],
+];
 
 /**
  * KTD14/R21: the distance matrix is one flat `Float32Array` and merged
@@ -465,161 +629,6 @@ describe("clusterWithDurationGuard: segments with no embedding signal (R10)", ()
  * merge ORDER (and its strict-`<` tie-break) decides the outcome.
  */
 describe("clusterEmbeddings: bounded cost at long-recording scale", () => {
-  /** Deterministic generator, so the fixture is reproducible rather than random. */
-  const lcg = (seed: number) => {
-    let s = seed >>> 0;
-    return () => {
-      s = (s * 1664525 + 1013904223) >>> 0;
-      return s / 4294967296;
-    };
-  };
-
-  /** `count` embeddings leaning on `axis`, with enough noise that the groups genuinely overlap. */
-  const spread = (count: number, dims: number, axis: number, seed: number) => {
-    const rnd = lcg(seed);
-    return Array.from({ length: count }, () => {
-      const e = new Float32Array(dims);
-      for (let d = 0; d < dims; d++) e[d] = rnd() * 0.75;
-      e[axis] = 1 + rnd() * 0.35;
-      return e;
-    });
-  };
-
-  const twoTight = [v(1, 0.01), v(0.99, 0), v(0, 1), v(0.01, 0.99)];
-  const chain = [v(1, 0), v(0.7, 0.7), v(0, 1)];
-  const small = [v(1, 0, 0), v(0.99, 0.01, 0), v(0.98, 0, 0.01), v(0, 1, 0), v(0, 0, 1)];
-  const messy = [
-    ...spread(9, 4, 0, 1),
-    ...spread(7, 4, 1, 2),
-    ...spread(5, 4, 2, 3),
-    ...spread(3, 4, 3, 4),
-  ];
-  const messyDurations = messy.map((_, i) => (i % 4 === 0 ? 400 : 2500));
-
-  const guard = (options: Partial<DurationGuardedClusterOptions>) =>
-    clusterWithDurationGuard(messy, messyDurations, {
-      clustering: { mode: "auto", distanceThreshold: 0.35 },
-      minReliableDurationMs: 1500,
-      ...options,
-    });
-
-  const cases: [string, number[], () => number[]][] = [
-    [
-      "two tight groups, auto",
-      [0, 0, 1, 1],
-      () => clusterEmbeddings(twoTight, { mode: "auto", distanceThreshold: 0.5 }),
-    ],
-    [
-      "two tight groups, k=1",
-      [0, 0, 0, 0],
-      () => clusterEmbeddings(twoTight, { mode: "fixed", k: 1 }),
-    ],
-    [
-      "two tight groups, k=3",
-      [0, 0, 1, 2],
-      () => clusterEmbeddings(twoTight, { mode: "fixed", k: 3 }),
-    ],
-    [
-      "chain, loose threshold",
-      [0, 0, 0],
-      () => clusterEmbeddings(chain, { mode: "auto", distanceThreshold: 0.9 }),
-    ],
-    [
-      "chain, tight threshold",
-      [0, 1, 2],
-      () => clusterEmbeddings(chain, { mode: "auto", distanceThreshold: 0.2 }),
-    ],
-    [
-      "minClusterSize absorption",
-      [0, 0, 0, 0, 0],
-      () => clusterEmbeddings(small, { mode: "auto", distanceThreshold: 0.5, minClusterSize: 2 }),
-    ],
-    [
-      "minClusterSize off",
-      [0, 0, 0, 1, 2],
-      () => clusterEmbeddings(small, { mode: "auto", distanceThreshold: 0.5 }),
-    ],
-    // The overlapping population, cut at every depth from "barely merged" to
-    // "everything is one speaker" — this is where merge order actually decides.
-    [
-      "messy, threshold 0.08",
-      [0, 1, 0, 1, 2, 1, 0, 0, 1, 3, 3, 3, 3, 4, 5, 3, 6, 7, 6, 7, 7, 8, 8, 8],
-      () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.08 }),
-    ],
-    [
-      "messy, threshold 0.12",
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
-      () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.12 }),
-    ],
-    [
-      "messy, threshold 0.35",
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
-      () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.35 }),
-    ],
-    [
-      "messy, threshold 0.6 (all one)",
-      new Array(24).fill(0),
-      () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.6 }),
-    ],
-    [
-      "messy, k=2",
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
-      () => clusterEmbeddings(messy, { mode: "fixed", k: 2 }),
-    ],
-    [
-      "messy, k=3",
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0, 0],
-      () => clusterEmbeddings(messy, { mode: "fixed", k: 3 }),
-    ],
-    [
-      "messy, k=5",
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 3, 2, 3, 3, 4, 4, 4],
-      () => clusterEmbeddings(messy, { mode: "fixed", k: 5 }),
-    ],
-    [
-      "messy, k=8",
-      [0, 1, 0, 1, 2, 1, 0, 0, 1, 3, 3, 3, 3, 3, 4, 3, 5, 6, 5, 6, 6, 7, 7, 7],
-      () => clusterEmbeddings(messy, { mode: "fixed", k: 8 }),
-    ],
-    [
-      "messy, k=12",
-      [0, 1, 0, 2, 3, 1, 0, 0, 2, 4, 4, 4, 4, 5, 6, 4, 7, 8, 7, 9, 9, 10, 11, 11],
-      () => clusterEmbeddings(messy, { mode: "fixed", k: 12 }),
-    ],
-    [
-      "messy, k=18",
-      [0, 1, 0, 2, 3, 1, 4, 0, 2, 5, 6, 7, 8, 9, 10, 5, 11, 12, 11, 13, 14, 15, 16, 17],
-      () => clusterEmbeddings(messy, { mode: "fixed", k: 18 }),
-    ],
-    [
-      "messy, minClusterSize 6",
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
-      () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.35, minClusterSize: 6 }),
-    ],
-    // The second clustering path (`clusterWithDurationGuard`'s reliable subset)
-    // runs on the same primitive, so it is locked here too.
-    [
-      "guarded, defaults",
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
-      () => guard({}),
-    ],
-    [
-      "guarded, share floor",
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
-      () => guard({ minSpeakerShare: 0.1 }),
-    ],
-    [
-      "guarded, known count 2",
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
-      () => guard({ knownSpeakerCount: 2 }),
-    ],
-    [
-      "guarded, known count 5",
-      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
-      () => guard({ knownSpeakerCount: 5 }),
-    ],
-  ];
-
   it.each(cases)("reproduces the pre-change labels: %s", (_name, expected, run) => {
     expect(run()).toEqual(expected);
   });
@@ -656,29 +665,31 @@ describe("clusterEmbeddings: bounded cost at long-recording scale", () => {
         .size,
     ).toBe(1);
   });
+});
 
-  /**
-   * Code review finding on U10: the hand-computed test above uses two pairs,
-   * so at its decisive merge BOTH clusters being merged have size 1 — the
-   * Lance-Williams size weighting (`nᵢ`, `nⱼ`) cancels out and cannot affect
-   * the result. A reviewer confirmed this empirically: mutating the weighting
-   * (swapping `nᵢ`/`nⱼ`, or dropping it for a plain `(d1+d2)/2`) left every
-   * fixture in this file — including that test — passing. This pins the
-   * weighting for the case that test structurally cannot reach: `nᵢ ≠ nⱼ`.
-   *
-   * Four points at 0°, 5°, 20°, 90° merge in a strict, hand-traceable
-   * sequence: {0°,5°} first (0.0038 apart — both singletons, so this step
-   * alone still can't detect a broken weighting), then {0°,5°}∪20° (0.0472 —
-   * now a size-2 cluster merging with a size-1 singleton), leaving a size-3
-   * cluster to merge with 90° last. That final distance is the Lance-Williams
-   * update with nᵢ=2, nⱼ=1:
-   *   d({0°,5°,20°}, 90°) = (2·d({0°,5°}, 90°) + 1·d(20°, 90°)) / 3
-   * which — because average linkage is exact regardless of merge order — must
-   * equal the plain mean of the three individual distances to 90°. A version
-   * that drops the size weighting (plain mean of the two SUB-cluster
-   * distances, `(d1+d2)/2`) lands ≈0.0497 away — far outside float32 noise —
-   * which is exactly the arithmetic bias the review introduced.
-   */
+/**
+ * Code review finding on U10: the hand-computed test above uses two pairs,
+ * so at its decisive merge BOTH clusters being merged have size 1 — the
+ * Lance-Williams size weighting (`nᵢ`, `nⱼ`) cancels out and cannot affect
+ * the result. A reviewer confirmed this empirically: mutating the weighting
+ * (swapping `nᵢ`/`nⱼ`, or dropping it for a plain `(d1+d2)/2`) left every
+ * fixture in this file — including that test — passing. This pins the
+ * weighting for the case that test structurally cannot reach: `nᵢ ≠ nⱼ`.
+ *
+ * Four points at 0°, 5°, 20°, 90° merge in a strict, hand-traceable
+ * sequence: {0°,5°} first (0.0038 apart — both singletons, so this step
+ * alone still can't detect a broken weighting), then {0°,5°}∪20° (0.0472 —
+ * now a size-2 cluster merging with a size-1 singleton), leaving a size-3
+ * cluster to merge with 90° last. That final distance is the Lance-Williams
+ * update with nᵢ=2, nⱼ=1:
+ *   d({0°,5°,20°}, 90°) = (2·d({0°,5°}, 90°) + 1·d(20°, 90°)) / 3
+ * which — because average linkage is exact regardless of merge order — must
+ * equal the plain mean of the three individual distances to 90°. A version
+ * that drops the size weighting (plain mean of the two SUB-cluster
+ * distances, `(d1+d2)/2`) lands ≈0.0497 away — far outside float32 noise —
+ * which is exactly the arithmetic bias the review introduced.
+ */
+describe("clusterEmbeddings: bounded cost at long-recording scale", () => {
   it("pins the Lance-Williams size weighting for a merge between clusters of UNEQUAL size", () => {
     const deg = (d: number) =>
       new Float32Array([Math.cos((d * Math.PI) / 180), Math.sin((d * Math.PI) / 180)]);
@@ -724,7 +735,9 @@ describe("clusterEmbeddings: bounded cost at long-recording scale", () => {
         .size,
     ).toBe(1);
   });
+});
 
+describe("clusterEmbeddings: bounded cost at long-recording scale", () => {
   /**
    * The shape claim behind R21's memory budget: one allocation for the whole
    * matrix, not one per row. Asserted structurally — a wall-clock figure would

@@ -82,7 +82,9 @@ describe("clearAppShellCache", () => {
 
     expect(caches.deleted).toEqual(["workbox-precache-v2-x"]);
   });
+});
 
+describe("clearAppShellCache", () => {
   it("resolves quietly when the browser has neither Cache Storage nor a service worker", async () => {
     await expect(
       clearAppShellCache({ caches: undefined, serviceWorker: undefined }),

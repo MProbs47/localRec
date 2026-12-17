@@ -59,7 +59,9 @@ describe("runDiarization", () => {
 
     expect(runPass.mock.calls[0][0]).toMatchObject({ knownSpeakerCount: 2 });
   });
+});
 
+describe("runDiarization", () => {
   it("reports model-download progress", async () => {
     const ticks: number[] = [];
     await runDiarization(

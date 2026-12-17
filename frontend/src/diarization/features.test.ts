@@ -73,7 +73,9 @@ describe("computeFbank", () => {
       expect(Math.abs(mean)).toBeLessThan(1e-4);
     }
   });
+});
 
+describe("computeFbank", () => {
   it("does not clamp log-mel values at the floor for normal-level speech (the int16 scaling)", () => {
     // Harmonics + formants + a syllable envelope at -30 dBFS: ordinary mic level.
     const pcm = new Float32Array(16000);

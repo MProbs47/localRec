@@ -94,7 +94,9 @@ describe("recoverSession (test scenario 2: restore to lastSegmentSeq, no duplica
     // No longer offered as a crash candidate after being recovered.
     expect((await findCrashCandidates(store)).map((s) => s.id)).not.toContain("crashed-4");
   });
+});
 
+describe("recoverSession (test scenario 2: restore to lastSegmentSeq, no duplication, idempotent)", () => {
   it("never duplicates a segment even if the store was asked to append the same seq twice before recovery", async () => {
     const store = freshStore();
     await store.createSession("crashed-5", 1000);

@@ -130,7 +130,9 @@ describe("fetchOrtModelCached", () => {
     expect(decode(bytes)).toBe("MODEL-BYTES");
     expect(fetchImpl.calls).toBe(1);
   });
+});
 
+describe("fetchOrtModelCached", () => {
   it("falls back to the network when opening the cache is refused", async () => {
     const caches: ModelCacheStorageLike = {
       open: async () => {
@@ -170,7 +172,9 @@ describe("fetchOrtModelCached", () => {
     expect(fetchImpl.calls).toBe(1);
     expect(warnings).toHaveLength(1);
   });
+});
 
+describe("fetchOrtModelCached", () => {
   /**
    * The failure that cost this project a night: a `put` that dies with Chrome's
    * opaque `UnknownError`. The model must still load — but it must NOT do so

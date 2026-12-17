@@ -103,7 +103,9 @@ describe("SessionStore: segments — append + batch flush", () => {
     expect(session?.lastSegmentSeq).toBe(2);
     expect(session?.heartbeatAt).toBe(2); // the `now` passed to the flush-triggering append
   });
+});
 
+describe("SessionStore: segments — append + batch flush", () => {
   it("flushes once the byte threshold is reached", async () => {
     const store = freshStore({
       maxBatchSegments: 1_000,
@@ -143,7 +145,9 @@ describe("SessionStore: segments — append + batch flush", () => {
 
     await expect(store.flush(200)).resolves.toBeUndefined(); // no-op, nothing pending
   });
+});
 
+describe("SessionStore: segments — append + batch flush", () => {
   it("100 fast successive segments produce far fewer than 100 transactions (test scenario 5)", async () => {
     let transactions = 0;
     const store = freshStore({
@@ -180,7 +184,9 @@ describe("SessionStore: segments — append + batch flush", () => {
     expect(stored).toHaveLength(1);
     expect(stored[0].text).toBe("resent after crash"); // last write wins, no duplicate row
   });
+});
 
+describe("SessionStore: segments — append + batch flush", () => {
   it("a seq gap does not create a duplicate or a synthesized filler — segments are exactly what was appended", async () => {
     const store = freshStore({
       maxBatchSegments: 1,
@@ -256,7 +262,9 @@ describe("SessionStore: deleteAllSessions (S2, privacy hardening F2)", () => {
     await expect(store.deleteAllSessions()).resolves.toBeUndefined();
     expect(await store.listActiveSessions()).toEqual([]);
   });
+});
 
+describe("SessionStore: deleteAllSessions (S2, privacy hardening F2)", () => {
   /**
    * Finding #8: a `FileSystemDirectoryHandle` a PRE-plan-011 app version
    * persisted lives on in the separate IndexedDB database

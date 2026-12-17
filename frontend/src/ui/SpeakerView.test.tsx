@@ -41,7 +41,9 @@ describe("SpeakerView", () => {
     expect(within(turns[2] as HTMLElement).getByText("Sprecher 1")).not.toBeNull();
     expect(turns[2]?.textContent).toContain("Und dir");
   });
+});
 
+describe("SpeakerView", () => {
   it('renaming speaker 0 to "Anna" updates every one of speaker 0\'s turns immediately, and fires onRenameSpeaker', () => {
     const onRenameSpeaker = vi.fn();
     const { container, getAllByText, queryAllByText, getByLabelText } = render(

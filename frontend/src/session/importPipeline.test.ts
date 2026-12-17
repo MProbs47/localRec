@@ -130,7 +130,9 @@ describe("createRangeTranscriber: seam handling", () => {
     // that began 2 s before the range → 10 s.
     expect(written[2]).toEqual({ text: "later", startMs: 10_000, endMs: 13_000 });
   });
+});
 
+describe("createRangeTranscriber: seam handling", () => {
   it("recovers a sentence the first range cut off entirely", async () => {
     const { coordinator, written } = recordingCoordinator();
     // Range 0 drops the trailing half-sentence (too little context). Range 1's
@@ -175,7 +177,9 @@ describe("createRangeTranscriber: seam handling", () => {
 
     expect(buffers).toEqual([10 * RATE, 12 * RATE, 12 * RATE]);
   });
+});
 
+describe("createRangeTranscriber: seam handling", () => {
   it("drops the lead-in across a gap, so unrelated audio is never spliced together", async () => {
     const { coordinator } = recordingCoordinator();
     const buffers: number[] = [];
@@ -270,7 +274,9 @@ describe("createRangeTranscriber: Block C — withheld boundary segments", () =>
     await transcriber.flush();
     expect(written).toEqual([{ text: "trailing", startMs: 9000, endMs: 10_000 }]);
   });
+});
 
+describe("createRangeTranscriber: Block C — withheld boundary segments", () => {
   it("flushes a withheld segment before a non-contiguous range, instead of losing or duplicating it", async () => {
     const { coordinator, written } = recordingCoordinator();
     const perCall: TranscriptSegment[][] = [
@@ -311,7 +317,9 @@ describe("createRangeTranscriber: Block C — withheld boundary segments", () =>
 
     expect(written).toEqual([{ text: "trailing", startMs: 9000, endMs: 10_000 }]);
   });
+});
 
+describe("createRangeTranscriber: Block C — withheld boundary segments", () => {
   it("C2: still grants the lead-in when the next range's startMs is a fraction of a ms off the previous tail's end", async () => {
     const { coordinator } = recordingCoordinator();
     const buffers: number[] = [];
@@ -380,7 +388,9 @@ describe("createRangeTranscriber: progress and abort", () => {
 
     expect(seen).toEqual([signal, signal]);
   });
+});
 
+describe("createRangeTranscriber: progress and abort", () => {
   it("propagates an engine failure rather than silently shortening the transcript", async () => {
     const { coordinator, written } = recordingCoordinator();
     const boom = new Error("transcription exploded");

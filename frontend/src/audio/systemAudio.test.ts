@@ -82,7 +82,9 @@ describe("captureSystemAudio (KTD-M1: request video+audio, discard video, keep a
       },
     ]);
   });
+});
 
+describe("captureSystemAudio (KTD-M1: request video+audio, discard video, keep audio-only stream)", () => {
   it("stops and removes the video track, keeping only the audio track", async () => {
     const videoTrack = new FakeTrack();
     const audioTrack = new FakeTrack();
@@ -105,7 +107,9 @@ describe("captureSystemAudio (KTD-M1: request video+audio, discard video, keep a
     expect(videoTracks.every((track) => track.stopped)).toBe(true);
     expect(stream.removedTracks).toEqual(videoTracks);
   });
+});
 
+describe("captureSystemAudio (KTD-M1: request video+audio, discard video, keep audio-only stream)", () => {
   it('throws a SystemAudioError with reason "no-audio-track" when no audio track came back (the system-audio checkbox was left unticked)', async () => {
     const stream = new FakeMediaStream([new FakeTrack()], []);
 
@@ -129,7 +133,9 @@ describe("captureSystemAudio (KTD-M1: request video+audio, discard video, keep a
     expect(error).toBeInstanceOf(SystemAudioError);
     expect((error as SystemAudioError).reason).toBe("aborted");
   });
+});
 
+describe("captureSystemAudio (KTD-M1: request video+audio, discard video, keep audio-only stream)", () => {
   it("signals user-cancel (AbortError) as an aborted SystemAudioError", async () => {
     const deps: SystemAudioDeps = {
       mediaDevices: {

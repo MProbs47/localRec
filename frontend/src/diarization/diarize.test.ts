@@ -108,7 +108,9 @@ describe("a single-range run (what a whole file is now)", () => {
     // 500ms..1500ms at 16kHz = samples 8000..24000, clamped to 32000 length → length 16000.
     expect(engine.embedCalls[0].length).toBe(16000);
   });
+});
 
+describe("a single-range run (what a whole file is now)", () => {
   it("embeds in length-bucketed batches of the configured size (roadmap 1a)", async () => {
     // Five 1 s segments; batchSize 2 → batches of 2, 2, 1. Every segment is still
     // embedded exactly once and labelled, and the timeline is complete.
@@ -155,6 +157,31 @@ describe("a single-range run (what a whole file is now)", () => {
   });
 });
 
+const A = v(1, 0.02);
+const B = v(0.01, 1);
+
+/** An engine whose segments and embeddings are chosen per RANGE, keyed by the range's own PCM length. */
+function rangedEngine(perRange: { segments: LocalSpeechSegment[]; embedding: Float32Array }[]) {
+  let call = -1;
+  const segmentCalls: number[] = [];
+  const engine: DiarizationEngine = {
+    async load() {},
+    async segment(pcm) {
+      call += 1;
+      segmentCalls.push(pcm.length);
+      return perRange[call]?.segments ?? [];
+    },
+    async embed() {
+      return perRange[call].embedding;
+    },
+    async embedBatch(slices) {
+      return slices.map(() => perRange[call].embedding);
+    },
+    dispose() {},
+  };
+  return { engine, segmentCalls };
+}
+
 /**
  * The ranged half (plan 011, U4/KTD6). `diarize` above IS this pipeline with
  * one range, so those tests already cover the shared path; what is asserted
@@ -163,31 +190,6 @@ describe("a single-range run (what a whole file is now)", () => {
  * that cannot leak between runs.
  */
 describe("createRangedDiarizer", () => {
-  const A = v(1, 0.02);
-  const B = v(0.01, 1);
-
-  /** An engine whose segments and embeddings are chosen per RANGE, keyed by the range's own PCM length. */
-  function rangedEngine(perRange: { segments: LocalSpeechSegment[]; embedding: Float32Array }[]) {
-    let call = -1;
-    const segmentCalls: number[] = [];
-    const engine: DiarizationEngine = {
-      async load() {},
-      async segment(pcm) {
-        call += 1;
-        segmentCalls.push(pcm.length);
-        return perRange[call]?.segments ?? [];
-      },
-      async embed() {
-        return perRange[call].embedding;
-      },
-      async embedBatch(slices) {
-        return slices.map(() => perRange[call].embedding);
-      },
-      dispose() {},
-    };
-    return { engine, segmentCalls };
-  }
-
   it("offsets each range’s segment times onto the recording’s clock", async () => {
     const { engine } = rangedEngine([
       { segments: [{ startMs: 0, endMs: 2000 }], embedding: A },
@@ -233,7 +235,9 @@ describe("createRangedDiarizer", () => {
     expect(timeline[0].speaker).toBe(timeline[2].speaker);
     expect(timeline[0].speaker).not.toBe(timeline[1].speaker);
   });
+});
 
+describe("createRangedDiarizer", () => {
   it("merges a turn split by a range boundary back into one, when both halves are the same speaker (R9)", async () => {
     // One person talking straight through the 10 s boundary: range 0 ends
     // mid-sentence at 10 s, range 1 picks it up at 0 s local.
@@ -275,7 +279,9 @@ describe("createRangedDiarizer", () => {
     });
     expect(new Set(kept.map((t) => t.speaker)).size).toBe(2);
   });
+});
 
+describe("createRangedDiarizer", () => {
   it("a range with no detected speech contributes nothing and does not shift later offsets", async () => {
     const { engine } = rangedEngine([
       { segments: [{ startMs: 1000, endMs: 3000 }], embedding: A },
@@ -320,7 +326,9 @@ describe("createRangedDiarizer", () => {
     // embedding is genuinely gone.
     expect(ranged.finish({ clustering: { mode: "auto", distanceThreshold: 0.5 } })).toHaveLength(1);
   });
+});
 
+describe("createRangedDiarizer", () => {
   it("returns an empty timeline for a recording with nothing in it, without throwing", async () => {
     const { engine } = rangedEngine([]);
     const ranged = createRangedDiarizer(engine);

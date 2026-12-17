@@ -63,7 +63,9 @@ describe("ErrorBoundary", () => {
     expect((onError.mock.calls[0][0] as Error).message).toBe("boom");
     expect(onError.mock.calls[0][1]).toHaveProperty("componentStack");
   });
+});
 
+describe("ErrorBoundary", () => {
   it("offers the same copy-details affordance the error screen has", async () => {
     const writeText = vi.fn(async (_text: string) => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
@@ -110,7 +112,9 @@ describe("ErrorBoundary", () => {
 
     vi.unstubAllGlobals();
   });
+});
 
+describe("ErrorBoundary", () => {
   it("puts the component stack into the copied report, not onto the screen", async () => {
     const writeText = vi.fn(async (_text: string) => {});
     vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });

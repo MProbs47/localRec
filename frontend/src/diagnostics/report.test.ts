@@ -42,7 +42,9 @@ describe("formatProblemReport", () => {
       ].join("\n"),
     );
   });
+});
 
+describe("formatProblemReport", () => {
   it("renders context as generic key: value lines, in stable insertion order, between severity and browser", () => {
     const problem: Problem = {
       code: "RANGE_FAILED",
@@ -68,7 +70,9 @@ describe("formatProblemReport", () => {
       "build: dev",
     );
   });
+});
 
+describe("formatProblemReport", () => {
   describe("the audio appendix", () => {
     const audio: DiagnosticsInput = {
       code: "AUDIO_DECODE_REJECTED",
@@ -112,7 +116,9 @@ describe("formatProblemReport", () => {
       expect(report).not.toContain("--- audio ---");
     });
   });
+});
 
+describe("formatProblemReport", () => {
   // The privacy invariant (AC): the report is pasted into a PUBLIC issue, so
   // it must never carry transcript content, a file name, an absolute path, or
   // a recording timestamp.

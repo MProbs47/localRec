@@ -109,7 +109,9 @@ describe("connectMixedSources (KTD-M2: mic + system → worklet AND recorder des
 
     expect(ctx.createdSources.every((src) => src.disconnected)).toBe(true);
   });
+});
 
+describe("connectMixedSources (KTD-M2: mic + system → worklet AND recorder destination, one stream downstream)", () => {
   it("wires only the mic when no system stream is given, without throwing", () => {
     const ctx = new FakeAudioContext();
 

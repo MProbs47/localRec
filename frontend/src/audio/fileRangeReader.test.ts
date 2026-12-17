@@ -220,7 +220,9 @@ describe("openFileRangeSource: failing closed at the seam", () => {
 
     expect((error as AudioDecodeError).code).toBe("AUDIO_EMPTY_FILE");
   });
+});
 
+describe("openFileRangeSource: failing closed at the seam", () => {
   it("rejects a declared duration beyond the cap before any range is requested", async () => {
     const createSampleReader = vi.fn();
     const { input, disposed } = fakeInput(
@@ -254,7 +256,9 @@ describe("openFileRangeSource: failing closed at the seam", () => {
 
     expect(source.durationMs).toBe((MAX_DURATION_SEC - 1) * 1000);
   });
+});
 
+describe("openFileRangeSource: failing closed at the seam", () => {
   it("names the codec when the platform cannot decode it, before any range is requested (R6)", async () => {
     const createSampleReader = vi.fn();
     const { input, disposed } = fakeInput(
@@ -296,7 +300,9 @@ describe("openFileRangeSource: failing closed at the seam", () => {
     // explain in the first place.
     expect(slices).toEqual([{ start: 0, end: DIAGNOSTIC_HEAD_BYTES }]);
   });
+});
 
+describe("openFileRangeSource: failing closed at the seam", () => {
   it("does not let a diagnostics failure mask the real failure", async () => {
     const { input } = fakeInput(fakeTrack({ canDecode: async () => false }));
     const diagnose = vi.fn(async () => {
@@ -659,6 +665,10 @@ describe("openFileRangeSource: reading ranges", () => {
     expect(ranges.map((r) => r.pcm.length)).toEqual([160_000, 160_000, 160_000]);
     expect(closed.count).toBeGreaterThan(10);
   });
+});
+
+describe("openFileRangeSource: reading ranges", () => {
+  const file = new Blob([mp4Head(64) as unknown as BlobPart]);
 
   it("reads a webm/Opus recording through the identical path as an mp4 — no container branch", async () => {
     const runs = await Promise.all(
@@ -704,6 +714,10 @@ describe("openFileRangeSource: reading ranges", () => {
     expect(source.rangeCount).toBe(2);
     expect((await collect(source.ranges())).map((r) => r.startMs)).toEqual([0, 20_000]);
   });
+});
+
+describe("openFileRangeSource: reading ranges", () => {
+  const file = new Blob([mp4Head(64) as unknown as BlobPart]);
 
   it("reports progress reaching 1 exactly once, after the last range", async () => {
     const { input } = fakeInput(fakeTrack({ computeDuration: async () => 30 }));
@@ -741,6 +755,10 @@ describe("openFileRangeSource: reading ranges", () => {
     readListener?.({ start: 0, end: 500 });
     expect(seen).toEqual([0.5]);
   });
+});
+
+describe("openFileRangeSource: reading ranges", () => {
+  const file = new Blob([mp4Head(64) as unknown as BlobPart]);
 
   /**
    * R19, owner decision: a read failure inside one range no longer ends the
@@ -795,6 +813,10 @@ describe("openFileRangeSource: reading ranges", () => {
     expect(ranges[1].error?.details).toBeUndefined();
     expect(ranges[2].error?.details).toBeUndefined();
   });
+});
+
+describe("openFileRangeSource: reading ranges", () => {
+  const file = new Blob([mp4Head(64) as unknown as BlobPart]);
 
   it("never puts the file name into the diagnostic report it carries", async () => {
     const named = new File([mp4Head(64) as unknown as BlobPart], "geheim-meeting.mp4", {

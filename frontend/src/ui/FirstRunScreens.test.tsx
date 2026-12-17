@@ -109,7 +109,9 @@ describe("ErrorScreen: headline/message derivation", () => {
     );
     expect(container.querySelector(".first-run__error-detail")?.textContent).toBe("network error");
   });
+});
 
+describe("ErrorScreen: headline/message derivation", () => {
   it("IMPORT_FAILED with no detail falls back to the localized fallback line", () => {
     const { container } = render(
       <ErrorScreen problem={problemOf("IMPORT_FAILED")} onStartDownload={() => {}} />,

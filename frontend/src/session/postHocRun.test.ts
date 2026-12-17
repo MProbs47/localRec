@@ -135,7 +135,9 @@ describe("postHocRun: one pass, one lifecycle", () => {
     expect(result.rangeCount).toBe(3);
     expect(result.timeline).toBeNull();
   });
+});
 
+describe("postHocRun: one pass, one lifecycle", () => {
   it("writes every transcribed segment through the coordinator, in time order", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 3);
@@ -240,27 +242,27 @@ describe("postHocRun: Block C — flushes the last range’s withheld segment", 
   });
 });
 
+function fakeDiarization(timeline = [{ startMs: 0, endMs: 1000, speaker: 0 }]) {
+  const received: { length: number; startMs: number }[] = [];
+  let begun = 0;
+  const consumer = {
+    begin: vi.fn(async () => {
+      begun += 1;
+    }),
+    segmentAndEmbedRange: vi.fn(async (pcm: Float32Array, startMs: number) => {
+      received.push({ length: pcm.length, startMs });
+    }),
+    finish: vi.fn(async () => timeline),
+  };
+  return { consumer, received, begun: () => begun };
+}
+
 /**
  * R2: one pass feeds both consumers. Before this, the import path decoded the
  * blob and the speaker path decoded the same blob again, because
  * `runDiarization` received the `Blob` rather than the PCM.
  */
 describe("postHocRun: one pass, both consumers", () => {
-  function fakeDiarization(timeline = [{ startMs: 0, endMs: 1000, speaker: 0 }]) {
-    const received: { length: number; startMs: number }[] = [];
-    let begun = 0;
-    const consumer = {
-      begin: vi.fn(async () => {
-        begun += 1;
-      }),
-      segmentAndEmbedRange: vi.fn(async (pcm: Float32Array, startMs: number) => {
-        received.push({ length: pcm.length, startMs });
-      }),
-      finish: vi.fn(async () => timeline),
-    };
-    return { consumer, received, begun: () => begun };
-  }
-
   it("feeds every range to both consumers, in order, and clusters once at the end", async () => {
     const events: Event[] = [];
     const { source, pulls } = fakeSource(events, 3);
@@ -279,7 +281,6 @@ describe("postHocRun: one pass, both consumers", () => {
     expect(consumer.finish).toHaveBeenCalledTimes(1);
     expect(result.timeline).toEqual([{ startMs: 0, endMs: 1000, speaker: 0 }]);
   });
-
   /**
    * Both worker entry points transfer buffer ownership, so whichever runs first
    * would leave the other a zero-length `Float32Array` — an empty transcript or
@@ -306,7 +307,9 @@ describe("postHocRun: one pass, both consumers", () => {
     // transcriber receives without a lead-in and therefore detaches directly.
     expect(received.map((r) => r.length)).toEqual([10 * RATE, 10 * RATE, 10 * RATE]);
   });
+});
 
+describe("postHocRun: one pass, both consumers", () => {
   it("runs a speakers-only pass without reopening the transcript session (the meeting’s second pass)", async () => {
     const events: Event[] = [];
     const { source, pulls } = fakeSource(events, 2);
@@ -336,7 +339,6 @@ describe("postHocRun: one pass, both consumers", () => {
     const result = await postHocRun(FILE, deps(events, source, coordinator));
     expect(result.timeline).toBeNull();
   });
-
   /**
    * SD-3 for the combined pass. The speaker half enriches a transcript; the
    * transcript half IS the output. So a dead embedder costs the speakers and
@@ -370,7 +372,9 @@ describe("postHocRun: one pass, both consumers", () => {
     expect(source.dispose).toHaveBeenCalledTimes(1);
     expect(coordinator.stop).toHaveBeenCalledTimes(1);
   });
+});
 
+describe("postHocRun: one pass, both consumers", () => {
   /**
    * B2 (R20 follow-up). The meeting's on-demand speaker pass runs with no
    * `transcription` and no `onSegment` — once its one consumer has failed,
@@ -406,7 +410,9 @@ describe("postHocRun: one pass, both consumers", () => {
     // teardown is unaffected by stopping early.
     expect(source.dispose).toHaveBeenCalledTimes(1);
   });
+});
 
+describe("postHocRun: one pass, both consumers", () => {
   it("contains a failing begin() the same way — the run is a transcription run that lost its speakers", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 2);
@@ -444,7 +450,9 @@ describe("postHocRun: one pass, both consumers", () => {
     expect(result.timeline).toBeNull();
     expect(result.diarizationError).toBe(boom);
   });
+});
 
+describe("postHocRun: one pass, both consumers", () => {
   /**
    * Review findings #8 + #9. Two consecutive empty ranges used to be handed to
    * the speaker consumer as the SAME module-level empty `Float32Array`; the
@@ -482,7 +490,6 @@ describe("postHocRun: one pass, both consumers", () => {
     // and detaching it once would silently empty every later empty range.
     expect(buffers[0]).not.toBe(buffers[1]);
   });
-
   it("still shows the transcriber an empty range, so the next range does not splice across the gap", async () => {
     const events: Event[] = [];
     const coordinator = fakeCoordinator(events);
@@ -514,7 +521,9 @@ describe("postHocRun: one pass, both consumers", () => {
     expect(seen).toEqual([10 * RATE]);
     expect(result.emptyRanges).toBe(1);
   });
+});
 
+describe("postHocRun: one pass, both consumers", () => {
   /**
    * Review finding #1, owner decision: a failing range marks a gap and the run
    * goes on. The marker travels the ordinary segment path on purpose — that is
@@ -564,7 +573,9 @@ describe("postHocRun: one pass, both consumers", () => {
     // caller words them differently.
     expect(result.emptyRanges).toBe(0);
   });
+});
 
+describe("postHocRun: one pass, both consumers", () => {
   it('reports no error at all when the speaker half succeeded — the flag means "failed", not "absent"', async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 2);
@@ -758,7 +769,9 @@ describe("postHocRun: teardown survives every failure", () => {
 
     expect(source.dispose).toHaveBeenCalledTimes(1);
   });
+});
 
+describe("postHocRun: teardown survives every failure", () => {
   it("rejects with the coordinator.start() failure and never transcribes", async () => {
     const events: Event[] = [];
     const { source, pulls } = fakeSource(events, 3);
@@ -772,7 +785,6 @@ describe("postHocRun: teardown survives every failure", () => {
     expect(runDeps.transcribeFile).not.toHaveBeenCalled();
     expect(source.dispose).toHaveBeenCalledTimes(1);
   });
-
   it("keeps only the first failed range's details when several ranges fail", async () => {
     const coordinator = fakeCoordinator([]);
     const failure = (index: number, details?: string) => {
@@ -820,7 +832,9 @@ describe("postHocRun: teardown survives every failure", () => {
     expect(result.failedRanges).toBe(3);
     expect(result.firstFailureDetails).toBe("report of range 0");
   });
+});
 
+describe("postHocRun: teardown survives every failure", () => {
   it("leaves firstFailureDetails out when the failed range carries no diagnostics", async () => {
     const coordinator = fakeCoordinator([]);
     const source: PcmRangeSource = {

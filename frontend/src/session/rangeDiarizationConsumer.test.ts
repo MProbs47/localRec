@@ -65,7 +65,9 @@ describe("createRangeDiarizationConsumer", () => {
 
     expect(calls.map((c) => c.token)).toEqual(["run-1", "run-1", "run-2"]);
   });
+});
 
+describe("createRangeDiarizationConsumer", () => {
   it("runs `prepare` before beginning, so the models are loaded before the first range", async () => {
     const { diarizer } = fakeDiarizer();
     const order: string[] = [];

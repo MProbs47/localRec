@@ -45,7 +45,9 @@ describe("TranscriptStore (append-only, useSyncExternalStore-shaped, U8/R14)", (
     expect(fresh.seq).toBe(0);
     expect(store.getSnapshot().segments.map((s) => s.text)).toEqual(["new"]);
   });
+});
 
+describe("TranscriptStore (append-only, useSyncExternalStore-shaped, U8/R14)", () => {
   it("never reallocates or mutates already-appended segment objects (stable identity — what row memoization relies on)", () => {
     const store = new TranscriptStore();
     const first = store.append({ text: "stable", startMs: 0, endMs: 10 });
@@ -73,7 +75,9 @@ describe("TranscriptStore (append-only, useSyncExternalStore-shaped, U8/R14)", (
     store.append({ text: "c", startMs: 20, endMs: 30 });
     expect(calls).toBe(2);
   });
+});
 
+describe("TranscriptStore (append-only, useSyncExternalStore-shaped, U8/R14)", () => {
   it("holds tens of thousands of segments (R14) with correct size, order, and O(1)-amortized append performance", () => {
     const store = new TranscriptStore();
     const total = 40_000;
@@ -100,7 +104,9 @@ describe("TranscriptStore (append-only, useSyncExternalStore-shaped, U8/R14)", (
     const segment = store.append({ text: "no speaker yet", startMs: 0, endMs: 10 });
     expect(segment.speaker).toBeUndefined();
   });
+});
 
+describe("TranscriptStore (append-only, useSyncExternalStore-shaped, U8/R14)", () => {
   it("evicts the oldest segments once the display cap is exceeded (R14: fixed capacity, never grows), keeping seq monotonic and exports unaffected by only bounding this display store", () => {
     const store = new TranscriptStore();
     const total = 45_000; // past DISPLAY_CAP (40_000) by more than one TRIM_CHUNK (1_000)

@@ -94,7 +94,9 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     expect(Number.isNaN(segments[1].endMs)).toBe(false);
     expect(Number.isNaN(segments[1].startMs)).toBe(false);
   });
+});
 
+describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeline)", () => {
   it("never configures chunk_length_s above 29 or a q8 decoder dtype (KTD-W4)", async () => {
     const { createPipeline, getPipelineOptions, getLastCallOptions } = makeFakePipelineFactory(
       async () => ({
@@ -121,7 +123,9 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     // Hub's movable default branch.
     expect(getPipelineOptions()?.revision).toBe(WHISPER_MODEL_REVISION);
   });
+});
 
+describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeline)", () => {
   it("ships the U8-decided default dtype: fp16 encoder + q4f16 decoder", async () => {
     // U8's CH-de A/B settled on an fp16 encoder (q4f16 was too lossy on
     // Swiss-German); the decoder stays q4f16 (never q8 — KTD-W4(a)).
@@ -157,7 +161,9 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     expect(segments).toEqual([]);
     expect(wasCalled()).toBe(false);
   });
+});
 
+describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeline)", () => {
   it("returns a single [0,0] fallback segment when chunks are missing but text is present", async () => {
     const { createPipeline } = makeFakePipelineFactory(async () => ({ text: "  hallo welt  " }));
     const engine = new WhisperEngine({ createPipeline });
@@ -197,7 +203,9 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
       { text: "b", startMs: 6000, endMs: 9000 },
     ]);
   });
+});
 
+describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeline)", () => {
   it("honors a pre-aborted signal without invoking the pipeline", async () => {
     const { createPipeline, wasCalled } = makeFakePipelineFactory(async () => ({
       text: "should not be reached",
@@ -223,7 +231,9 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     await expect(engine.warmup()).rejects.toThrow();
     await expect(engine.transcribe(new Float32Array(16000))).rejects.toThrow();
   });
+});
 
+describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeline)", () => {
   it("resolves load() -> warmup() -> transcribe() and aggregates progress_callback events to a final 1", async () => {
     // Simulates the real pipeline() call reporting both shipped `.onnx` weight
     // files (WHISPER_MODEL_FILE_COUNT = 2, fp16 encoder + merged q4f16 decoder)
@@ -262,7 +272,9 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     expect(ticks.length).toBeGreaterThan(0);
     expect(ticks[ticks.length - 1]).toBe(1);
   });
+});
 
+describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeline)", () => {
   it("disposes the underlying pipeline and becomes unusable afterward", async () => {
     let disposeCalled = false;
     const createPipeline: CreateAsrPipeline = async () => {
@@ -282,7 +294,9 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     await expect(engine.transcribe(new Float32Array(16000))).rejects.toThrow();
     await expect(engine.warmup()).rejects.toThrow();
   });
+});
 
+describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeline)", () => {
   describe("language option (owner decision: dropdown + Auto)", () => {
     const emptyOutput = async () => ({ text: "", chunks: [] });
 

@@ -357,7 +357,9 @@ describe("FileSystemAccessSink: append position bookkeeping (test scenario 3)", 
 
     expect(decode(preExisting.bytes)).toBe("already-there|new-bytes");
   });
+});
 
+describe("FileSystemAccessSink: append position bookkeeping (test scenario 3)", () => {
   it("sequential appends across a window never overwrite earlier bytes; positions stay contiguous, including over a commit", async () => {
     const dir = new FakeDirectoryHandle();
     // maxAppendsPerCommit=2: the 3 appends span TWO windows (commit after #2),
@@ -392,7 +394,9 @@ describe("FileSystemAccessSink: append position bookkeeping (test scenario 3)", 
     await file.close(); // commits the window
     expect(decode(fakeFile.bytes)).toBe("xxxxxxx");
   });
+});
 
+describe("FileSystemAccessSink: append position bookkeeping (test scenario 3)", () => {
   it("commits and reopens once the append-count threshold is crossed (a new createWritable per window)", async () => {
     const dir = new FakeDirectoryHandle();
     const sink = new FileSystemAccessSink(dir, undefined, commitByCountOnly(3));
@@ -481,7 +485,9 @@ describe("openFile({truncate: true}) (Fix A1)", () => {
     // whole point: the file IS meeting B now, by construction.
     expect(decode(dir.files.get("transkript.webm")!.bytes)).toBe("meeting-B-bytes");
   });
+});
 
+describe("openFile({truncate: true}) (Fix A1)", () => {
   it("FallbackSink: {truncate: true} empties a previously-written OPFS file before the new session appends", async () => {
     const { opener, handles } = fakeFallbackFileOpener();
     const sinkA = new FallbackSink(opener);
@@ -523,7 +529,9 @@ describe("openFile({truncate: true}) (Fix A1)", () => {
     // Still reachable through the sink's own read/download path.
     expect(await (await sink.readFile("transkript-sprecher.txt")).text()).toBe("zweite-erkennung");
   });
+});
 
+describe("openFile({truncate: true}) (Fix A1)", () => {
   it("FallbackSink: without options, openFile still appends — unchanged default", async () => {
     const { opener, handles } = fakeFallbackFileOpener();
     const sink = new FallbackSink(opener);
@@ -565,7 +573,9 @@ describe("openFile({truncate: true}) (Fix A1)", () => {
       "first-degrade|second-degrade",
     );
   });
+});
 
+describe("openFile({truncate: true}) (Fix A1)", () => {
   /**
    * Finding #5: the truncate branch above (Fix A1) empties the LIVE-MIRROR
    * file on a fresh recording, but a name that degrades belongs to a fixed,
@@ -638,7 +648,9 @@ describe("R7 edge case: revoked permission -> clean fallback, no data loss", () 
     expect(fallbackText).toBe("failed-chunk|after-degrade");
     expect(handles.get("session.txt")).toBeDefined();
   });
+});
 
+describe("R7 edge case: revoked permission -> clean fallback, no data loss", () => {
   /**
    * Fix A2. The read-back (plan 011, U1 step 12) has to answer with what was
    * actually recorded, and after a mid-session degrade the two halves live in
@@ -671,7 +683,9 @@ describe("R7 edge case: revoked permission -> clean fallback, no data loss", () 
       "before|after-degrade",
     );
   });
+});
 
+describe("R7 edge case: revoked permission -> clean fallback, no data loss", () => {
   it("readFile falls through to the folder for a file that never degraded, even in a session where another one did", async () => {
     const dir = new FakeDirectoryHandle();
     const { opener } = fakeFallbackFileOpener();
@@ -716,7 +730,9 @@ describe("R7 edge case: revoked permission -> clean fallback, no data loss", () 
     const sink = new FileSystemAccessSink(dir, undefined, commitByCountOnly(8));
     await expect(sink.readFile("never-written.txt")).rejects.toThrow();
   });
+});
 
+describe("R7 edge case: revoked permission -> clean fallback, no data loss", () => {
   it('a genuine folder read failure (not "absent") still propagates rather than being swallowed as "try the fallback"', async () => {
     const dir = new FakeDirectoryHandle();
     const boom = new Error("permission revoked mid-read");
@@ -752,7 +768,9 @@ describe("R7 edge case: revoked permission -> clean fallback, no data loss", () 
     const fallbackText = decode(new Uint8Array(await downloads.get("session.txt")!.arrayBuffer()));
     expect(fallbackText).toBe("p3p4"); // the uncommitted window survived, in the fallback
   });
+});
 
+describe("R7 edge case: revoked permission -> clean fallback, no data loss", () => {
   it("close() that fails to commit the final window degrades and preserves the uncommitted bytes via the fallback", async () => {
     const dir = new FakeDirectoryHandle();
     const { opener } = fakeFallbackFileOpener();
@@ -841,7 +859,9 @@ describe("FallbackSink (R7/AE1: internal crash-safe collection + end-of-session 
     const sink = new FallbackSink(opener);
     expect((await sink.collectDownloads()).size).toBe(0);
   });
+});
 
+describe("FallbackSink (R7/AE1: internal crash-safe collection + end-of-session download)", () => {
   it("append writes durably through the reused commit-window writer (multiple chunks concatenate correctly, once closed)", async () => {
     const { opener, handles } = fakeFallbackFileOpener();
     const sink = new FallbackSink(opener);
@@ -867,7 +887,9 @@ describe("FallbackSink (R7/AE1: internal crash-safe collection + end-of-session 
     await file.close();
     expect(decode(handle.bytes)).toBe("xxxxxxx");
   });
+});
 
+describe("FallbackSink (R7/AE1: internal crash-safe collection + end-of-session download)", () => {
   it("readFile hands back a committed file — the read-back the post-hoc pass uses instead of an in-memory copy", async () => {
     const { opener } = fakeFallbackFileOpener();
     const sink = new FallbackSink(opener);

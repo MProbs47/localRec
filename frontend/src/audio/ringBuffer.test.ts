@@ -38,7 +38,9 @@ describe("RingBuffer (bounded model-input audio buffer, R14)", () => {
     expect(Array.from(out)).toEqual([1, 2]);
     expect(buffer.availableSamples).toBe(0);
   });
+});
 
+describe("RingBuffer (bounded model-input audio buffer, R14)", () => {
   it("delivers contiguous, correctly ordered samples across a write/read cycle that wraps the buffer", () => {
     const buffer = new RingBuffer(4);
     buffer.write(new Float32Array([1, 2, 3]));
@@ -82,7 +84,9 @@ describe("RingBuffer (bounded model-input audio buffer, R14)", () => {
     expect(consumed[0]).toBe(0);
     expect(consumed.at(-1)).toBe(59);
   });
+});
 
+describe("RingBuffer (bounded model-input audio buffer, R14)", () => {
   it("rejects a non-positive or non-integer capacity", () => {
     expect(() => new RingBuffer(0)).toThrow(RangeError);
     expect(() => new RingBuffer(-1)).toThrow(RangeError);

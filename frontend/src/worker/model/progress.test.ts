@@ -33,7 +33,9 @@ describe("createProgressAggregator (GPU-free model download progress aggregation
 
     expect(fractions).toEqual([]);
   });
+});
 
+describe("createProgressAggregator (GPU-free model download progress aggregation)", () => {
   it("never regresses even when a later event reports a smaller loaded value for the same file (retry/out-of-order)", () => {
     const fractions: number[] = [];
     const report = createProgressAggregator(1, (fraction) => fractions.push(fraction));

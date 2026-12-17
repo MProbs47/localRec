@@ -72,7 +72,9 @@ describe("InfoView", () => {
       ),
     ).not.toBeNull();
   });
+});
 
+describe("InfoView", () => {
   describe("copy buttons", () => {
     afterEach(() => {
       // @ts-expect-error — test-only cleanup of a property this suite defines itself
@@ -123,7 +125,9 @@ describe("InfoView", () => {
       expect(await within(prompt).findByText("Kopieren fehlgeschlagen.")).not.toBeNull();
     });
   });
+});
 
+describe("InfoView", () => {
   describe("locale", () => {
     afterEach(() => setLocale("de"));
 

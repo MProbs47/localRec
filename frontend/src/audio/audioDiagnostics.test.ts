@@ -254,7 +254,9 @@ describe("sniffContainer: mp4 family", () => {
 
     expect(sniffContainer(bytes).audioObjectType).toBe(42);
   });
+});
 
+describe("sniffContainer: mp4 family", () => {
   it("finds moov when it sits AFTER mdat (ffmpeg default without +faststart)", () => {
     const bytes = buildMp4(
       "isom",
@@ -301,6 +303,9 @@ describe("sniffContainer: mp4 family", () => {
    * support report the file was never fully read, so it must not accuse an
    * intact file of corruption.
    */
+});
+
+describe("sniffContainer: mp4 family", () => {
   it("the same over-boundary box, when the bytes are a bounded head slice, is worded as unread — not corrupt", () => {
     const full = buildMp4("isom", [trak([sampleEntry("mp4a")])], { moovLast: true });
     const cut = full.subarray(0, full.byteLength - 20); // identical byte shape to the truncated-file test above
@@ -340,7 +345,9 @@ describe("sniffContainer: mp4 family", () => {
       "no stsd sample entry found — moov missing or unreadable",
     ]);
   });
+});
 
+describe("sniffContainer: mp4 family", () => {
   it("treats a box declaring size 0 as running to the end of the file and still reads inside it", () => {
     const moovToEnd = [...u32(0), ...ascii("moov"), ...trak([sampleEntry("mp4a")])];
     const bytes = new Uint8Array([...box("ftyp", [...ascii("isom"), ...u32(512)]), ...moovToEnd]);
@@ -373,7 +380,9 @@ describe("sniffContainer: mp4 family", () => {
       }
     },
   );
+});
 
+describe("sniffContainer: mp4 family", () => {
   it("notes an stsd entry that declares fewer than 8 bytes, keeps the format it read and stops that stsd", () => {
     const brokenStsd = box("stsd", [
       ...[0x00, 0x00, 0x00, 0x00],
@@ -612,19 +621,19 @@ describe("describeThrown", () => {
   });
 });
 
-describe("formatDiagnosticsReport", () => {
-  const container: ContainerInfo = {
-    container: "mp4",
-    brand: "M4A ",
-    sampleFormats: ["mp4a"],
-    objectTypeIndication: 0x40,
-    audioObjectType: 42,
-    durationSeconds: 9611,
-    audioChannels: 2,
-    audioSampleRate: 44100,
-    notes: ["moov appears after mdat"],
-  };
+const container: ContainerInfo = {
+  container: "mp4",
+  brand: "M4A ",
+  sampleFormats: ["mp4a"],
+  objectTypeIndication: 0x40,
+  audioObjectType: 42,
+  durationSeconds: 9611,
+  audioChannels: 2,
+  audioSampleRate: 44100,
+  notes: ["moov appears after mdat"],
+};
 
+describe("formatDiagnosticsReport", () => {
   it("renders every collected fact as its own readable line", () => {
     const report = formatDiagnosticsReport({
       code: "AUDIO_DECODE_REJECTED",
@@ -668,6 +677,9 @@ describe("formatDiagnosticsReport", () => {
    * because it modelled a whole-file `decodeAudioData` path `audioDecode.ts`
    * no longer has. The duration line survives; the estimate does not.
    */
+});
+
+describe("formatDiagnosticsReport", () => {
   it("the duration line carries no decode-cost estimate", () => {
     const report = formatDiagnosticsReport({
       code: "AUDIO_DECODE_REJECTED",
@@ -691,7 +703,9 @@ describe("formatDiagnosticsReport", () => {
     expect(report).toContain("cause: (none)");
     expect(report).toContain("file: (no extension) | 0 bytes | (no MIME type)");
   });
+});
 
+describe("formatDiagnosticsReport", () => {
   it("prints an audio object type without a parenthetical when it has no human name", () => {
     const report = formatDiagnosticsReport({
       code: "AUDIO_DECODE_REJECTED",
@@ -722,7 +736,9 @@ describe("formatDiagnosticsReport", () => {
       "duration: unknown",
     ]);
   });
+});
 
+describe("formatDiagnosticsReport", () => {
   it("says the codec probe was impossible instead of omitting the line", () => {
     // "codecs: (nothing)" and "no codecs line at all" read identically to a
     // reader; only one of them is honest about WHY.

@@ -68,7 +68,9 @@ describe("the reader package as actually installed", () => {
     );
     expect(offenders.map((f) => f.path)).toEqual([]);
   });
+});
 
+describe("the reader package as actually installed", () => {
   it("mentions `fetch` in exactly the modules recorded as benign, and no others", () => {
     const found = [
       ...new Set(
@@ -104,31 +106,29 @@ describe("the reader package as actually installed", () => {
   });
 });
 
+const clean: ScannedFile[] = [{ path: "dist/modules/src/input.js", text: "export class Input {}" }];
+
+// A package satisfying BOTH exact-set rules at once: `misc` appears in
+// both MODULES_THAT_MENTION_FETCH and MODULES_THAT_SPAWN_WORKERS, so it
+// gets one file whose text trips both regexes, matching how the real
+// module does it (one file, two independently-benign reasons).
+const fetchModuleNames = new Set<string>(MODULES_THAT_MENTION_FETCH);
+const workerModuleNames = new Set<string>(MODULES_THAT_SPAWN_WORKERS);
+const benignModuleNames = [...new Set([...fetchModuleNames, ...workerModuleNames])];
+const withKnownFetch: ScannedFile[] = [
+  ...clean,
+  ...benignModuleNames.map((name) => ({
+    path: `dist/modules/src/${name}.js`,
+    text: [
+      fetchModuleNames.has(name) ? "// fetch is mentioned here" : "",
+      workerModuleNames.has(name) ? "const w = new Worker(url);" : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+  })),
+];
+
 describe("checkReaderPackage", () => {
-  const clean: ScannedFile[] = [
-    { path: "dist/modules/src/input.js", text: "export class Input {}" },
-  ];
-
-  // A package satisfying BOTH exact-set rules at once: `misc` appears in
-  // both MODULES_THAT_MENTION_FETCH and MODULES_THAT_SPAWN_WORKERS, so it
-  // gets one file whose text trips both regexes, matching how the real
-  // module does it (one file, two independently-benign reasons).
-  const fetchModuleNames = new Set<string>(MODULES_THAT_MENTION_FETCH);
-  const workerModuleNames = new Set<string>(MODULES_THAT_SPAWN_WORKERS);
-  const benignModuleNames = [...new Set([...fetchModuleNames, ...workerModuleNames])];
-  const withKnownFetch: ScannedFile[] = [
-    ...clean,
-    ...benignModuleNames.map((name) => ({
-      path: `dist/modules/src/${name}.js`,
-      text: [
-        fetchModuleNames.has(name) ? "// fetch is mentioned here" : "",
-        workerModuleNames.has(name) ? "const w = new Worker(url);" : "",
-      ]
-        .filter(Boolean)
-        .join("\n"),
-    })),
-  ];
-
   it("passes a package that mentions fetch and spawns workers in exactly the recorded modules", () => {
     expect(checkReaderPackage(withKnownFetch, [])).toEqual([]);
   });
@@ -151,7 +151,9 @@ describe("checkReaderPackage", () => {
       ).toBe(true);
     }
   });
+});
 
+describe("checkReaderPackage", () => {
   it("fails when a NEW module starts mentioning fetch", () => {
     const problems = checkReaderPackage(
       [...withKnownFetch, { path: "dist/modules/src/telemetry.js", text: "await fetch(url)" }],
@@ -185,7 +187,9 @@ describe("checkReaderPackage", () => {
     expect(problems[0]).toContain("changed");
     expect(problems[0]).toContain("fetch");
   });
+});
 
+describe("checkReaderPackage", () => {
   it("fails when a NEW module starts constructing a `Worker`", () => {
     const problems = checkReaderPackage(
       [

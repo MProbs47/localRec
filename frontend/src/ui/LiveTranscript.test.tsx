@@ -122,7 +122,9 @@ describe("LiveTranscript (U8: virtualized finalized log)", () => {
       }
     });
   });
+});
 
+describe("LiveTranscript (U8: virtualized finalized log)", () => {
   it("shows ↓ LIVE and pauses auto-scroll once the user scrolls away from the bottom, and jumping back re-enables it", () => {
     const store = new TranscriptStore();
     seedSegments(store, 30);
@@ -153,7 +155,9 @@ describe("LiveTranscript (U8: virtualized finalized log)", () => {
 
     expect(container.querySelector(".transcript__live-jump")).toBeNull();
   });
+});
 
+describe("LiveTranscript (U8: virtualized finalized log)", () => {
   it('marks the finalized log aria-live="polite" (§9)', () => {
     const store = new TranscriptStore();
     seedSegments(store, 2);

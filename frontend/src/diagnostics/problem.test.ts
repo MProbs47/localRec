@@ -156,7 +156,9 @@ describe("insertProblem", () => {
     const result = insertProblem([first], second);
     expect(result).toEqual([second]);
   });
+});
 
+describe("insertProblem", () => {
   it("a line problem is appended when no current line entry exists", () => {
     const result = insertProblem([], problemOf("RANGE_EMPTY", { context: { count: 1, total: 4 } }));
     expect(result).toEqual([problemOf("RANGE_EMPTY", { context: { count: 1, total: 4 } })]);

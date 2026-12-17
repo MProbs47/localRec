@@ -70,7 +70,9 @@ describe("ImportView", () => {
     expect(onFileSelected).not.toHaveBeenCalled();
     expect(queryByText(/Ausgewählt/)).toBeNull();
   });
+});
 
+describe("ImportView", () => {
   it("disables the button while a pick is in flight, and re-enables it once settled (no double-open)", async () => {
     let resolvePick: (file: PickedAudioFile | null) => void = () => {};
     const pickFile = vi.fn(
@@ -95,7 +97,9 @@ describe("ImportView", () => {
     });
     expect(button.disabled).toBe(false);
   });
+});
 
+describe("ImportView", () => {
   it("re-enables the button (clean resting state) even when the picker itself rejects unexpectedly", async () => {
     const onFileSelected = vi.fn();
     const pickFile = vi.fn().mockRejectedValue(new Error("boom"));
@@ -144,7 +148,9 @@ describe("ImportView", () => {
     await findByText(/second\.wav/);
     expect(onFileSelected).toHaveBeenCalledTimes(2);
   });
+});
 
+describe("ImportView", () => {
   // Owner decision 2026-07-27: file first, folder second — first WHAT gets
   // processed, then WHERE the result goes (see the component's header).
   describe("(U20b) file first, folder second", () => {
@@ -191,7 +197,9 @@ describe("ImportView", () => {
       expect(queryByRole("button", { name: "Speicherort wählen" })).toBeNull();
     });
   });
+});
 
+describe("ImportView", () => {
   describe("(U6, R11) consent-note regression lock", () => {
     it("never renders the consent sentence, with or without a folder — this path records nothing of its own", () => {
       const { queryByText, rerender } = render(

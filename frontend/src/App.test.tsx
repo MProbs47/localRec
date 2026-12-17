@@ -596,7 +596,9 @@ describe("import: file first, folder second", () => {
     await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
     expect(screen.queryByRole("button", { name: "Speicherort wählen" })).toBeNull();
   });
+});
 
+describe("import: file first, folder second", () => {
   // Review finding #2. The import path's speaker consumer used to call
   // `beginRangedDiarization()` and nothing else, which left the models to the
   // opportunistic prefetch — explicitly fire-and-forget, and the one thing that
@@ -627,7 +629,9 @@ describe("import: file first, folder second", () => {
 
     expect(order).toEqual(["initialize", "beginRangedDiarization"]);
   });
+});
 
+describe("import: file first, folder second", () => {
   // SD-3, restored for the import path. A dead embedder used to reject the
   // whole pass, and this `.catch` then showed the import-failed screen — for a
   // transcript that was already written to disk and drawn on screen. The pass
@@ -655,6 +659,56 @@ describe("import: file first, folder second", () => {
     expect(writeSpeakerTranscriptsMock).not.toHaveBeenCalled();
   });
 });
+
+/** Holds the next diarization pass open; the returned function settles it. */
+function holdNextDiarizationPass(): (result: DiarizationRunResult) => void {
+  let resolveDiarization!: (result: DiarizationRunResult) => void;
+  runDiarizationMock.mockImplementationOnce(
+    () =>
+      new Promise<DiarizationRunResult>((resolve) => {
+        resolveDiarization = resolve;
+      }),
+  );
+  return (result) => resolveDiarization(result);
+}
+
+function holdNextExportWrite(): () => void {
+  let releaseWrite!: () => void;
+  writeSpeakerTranscriptsMock.mockImplementationOnce(
+    () =>
+      new Promise<void>((resolve) => {
+        releaseWrite = () => resolve();
+      }),
+  );
+  return () => releaseWrite();
+}
+
+async function resolveInsideAct(
+  resolve: (result: DiarizationRunResult) => void,
+  result: DiarizationRunResult,
+) {
+  await act(async () => {
+    resolve(result);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
+let reloadMock: ReturnType<typeof vi.fn>;
+const realLocation = window.location;
+
+function stubReloadingLocation() {
+  reloadMock = vi.fn();
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: { ...realLocation, reload: reloadMock },
+  });
+}
+
+function restoreLocationAndCaches() {
+  Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+  Reflect.deleteProperty(globalThis, "caches");
+}
 
 describe("App state machine (U9)", () => {
   describe("baseline: record mode start -> stop", () => {
@@ -704,7 +758,9 @@ describe("App state machine (U9)", () => {
   // window without a second input channel that bypasses `disabled`, and none
   // remains. `runExclusive`/`transitionRef` stays in App.tsx regardless, as
   // defense in depth for any future second caller of `toggleRecording`.
+});
 
+describe("App state machine (U9)", () => {
   describe("#7 annotation across a session boundary (recordingGenerationRef)", () => {
     it("discards a stale diarization result once a new recording has begun", async () => {
       await reachReady();
@@ -719,13 +775,7 @@ describe("App state machine (U9)", () => {
       await waitFor(() => expect(deviceState()).toBe("stopped"));
 
       // Hold the diarization pass open mid-flight.
-      let resolveDiarization!: (result: DiarizationRunResult) => void;
-      runDiarizationMock.mockImplementationOnce(
-        () =>
-          new Promise<DiarizationRunResult>((resolve) => {
-            resolveDiarization = resolve;
-          }),
-      );
+      const resolveDiarization = holdNextDiarizationPass();
       // `deviceState` flips to `stopped` before `pendingAnnotation` is parked
       // (that happens in a later continuation of the same stop), so wait for the
       // BUTTON, not just the screen — a plain `getByRole` here made this test
@@ -743,14 +793,10 @@ describe("App state machine (U9)", () => {
       await waitFor(() => expect(deviceState()).toBe("recording"));
 
       // The stale pass now resolves successfully...
-      await act(async () => {
-        resolveDiarization({
-          aligned: [{ text: "Hallo Welt", startMs: 0, endMs: 900, speaker: 0 }],
-          timeline: [],
-          diarized: true,
-        });
-        await Promise.resolve();
-        await Promise.resolve();
+      await resolveInsideAct(resolveDiarization, {
+        aligned: [{ text: "Hallo Welt", startMs: 0, endMs: 900, speaker: 0 }],
+        timeline: [],
+        diarized: true,
       });
 
       // ...but must be discarded: it belongs to a recording that no longer
@@ -762,7 +808,11 @@ describe("App state machine (U9)", () => {
       await waitFor(() => expect(deviceState()).toBe("stopped"));
       expect(document.querySelector(".speaker-view")).toBeNull();
     });
+  });
+});
 
+describe("App state machine (U9)", () => {
+  describe("#7 annotation across a session boundary (recordingGenerationRef)", () => {
     /**
      * The same defect one `await` further in. The guard at the top of
      * `applyAnnotation` proves the session was current when the RESULT arrived;
@@ -783,35 +833,19 @@ describe("App state machine (U9)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
       await waitFor(() => expect(deviceState()).toBe("stopped"));
 
-      let resolveDiarization!: (result: DiarizationRunResult) => void;
-      runDiarizationMock.mockImplementationOnce(
-        () =>
-          new Promise<DiarizationRunResult>((resolve) => {
-            resolveDiarization = resolve;
-          }),
-      );
+      const resolveDiarization = holdNextDiarizationPass();
       // Hold the export write open — this is the window under test.
-      let releaseWrite!: () => void;
-      writeSpeakerTranscriptsMock.mockImplementationOnce(
-        () =>
-          new Promise<void>((resolve) => {
-            releaseWrite = () => resolve();
-          }),
-      );
+      const releaseWrite = holdNextExportWrite();
 
       fireEvent.click(
         await waitFor(() => screen.getByRole("button", { name: "Sprecher erkennen" })),
       );
       await waitFor(() => expect(runDiarizationMock).toHaveBeenCalledTimes(1));
 
-      await act(async () => {
-        resolveDiarization({
-          aligned: [{ text: "Hallo Welt", startMs: 0, endMs: 900, speaker: 0 }],
-          timeline: [],
-          diarized: true,
-        });
-        await Promise.resolve();
-        await Promise.resolve();
+      await resolveInsideAct(resolveDiarization, {
+        aligned: [{ text: "Hallo Welt", startMs: 0, endMs: 900, speaker: 0 }],
+        timeline: [],
+        diarized: true,
       });
       // The write really did start for the session that asked for it.
       await waitFor(() => expect(writeSpeakerTranscriptsMock).toHaveBeenCalledTimes(1));
@@ -836,7 +870,9 @@ describe("App state machine (U9)", () => {
       expect(screen.queryByRole("button", { name: "Neu erkennen" })).toBeNull();
     });
   });
+});
 
+describe("App state machine (U9)", () => {
   /**
    * The status line is one slot and newest-wins, which is right for problems of
    * equal weight and wrong across one boundary: "this recording is no longer
@@ -874,7 +910,11 @@ describe("App state machine (U9)", () => {
 
       expect(document.querySelector(".run-status__message")?.textContent).toBe(stickyText);
     });
+  });
+});
 
+describe("App state machine (U9)", () => {
+  describe("the persistence warning is sticky", () => {
     it("a second persistence failure DOES replace the first — newer news about the same thing", async () => {
       await reachReady();
 
@@ -910,7 +950,9 @@ describe("App state machine (U9)", () => {
       expect(document.querySelector(".run-status__message")).toBeNull();
     });
   });
+});
 
+describe("App state machine (U9)", () => {
   /**
    * The lock's VISIBLE half, pinned so it stays that way. One ORT session
    * cannot serve two speaker passes; the control disappearing while a pass runs
@@ -961,7 +1003,9 @@ describe("App state machine (U9)", () => {
       expect(runDiarizationMock).toHaveBeenCalledTimes(1);
     });
   });
+});
 
+describe("App state machine (U9)", () => {
   describe("recovery resolution", () => {
     const candidate: SessionRecord = {
       id: "sess-crash-1",
@@ -1012,7 +1056,9 @@ describe("App state machine (U9)", () => {
       expect(recoverSessionMock).not.toHaveBeenCalled();
     });
   });
+});
 
+describe("App state machine (U9)", () => {
   describe("permission-denied", () => {
     it("a getUserMedia rejection is caught, shows the mic-denied screen, and leaves nothing half-open", async () => {
       await reachReady();
@@ -1061,7 +1107,9 @@ describe("App state machine (U9)", () => {
       expect(screen.queryByText("Mikrofon-Zugriff abgelehnt.")).toBeNull();
     });
   });
+});
 
+describe("App state machine (U9)", () => {
   describe("regression lock: resetAnnotationState (U6)", () => {
     it("runs two consecutive start->stop cycles without throwing (no self-recursion stack overflow)", async () => {
       await reachReady();
@@ -1095,7 +1143,9 @@ describe("App state machine (U9)", () => {
       expect(deviceState()).toBe("stopped");
     });
   });
+});
 
+describe("App state machine (U9)", () => {
   describe("S2 wipe (privacy hardening [F2])", () => {
     // Owner feedback (2026-07-26) replaced S2's red in-screen button + its
     // Ja/Abbrechen row with the "clear with refresh" engraving under the
@@ -1104,21 +1154,8 @@ describe("App state machine (U9)", () => {
     // clear `SessionStore`'s IndexedDB rows or the OPFS fallback artifacts,
     // so the engraving must wipe both BEFORE it reloads — otherwise the
     // label lies and a shared computer keeps the recordings.
-    let reloadMock: ReturnType<typeof vi.fn>;
-    const realLocation = window.location;
-
-    beforeEach(() => {
-      reloadMock = vi.fn();
-      Object.defineProperty(window, "location", {
-        configurable: true,
-        value: { ...realLocation, reload: reloadMock },
-      });
-    });
-
-    afterEach(() => {
-      Object.defineProperty(window, "location", { configurable: true, value: realLocation });
-      Reflect.deleteProperty(globalThis, "caches");
-    });
+    beforeEach(stubReloadingLocation);
+    afterEach(restoreLocationAndCaches);
 
     it('"Löschen & neu laden" ("clear with refresh") wipes SessionStore + the OPFS fallback artifacts, then reloads the page', async () => {
       renderApp();
@@ -1135,6 +1172,13 @@ describe("App state machine (U9)", () => {
       expect(latestSessionStore().deleteAllSessions).toHaveBeenCalledTimes(1);
       expect(deleteFallbackArtifactsMock).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe("App state machine (U9)", () => {
+  describe("S2 wipe (privacy hardening [F2])", () => {
+    beforeEach(stubReloadingLocation);
+    afterEach(restoreLocationAndCaches);
 
     // Owner feedback (2026-07-27): the same click must also make the reload
     // bring the CURRENT build. Without the app-shell wipe, the precached old
@@ -1173,6 +1217,13 @@ describe("App state machine (U9)", () => {
       await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
       expect(deleted).toEqual(["workbox-precache-v2-https://localrec.pages.dev/"]);
     });
+  });
+});
+
+describe("App state machine (U9)", () => {
+  describe("S2 wipe (privacy hardening [F2])", () => {
+    beforeEach(stubReloadingLocation);
+    afterEach(restoreLocationAndCaches);
 
     it("a failing wipe still reloads — the refresh the label promises is never swallowed by a storage error", async () => {
       renderApp();
@@ -1386,7 +1437,9 @@ describe("Firefox/Safari fallback-honesty fix", () => {
     // only its messaging changed (hasOutputTarget stays true).
     expect(screen.getByRole("button", { name: "Aufnahme starten" })).not.toBeDisabled();
   });
+});
 
+describe("Firefox/Safari fallback-honesty fix", () => {
   it("offers a download link for every trapped file once a fallback session stops", async () => {
     await reachReady();
 
@@ -1477,6 +1530,10 @@ describe("U5: info entry point + info pop-up", () => {
     await waitFor(() => expect(deviceState()).toBe("recovery"));
     expect(screen.queryByRole("button", { name: "So funktioniert es" })).toBeNull();
   });
+});
+
+describe("U5: info entry point + info pop-up", () => {
+  afterEach(() => setLocale("de"));
 
   it('clicking "How it works" opens the info pop-up WITHOUT changing deviceState, and "Zurück" ("back") closes it again', async () => {
     await reachReady();
@@ -1509,6 +1566,10 @@ describe("U5: info entry point + info pop-up", () => {
     expect(deviceState()).toBe("ready");
     expect(screen.queryByText("Was hier passiert")).toBeNull();
   });
+});
+
+describe("U5: info entry point + info pop-up", () => {
+  afterEach(() => setLocale("de"));
 
   // Code-review finding 1 (four independent reviewers): the RecordButton had
   // no guard of its own against the info view — it stayed enabled and

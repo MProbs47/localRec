@@ -98,7 +98,9 @@ describe("pickAudioFile — File System Access path", () => {
       types: [{ accept: { "audio/*": expect.any(Array), "video/*": expect.any(Array) } }],
     });
   });
+});
 
+describe("pickAudioFile — File System Access path", () => {
   /**
    * R18: a meeting exported from Teams or Zoom arrives as a video file.
    * Refusing it at the picker would leave the user with no on-device path,
@@ -172,7 +174,9 @@ describe("pickAudioFile — <input type=file> fallback", () => {
     expect(result).toEqual({ blob: expect.any(Blob), name: "import.mp3" });
     expect(fakeInput.removed).toBe(true); // cleaned up, no leftover detached element
   });
+});
 
+describe("pickAudioFile — <input type=file> fallback", () => {
   it("(edge case) resolves cleanly to null on cancel — no half-open pipeline start", async () => {
     const fakeInput = new FakeFileInput();
     const resultPromise = pickAudioFile({ env: {}, createFileInput: () => fakeInput });

@@ -158,6 +158,13 @@ function makeHarness(overrides: Partial<LiveCaptureDeps> = {}) {
   return { ctx, worklet, intervalHandlers, clearedIds, deps, capture: new LiveCapture(deps) };
 }
 
+/** A harness with a hand-driven clock, so the 8s grace window costs no real time. */
+function micWatchHarness() {
+  let clock = 0;
+  const harness = makeHarness({ now: () => clock });
+  return { ...harness, advance: (ms: number) => (clock += ms) };
+}
+
 describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () => {
   it("feeds onPcm at the feed cadence with the ring buffer contents, draining it", async () => {
     const { worklet, intervalHandlers, capture } = makeHarness();
@@ -194,17 +201,12 @@ describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () =>
     capture.stop();
     expect(capture.getLevel()).toBe(0);
   });
+});
 
+describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () => {
   // Owner feedback (2026-07-27, a half-lost meeting): the mic branch alone,
   // because the VU meter shows it summed with the remote side.
   describe("mic-silence watch (onMicSilence)", () => {
-    /** A harness with a hand-driven clock, so the 8s grace window costs no real time. */
-    function micWatchHarness() {
-      let clock = 0;
-      const harness = makeHarness({ now: () => clock });
-      return { ...harness, advance: (ms: number) => (clock += ms) };
-    }
-
     it("reports once when the mic branch stayed silent past the grace window", async () => {
       const { ctx, intervalHandlers, capture, advance } = micWatchHarness();
       const { stream: mic } = fakeStream("mic");
@@ -243,7 +245,11 @@ describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () =>
 
       expect(onMicSilence).not.toHaveBeenCalled();
     });
+  });
+});
 
+describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () => {
+  describe("mic-silence watch (onMicSilence)", () => {
     it("treats a floor below the threshold as silence (a dead device, not a quiet room)", async () => {
       const { ctx, intervalHandlers, capture, advance } = micWatchHarness();
       const { stream: mic } = fakeStream("mic");
@@ -286,7 +292,9 @@ describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () =>
     const ref2 = capture.getLevel;
     expect(ref1).toBe(ref2);
   });
+});
 
+describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () => {
   it("stop() disconnects the mix sources, stops BOTH mic+system tracks, clears the interval, closes the context — idempotently", async () => {
     const { ctx, intervalHandlers, clearedIds, capture } = makeHarness();
     const { stream: mic, track: micTrack } = fakeStream("mic");
@@ -327,7 +335,9 @@ describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () =>
     expect(capture.recordStream).toBeNull();
     expect(capture.getLevel()).toBe(0);
   });
+});
 
+describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () => {
   it("meeting-shape (no onPcm): no feed interval runs, RMS still updates getLevel, recordStream is the destination stream", async () => {
     const { ctx, worklet, intervalHandlers, capture } = makeHarness();
     const { stream: mic } = fakeStream("mic");

@@ -64,7 +64,9 @@ describe("CSP constants (src/trust/csp.ts)", () => {
       expect(foreignOrigins).not.toContain(host);
     }
   });
+});
 
+describe("CSP constants (src/trust/csp.ts)", () => {
   // `blob:` is in there deliberately — ORT dynamic-imports its WASM glue from
   // a Blob it builds itself, and without it the engine does not start (this
   // took down the first production deploy; see csp.ts for the mechanism).

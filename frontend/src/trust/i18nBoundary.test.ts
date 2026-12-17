@@ -48,16 +48,16 @@ describe("the real tree (src/session, src/engine, src/diagnostics)", () => {
   });
 });
 
-describe("checkI18nBoundary", () => {
-  const clean: ScannedI18nFile[] = [
-    { path: "src/session/postHocRun.ts", text: "import { t } from '../i18n';" },
-    { path: "src/engine/engine.ts", text: "import { t } from '../i18n';" },
-    {
-      path: "src/session/problem.ts",
-      text: "import type { AudioDecodeErrorCode } from '../diarization/audioDecode';",
-    },
-  ];
+const clean: ScannedI18nFile[] = [
+  { path: "src/session/postHocRun.ts", text: "import { t } from '../i18n';" },
+  { path: "src/engine/engine.ts", text: "import { t } from '../i18n';" },
+  {
+    path: "src/session/problem.ts",
+    text: "import type { AudioDecodeErrorCode } from '../diarization/audioDecode';",
+  },
+];
 
+describe("checkI18nBoundary", () => {
   it("passes the allowlisted pair and nothing else", () => {
     expect(checkI18nBoundary(clean)).toEqual([]);
   });
@@ -86,7 +86,9 @@ describe("checkI18nBoundary", () => {
     ];
     expect(checkI18nBoundary(doubleQuoted)).toEqual([]);
   });
+});
 
+describe("checkI18nBoundary", () => {
   it("matches a deeper i18n import specifier (../i18n/strings.en, not just the bare module)", () => {
     const deepImport: ScannedI18nFile[] = [
       ...clean,

@@ -173,7 +173,9 @@ describe("Engine readiness FSM", () => {
 
     expect(engine.getSnapshot()).toEqual({ status: "failed", progress: 0, error: "boom" });
   });
+});
 
+describe("Engine readiness FSM", () => {
   // A dead worker never answers the in-flight Comlink call, so `initialize()`
   // can't reject — without the `'error'` listener the FSM stayed at
   // `downloading` 0 % forever with no error at all (the silent failure mode
@@ -225,7 +227,9 @@ describe("Engine readiness FSM", () => {
     expect(engine.getSnapshot().status).toBe("ready");
     expect(transcriptionApi.initialize).toHaveBeenCalledTimes(2);
   });
+});
 
+describe("Engine readiness FSM", () => {
   it("is idempotent: a second load() while downloading/ready does not call initialize again", async () => {
     const transcriptionApi = fakeTranscriptionApi();
     let resolveInit: () => void = () => {};
@@ -274,7 +278,9 @@ describe("Engine readiness FSM", () => {
     // downloading + progress(0.5) + ready
     expect(listener.mock.calls.length).toBeGreaterThanOrEqual(3);
   });
+});
 
+describe("Engine readiness FSM", () => {
   it("unsubscribe stops delivering notifications", () => {
     const { engine } = buildEngine();
     const listener = vi.fn();
@@ -321,7 +327,7 @@ describe("Engine WebGPU precheck (security audit gap 2)", () => {
   });
 });
 
-describe("Engine stall watchdog (security audit gap 1)", () => {
+function useFakeTimersPerTest() {
   beforeEach(() => {
     vi.useFakeTimers();
   });
@@ -333,6 +339,10 @@ describe("Engine stall watchdog (security audit gap 1)", () => {
     vi.clearAllTimers();
     vi.useRealTimers();
   });
+}
+
+describe("Engine stall watchdog (security audit gap 1)", () => {
+  useFakeTimersPerTest();
 
   it("fails with a stall message if initialize never ticks and never settles within the stall budget", () => {
     const transcriptionApi = fakeTranscriptionApi();
@@ -377,6 +387,10 @@ describe("Engine stall watchdog (security audit gap 1)", () => {
     await vi.advanceTimersByTimeAsync(180_000);
     expect(engine.getSnapshot().status).toBe("failed");
   });
+});
+
+describe("Engine stall watchdog (security audit gap 1)", () => {
+  useFakeTimersPerTest();
 
   it("does not fire the stall timer once initialize resolves first (no leaked timer, no late override)", async () => {
     const transcriptionApi = fakeTranscriptionApi();
@@ -414,6 +428,10 @@ describe("Engine stall watchdog (security audit gap 1)", () => {
 
     expect(vi.getTimerCount()).toBe(0); // the crash tore down the stall timer, nothing left pending
   });
+});
+
+describe("Engine stall watchdog (security audit gap 1)", () => {
+  useFakeTimersPerTest();
 
   it("a stray progress tick after a stall failure does not resurrect downloading", () => {
     const transcriptionApi = fakeTranscriptionApi();
@@ -537,7 +555,9 @@ describe("Engine live control + stop-ordering invariant", () => {
 
     expect(order).toEqual(["onSegment-callback", "dispatched-final", "stopLive-resolved"]);
   });
+});
 
+describe("Engine live control + stop-ordering invariant", () => {
   it("transcribeFile forwards pcm + progress and returns the api result", async () => {
     const transcriptionApi = fakeTranscriptionApi();
     const segments = [{ text: "a", startMs: 0, endMs: 1 }];
@@ -654,7 +674,9 @@ describe("Engine diarizer()", () => {
     ]);
     expect(diarizationApi.finishDiarization.mock.calls[0][1]).toBe(options);
   });
+});
 
+describe("Engine diarizer()", () => {
   it("transfers each range to the diarization worker, as the transcription side does", async () => {
     const diarizationApi = fakeDiarizationApi();
     const { engine } = buildEngine({ diarizationApi });
@@ -668,6 +690,11 @@ describe("Engine diarizer()", () => {
   });
 });
 
+/** Drains enough microtask turns for load()'s `.then` and the prefetch it kicks off. */
+const drain = async () => {
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+};
+
 /**
  * Closing the airplane-mode hole: the diarization models used to arrive only
  * on the first "detect speakers" press, so a user who went offline right after
@@ -676,11 +703,6 @@ describe("Engine diarizer()", () => {
  * importantly, that it can never hold the app hostage (SD-3).
  */
 describe("Engine diarization model prefetch", () => {
-  /** Drains enough microtask turns for load()'s `.then` and the prefetch it kicks off. */
-  const drain = async () => {
-    for (let i = 0; i < 5; i++) await Promise.resolve();
-  };
-
   it("fetches the diarization models once transcription is ready", async () => {
     const { engine, diarizationApi } = buildEngine();
     engine.load();
@@ -735,7 +757,9 @@ describe("Engine diarization model prefetch", () => {
       { code: "MODEL_PREFETCH_FAILED", detail: "offline", offsetMs: 0 },
     ]);
   });
+});
 
+describe("Engine diarization model prefetch", () => {
   it("does not prefetch when the download itself failed", async () => {
     const transcriptionApi = fakeTranscriptionApi();
     transcriptionApi.initialize.mockRejectedValue(new Error("nope"));
@@ -854,7 +878,9 @@ describe("Engine: the diarization worker cannot hang forever (R20)", () => {
 
     await expect(pending).rejects.toThrow();
   });
+});
 
+describe("Engine: the diarization worker cannot hang forever (R20)", () => {
   /**
    * Finding #10b: `dispose()` used to reject in-flight callers by calling
    * `#onDiarizationError(new Event('error'))` — that handler reads
@@ -933,7 +959,9 @@ describe("Engine: a diarization stall busies the worker and forces a fresh one (
     expect(diarizationWorkers[1]).not.toBe(diarizationWorkers[0]);
     expect(diarizationWorkers[1].terminate).not.toHaveBeenCalled();
   });
+});
 
+describe("Engine: a diarization stall busies the worker and forces a fresh one (P1 follow-up)", () => {
   /**
    * The half of this fix that is easy to get backwards. Terminating the worker
    * is what MAKES a retry safe — the session the busy flag was protecting no
@@ -1235,10 +1263,6 @@ describe("Engine: rejections that are not Error instances", () => {
 });
 
 describe("Engine diarization worker: failure paths around the prefetch and the handle", () => {
-  const drain = async () => {
-    for (let i = 0; i < 5; i++) await Promise.resolve();
-  };
-
   it("a failed prefetch leaves the lazy path to report the error: status stays ready, a later initialize() hits the remote again", async () => {
     const diarizationApi = fakeDiarizationApi();
     diarizationApi.initialize.mockRejectedValueOnce(new Error("offline"));
