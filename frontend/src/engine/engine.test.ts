@@ -1023,3 +1023,299 @@ describe("Engine: finishDiarization gets its own, larger watchdog budget", () =>
     ).rejects.toThrow();
   });
 });
+
+/**
+ * Characterisation of the defaults `Engine` falls back to when a port is not
+ * injected. `Worker` is stubbed with a recording class (restored after every
+ * test) — the real `new Worker(new URL(...), {type:'module'})` cannot run here,
+ * so only the construction contract and the Comlink hand-off are pinned, not a
+ * real worker round-trip.
+ */
+class StubWorker {
+  static instances: StubWorker[] = [];
+  readonly addEventListener = vi.fn();
+  readonly removeEventListener = vi.fn();
+  readonly terminate = vi.fn();
+  readonly postMessage = vi.fn();
+  constructor(
+    readonly url: URL,
+    readonly options: WorkerOptions,
+  ) {
+    StubWorker.instances.push(this);
+  }
+}
+
+describe("Engine default ports (no injected factories)", () => {
+  beforeEach(() => {
+    StubWorker.instances = [];
+    vi.stubGlobal("Worker", StubWorker);
+    vi.stubGlobal("navigator", { gpu: {} });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("creates the transcription worker eagerly as a module worker, and no diarization worker yet", () => {
+    new Engine();
+
+    expect(StubWorker.instances).toHaveLength(1);
+    expect(StubWorker.instances[0].url.pathname).toMatch(/worker\/transcription\.worker\.ts$/);
+    expect(StubWorker.instances[0].options).toEqual({ type: "module" });
+  });
+
+  it("creates the diarization worker lazily from its own entry point, as a module worker", () => {
+    const engine = new Engine();
+    engine.diarizer();
+
+    expect(StubWorker.instances).toHaveLength(2);
+    expect(StubWorker.instances[1].url.pathname).toMatch(/diarization\/diarization\.worker\.ts$/);
+    expect(StubWorker.instances[1].options).toEqual({ type: "module" });
+  });
+});
+
+describe("Engine default ports: the Comlink hand-off and teardown", () => {
+  beforeEach(() => {
+    StubWorker.instances = [];
+    vi.stubGlobal("Worker", StubWorker);
+    vi.stubGlobal("navigator", { gpu: {} });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("drives the transcription worker over Comlink: load() posts an initialize call to it", () => {
+    const engine = new Engine();
+    engine.load();
+
+    expect(engine.getSnapshot().status).toBe("downloading");
+    expect(StubWorker.instances[0].postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "APPLY", path: ["initialize"] }),
+      expect.anything(),
+    );
+  });
+
+  it("drives the diarization worker over Comlink: initialize() posts to the second worker only", () => {
+    const engine = new Engine();
+    void engine.diarizer().initialize(() => {});
+
+    expect(StubWorker.instances[1].postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "APPLY", path: ["initialize"] }),
+      expect.anything(),
+    );
+    expect(StubWorker.instances[0].postMessage).not.toHaveBeenCalled();
+  });
+
+  it("terminates both default workers on dispose", () => {
+    const engine = new Engine();
+    engine.diarizer();
+    engine.dispose();
+
+    expect(StubWorker.instances[0].terminate).toHaveBeenCalledTimes(1);
+    expect(StubWorker.instances[1].terminate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Engine default WebGPU probe (no injected hasWebGpu)", () => {
+  const engineWithStubbedBrowser = (navigatorValue: unknown) => {
+    vi.stubGlobal(
+      "Worker",
+      class {
+        addEventListener() {}
+        removeEventListener() {}
+        terminate() {}
+        postMessage() {}
+      },
+    );
+    vi.stubGlobal("navigator", navigatorValue);
+    return new Engine();
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("starts downloading when navigator.gpu exists", () => {
+    const engine = engineWithStubbedBrowser({ gpu: {} });
+    engine.load();
+    expect(engine.getSnapshot().status).toBe("downloading");
+  });
+
+  it("fails with the WebGPU message when navigator has no gpu", () => {
+    const engine = engineWithStubbedBrowser({});
+    engine.load();
+    expect(engine.getSnapshot().status).toBe("failed");
+    expect(engine.getSnapshot().error).toMatch(/WebGPU/);
+  });
+
+  it("fails with the WebGPU message when there is no navigator at all", () => {
+    const engine = engineWithStubbedBrowser(undefined);
+    engine.load();
+    expect(engine.getSnapshot().status).toBe("failed");
+    expect(engine.getSnapshot().error).toMatch(/WebGPU/);
+  });
+});
+
+describe("Engine load(): a settlement after the stall watchdog already failed it", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.clearAllTimers();
+    vi.useRealTimers();
+  });
+
+  it("a late resolve neither revives the engine nor starts the diarization prefetch", async () => {
+    const transcriptionApi = fakeTranscriptionApi();
+    let resolveInit: (() => void) | undefined;
+    transcriptionApi.initialize.mockImplementation(
+      () => new Promise<void>((r) => (resolveInit = () => r())),
+    );
+    const { engine, diarizationApi } = buildEngine({ transcriptionApi });
+
+    engine.load();
+    vi.advanceTimersByTime(180_000);
+    const stalled = engine.getSnapshot();
+    expect(stalled.status).toBe("failed");
+
+    resolveInit?.();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(engine.getSnapshot()).toBe(stalled);
+    expect(diarizationApi.initialize).not.toHaveBeenCalled();
+  });
+
+  it("a late rejection does not overwrite the stall message", async () => {
+    const transcriptionApi = fakeTranscriptionApi();
+    let rejectInit: ((error: Error) => void) | undefined;
+    transcriptionApi.initialize.mockImplementation(
+      () => new Promise<void>((_, r) => (rejectInit = r)),
+    );
+    const { engine } = buildEngine({ transcriptionApi });
+
+    engine.load();
+    vi.advanceTimersByTime(180_000);
+    const stalled = engine.getSnapshot();
+
+    rejectInit?.(new Error("too late"));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(engine.getSnapshot()).toBe(stalled);
+    expect(stalled.error).not.toContain("too late");
+  });
+});
+
+describe("Engine: rejections that are not Error instances", () => {
+  it("load() publishes a non-Error rejection of initialize as its string form", async () => {
+    const transcriptionApi = fakeTranscriptionApi();
+    transcriptionApi.initialize.mockRejectedValueOnce("plain failure");
+    const { engine } = buildEngine({ transcriptionApi });
+
+    engine.load();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(engine.getSnapshot()).toEqual({ status: "failed", progress: 0, error: "plain failure" });
+  });
+
+  it("startLive() publishes a non-Error rejection of start as its string form", async () => {
+    const transcriptionApi = fakeTranscriptionApi();
+    transcriptionApi.start.mockRejectedValueOnce("plain failure");
+    const { engine } = buildEngine({ transcriptionApi });
+
+    engine.startLive();
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(engine.getSnapshot()).toEqual({ status: "failed", progress: 0, error: "plain failure" });
+  });
+});
+
+describe("Engine diarization worker: failure paths around the prefetch and the handle", () => {
+  const drain = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+  };
+
+  it("a failed prefetch leaves the lazy path to report the error: status stays ready, a later initialize() hits the remote again", async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.initialize.mockRejectedValueOnce(new Error("offline"));
+    const { engine } = buildEngine({ diarizationApi });
+
+    engine.load();
+    await drain();
+    expect(engine.getSnapshot()).toEqual({ status: "ready", progress: 0, error: null });
+
+    diarizationApi.initialize.mockRejectedValueOnce(new Error("still offline"));
+    await expect(engine.diarizer().initialize(() => {})).rejects.toThrow("still offline");
+    expect(diarizationApi.initialize).toHaveBeenCalledTimes(2);
+    expect(engine.getSnapshot().status).toBe("ready");
+  });
+
+  it("does not prefetch a second time when a later load() reaches ready again after a crash", async () => {
+    const { engine, transcriptionWorker, diarizationApi } = buildEngine();
+
+    engine.load();
+    await drain();
+    transcriptionWorker.crash("died");
+    expect(engine.getSnapshot().status).toBe("failed");
+
+    engine.load();
+    await drain();
+
+    expect(engine.getSnapshot().status).toBe("ready");
+    expect(diarizationApi.initialize).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("Engine diarization worker: crash message fallback and a stale handle after dispose()", () => {
+  it("rejects an in-flight step with the generic crash message when the error event carries none", async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.segmentAndEmbedRange.mockImplementation(() => new Promise(() => {}));
+    const { engine, diarizationWorker } = buildEngine({
+      diarizationApi,
+      diarizationWatchdogMs: 60_000,
+    });
+
+    const pending = engine.diarizer().segmentAndEmbedRange("run-1", new Float32Array(4), 0);
+    diarizationWorker.crash();
+
+    await expect(pending).rejects.toThrow("diarization worker crashed");
+  });
+
+  it("a stall on a handle kept past dispose() fails the step without terminating the disposed worker again", async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.segmentAndEmbedRange.mockImplementation(() => new Promise(() => {}));
+    const { engine, diarizationWorkers } = buildEngine({
+      diarizationApi,
+      diarizationWatchdogMs: 20,
+    });
+    const staleHandle = engine.diarizer();
+    engine.dispose();
+
+    await expect(
+      staleHandle.segmentAndEmbedRange("run-1", new Float32Array(4), 0),
+    ).rejects.toThrow();
+
+    expect(diarizationWorkers[0].terminate).toHaveBeenCalledTimes(1);
+    engine.diarizer();
+    expect(diarizationWorkers).toHaveLength(2);
+  });
+});
+
+describe("Engine diarization model prefetch: progress", () => {
+  it("swallows the prefetch's progress ticks — the snapshot never moves for them", async () => {
+    const diarizationApi = fakeDiarizationApi();
+    diarizationApi.initialize.mockImplementation(async (onProgress: (fraction: number) => void) => {
+      onProgress(0.5);
+    });
+    const { engine } = buildEngine({ diarizationApi });
+
+    engine.load();
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+
+    expect(diarizationApi.initialize).toHaveBeenCalledTimes(1);
+    expect(engine.getSnapshot()).toEqual({ status: "ready", progress: 0, error: null });
+  });
+});
