@@ -12,8 +12,8 @@
  */
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { problemOf } from "../diagnostics/problem";
 import type { EngineSnapshot } from "../engine/engine";
-import { problemOf } from "../session/problem";
 import type { AnnotationState, SessionSnapshot } from "../session/sessionController";
 import type { SessionRecord } from "../storage/sessionStore";
 import { DeviceScreen, type DeviceScreenProps } from "./DeviceScreen";

@@ -7,13 +7,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { canCaptureSystemAudio } from "./audio/systemAudio";
 import type { DiagnosticsJournal } from "./diagnostics/journal";
-import { Engine } from "./engine/engine";
-import { t } from "./i18n";
-import { useLocale } from "./i18n/useLocale";
-import type { PickedAudioFile } from "./input/audioFileSource";
-import { deleteFallbackArtifacts } from "./output/fileSink";
-import { type Clock, systemClock } from "./runtime/clock";
-import { getBrowserWakeLockProvider, WakeLockController } from "./runtime/wakeLock";
 import {
   diarizationProblemOf,
   fatalProblemOf,
@@ -24,7 +17,14 @@ import {
   problemOf,
   withoutCode,
   withoutProblem,
-} from "./session/problem";
+} from "./diagnostics/problem";
+import { Engine } from "./engine/engine";
+import { t } from "./i18n";
+import { useLocale } from "./i18n/useLocale";
+import type { PickedAudioFile } from "./input/audioFileSource";
+import { deleteFallbackArtifacts } from "./output/fileSink";
+import { type Clock, systemClock } from "./runtime/clock";
+import { getBrowserWakeLockProvider, WakeLockController } from "./runtime/wakeLock";
 import { SessionController } from "./session/sessionController";
 import { clearAppShellCache } from "./storage/appShellCache";
 import { findCrashCandidates, recoverSession } from "./storage/recovery";

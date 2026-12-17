@@ -169,7 +169,7 @@ spec change. Codes live next to the journal and are not `ProblemCode`s; there is
    the journal alone, so it needs a Problem-less report head (build, browser, journal). The same entry point must
    also make the report reachable from the speaker-detection-unavailable case: `DIARIZATION_SKIPPED` is
    shown only on the stopped screen (`StoppedScreen.tsx`, via the speaker-unavailable slot, excluded from
-   the `RunStatus` line in `session/problem.ts`), and there is no copy-report button there
+   the `RunStatus` line in `diagnostics/problem.ts`), and there is no copy-report button there
    (`formatProblemReport` is used only by `RunStatus` for degraded Problems, `FirstRunScreens` and
    `ErrorBoundary`). Until the follow-up exists, the entries of row 6 and of that skipped speaker pass are
    recorded but unreachable for the user, unless a reportable Problem happens to occur later; this is

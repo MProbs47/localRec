@@ -30,6 +30,7 @@ import { AudioDecodeError, type AudioDecodeErrorCode } from "../audio/audioDecod
 import type { LiveCaptureStartOptions } from "../audio/liveCapture";
 import type { PcmRangeSource } from "../audio/pcmRangeSource";
 import { SystemAudioError } from "../audio/systemAudio";
+import { problemOf } from "../diagnostics/problem";
 import type { FinishDiarizationOptions } from "../diarization/diarize";
 import type { SpeakerTimeline } from "../diarization/types";
 import type { Diarizer } from "../engine/engine";
@@ -38,7 +39,6 @@ import { SessionStore } from "../storage/sessionStore";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 import type { TranscriptMessage } from "../worker/transcription.worker";
 import type { PostHocRunDeps, PostHocRunResult } from "./postHocRun";
-import { problemOf } from "./problem";
 import type {
   FinalSegment,
   RecorderHandle,

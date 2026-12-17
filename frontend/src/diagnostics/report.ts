@@ -11,8 +11,8 @@
 
 import type { AudioDecodeErrorCode } from "../audio/audioDecode";
 import { type DiagnosticsInput, formatAudioFacts } from "../audio/audioDiagnostics";
-import type { Problem, ProblemCode } from "../session/problem";
 import type { JournalEntry } from "./journal";
+import type { Problem, ProblemCode } from "./problem";
 
 export interface ReportEnv {
   /** `src/diagnostics/build.ts`'s `buildStamp`. */

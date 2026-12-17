@@ -6,7 +6,7 @@
  *
  * Fatal failures keep the full-screen path they already own (`ErrorScreen`,
  * `DeviceScreen`'s `fatalProblem`); this line is only for the "line problem"
- * surface (see `../session/problem.ts`'s `insertProblem`). Deliberately one
+ * surface (see `../diagnostics/problem.ts`'s `insertProblem`). Deliberately one
  * line, one state, dismissible: no queue, no severity ladder, no auto-dismiss
  * timer. A second problem replaces the first and un-dismisses the line.
  *
@@ -18,9 +18,9 @@
 
 import { buildStamp } from "../diagnostics/build";
 import type { DiagnosticsJournal } from "../diagnostics/journal";
+import type { Problem } from "../diagnostics/problem";
 import { formatProblemReport } from "../diagnostics/report";
 import { type StringKey, t } from "../i18n";
-import type { Problem } from "../session/problem";
 import { CopyReportButton } from "./CopyReportButton";
 
 export function RunStatus({

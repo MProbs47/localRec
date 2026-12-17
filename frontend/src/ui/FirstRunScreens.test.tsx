@@ -8,7 +8,7 @@
  */
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { problemOf } from "../session/problem";
+import { problemOf } from "../diagnostics/problem";
 import { DownloadingScreen, ErrorScreen, IdleScreen, ImportingScreen } from "./FirstRunScreens";
 
 afterEach(() => {
@@ -58,7 +58,7 @@ describe("ImportingScreen", () => {
 
 /**
  * Plan 009b, U3: `ErrorScreen` now takes a single `Problem`
- * (`../session/problem.ts`) instead of five separate error props. Headline
+ * (`../diagnostics/problem.ts`) instead of five separate error props. Headline
  * and message are derived from `problem.code` (word-identical to the old
  * App.tsx branches this replaces — see `ErrorScreen`'s own header comment),
  * and the code line + copy-report affordance are now UNIVERSAL (C-1),

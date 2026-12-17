@@ -1,8 +1,8 @@
 import type { DiagnosticsJournal } from "../diagnostics/journal";
+import type { Problem } from "../diagnostics/problem";
 import type { EngineSnapshot } from "../engine/engine";
 import { t } from "../i18n";
 import type { PickedAudioFile } from "../input/audioFileSource";
-import type { Problem } from "../session/problem";
 import type { SessionSnapshot } from "../session/sessionController";
 import type { SessionRecord } from "../storage/sessionStore";
 import { DemoLoop } from "./DemoLoop";
@@ -27,7 +27,7 @@ export interface DeviceScreenProps {
   engineSnapshot: EngineSnapshot;
   /** Elapsed time of the running import, in ms (`ImportingScreen`'s timer). */
   importElapsedMs: number;
-  /** The at-most-one fatal `Problem` (`../session/problem.ts`, `fatalProblemOf`). */
+  /** The at-most-one fatal `Problem` (`../diagnostics/problem.ts`, `fatalProblemOf`). */
   fatalProblem: Problem | null;
   /** The crashed-session candidate offered on the `recovery` screen, or null (`storage/recovery.ts`). */
   recoveryCandidate: SessionRecord | null;
@@ -43,7 +43,7 @@ export interface DeviceScreenProps {
    */
   session: SessionSnapshot;
   /**
-   * The `DIARIZATION_SKIPPED` `Problem` (`../session/problem.ts`,
+   * The `DIARIZATION_SKIPPED` `Problem` (`../diagnostics/problem.ts`,
    * `diarizationProblemOf`) when diarization was skipped because it errored,
    * or null on the clean/empty skip.
    */

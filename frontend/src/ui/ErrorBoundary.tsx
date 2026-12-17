@@ -11,9 +11,9 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { buildStamp } from "../diagnostics/build";
 import type { DiagnosticsJournal } from "../diagnostics/journal";
 import { fileAndPosition, showsPathOrUrl } from "../diagnostics/location";
+import { problemOf } from "../diagnostics/problem";
 import { formatProblemReport } from "../diagnostics/report";
 import { t } from "../i18n";
-import { problemOf } from "../session/problem";
 
 interface ErrorBoundaryProps {
   children: ReactNode;

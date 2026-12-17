@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
+import type { Problem } from "../diagnostics/problem";
 import { t } from "../i18n";
-import type { Problem } from "../session/problem";
 import type { SessionSnapshot } from "../session/sessionController";
 import { formatElapsedShort } from "./format";
 import { LiveTranscript } from "./LiveTranscript";

@@ -14,13 +14,13 @@
  * locale.
  */
 import { describe, expect, it } from "vitest";
-import { PROBLEM_CODES } from "../session/problem";
-import type { StringKey } from "./index";
-import { de } from "./strings.de";
-import { en } from "./strings.en";
-import { es } from "./strings.es";
-import { fr } from "./strings.fr";
-import { it as itStrings } from "./strings.it";
+import { PROBLEM_CODES } from "../diagnostics/problem";
+import type { StringKey } from "../i18n/index";
+import { de } from "../i18n/strings.de";
+import { en } from "../i18n/strings.en";
+import { es } from "../i18n/strings.es";
+import { fr } from "../i18n/strings.fr";
+import { it as itStrings } from "../i18n/strings.it";
 
 const TABLES: Record<string, Record<StringKey, string>> = { de, en, it: itStrings, fr, es };
 

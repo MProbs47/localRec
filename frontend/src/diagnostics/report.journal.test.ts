@@ -5,8 +5,8 @@
  */
 import { describe, expect, it } from "vitest";
 import type { DiagnosticsInput } from "../audio/audioDiagnostics";
-import type { Problem } from "../session/problem";
 import { createDiagnosticsJournal } from "./journal";
+import type { Problem } from "./problem";
 import { formatProblemReport } from "./report";
 
 const env = { build: "a1b2c3d (2026-08-11)", userAgent: "Mozilla/5.0 Edg/141.0.0.0" };

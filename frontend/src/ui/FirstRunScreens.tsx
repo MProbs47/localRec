@@ -1,9 +1,9 @@
 import { buildStamp } from "../diagnostics/build";
 import type { DiagnosticsJournal } from "../diagnostics/journal";
+import type { Problem } from "../diagnostics/problem";
 import { formatProblemReport } from "../diagnostics/report";
 import { t } from "../i18n";
 import type { ImportPhase } from "../session/importPipeline";
-import type { Problem } from "../session/problem";
 import { CopyReportButton } from "./CopyReportButton";
 import { formatElapsedShort } from "./format";
 import { RecordingDots } from "./RecordingDots";
@@ -71,7 +71,7 @@ export function ImportingScreen({
 
 /**
  * The full-screen `ErrorScreen`, i.e. `App`'s `fatalProblem`
- * (`../session/problem.ts`). Every failure carries its code and the
+ * (`../diagnostics/problem.ts`). Every failure carries its code and the
  * copy-report affordance (`CopyReportButton`).
  *
  * Code + one line + one button is the whole visible surface — the screen

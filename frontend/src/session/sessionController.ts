@@ -13,6 +13,7 @@ import { LiveCapture, type LiveCaptureStartOptions } from "../audio/liveCapture"
 import type { PcmRangeSource } from "../audio/pcmRangeSource";
 import { startOpusRecorder } from "../audio/recorder";
 import { captureSystemAudio, SystemAudioError } from "../audio/systemAudio";
+import { type Problem, type ProblemCode, problemOf } from "../diagnostics/problem";
 import type { AlignedSegment, TimedTextSegment } from "../diarization/align";
 import type { Diarizer } from "../engine/engine";
 import type { FallbackSink, FileSink, FileSystemAccessSink } from "../output/fileSink";
@@ -39,7 +40,6 @@ import {
   postHocRun,
   type RangeDiarizationConsumer,
 } from "./postHocRun";
-import { type Problem, type ProblemCode, problemOf } from "./problem";
 import { createRangeDiarizationConsumer } from "./rangeDiarizationConsumer";
 import {
   type FinalSegment,

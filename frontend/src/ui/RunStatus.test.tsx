@@ -5,7 +5,7 @@
  * contract — it appears, it carries its code, it is dismissible, and a
  * dismissal hides one message rather than the channel.
  *
- * Plan 009b, U3: `RunStatus` now takes a `Problem` (`../session/problem.ts`)
+ * Plan 009b, U3: `RunStatus` now takes a `Problem` (`../diagnostics/problem.ts`)
  * instead of the bespoke `RunProblem`, and derives its copy from
  * `t('problem.' + code)` itself — `vitest.setup.ts` pins the locale to 'de'
  * for the whole suite, so the expected strings below are the German
@@ -15,7 +15,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { problemOf } from "../session/problem";
+import { problemOf } from "../diagnostics/problem";
 import { RunStatus } from "./RunStatus";
 
 afterEach(cleanup);

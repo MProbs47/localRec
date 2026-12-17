@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Plan 009b, U3: App-level wiring tests for the unified error channel — one
- * `Problem[]` (`./session/problem.ts`) replacing the seven separate error
+ * `Problem[]` (`./diagnostics/problem.ts`) replacing the seven separate error
  * states `App.tsx` used to carry. Every `ProblemCode` App can actually
  * produce gets at least one test here, asserting the VISIBLE outcome
  * (status-line text + code, error-screen content + code, or the stopped
@@ -26,11 +26,11 @@ import { AudioDecodeError } from "./audio/audioDecode";
 import { LiveCapture } from "./audio/liveCapture";
 import { captureSystemAudio, SystemAudioError } from "./audio/systemAudio";
 import { createDiagnosticsJournal } from "./diagnostics/journal";
+import type { Problem } from "./diagnostics/problem";
 import { Engine } from "./engine/engine";
 import type { Clock } from "./runtime/clock";
 import { runDiarization } from "./session/diarizationRun";
 import { postHocRun } from "./session/postHocRun";
-import type { Problem } from "./session/problem";
 import { RecordingCoordinator } from "./session/recordingCoordinator";
 import { findCrashCandidates } from "./storage/recovery";
 
