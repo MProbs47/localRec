@@ -22,7 +22,7 @@
  * output is deterministic regardless of internal merge order.
  */
 
-import { findClosestPair, initialLinkageState, mergeClusters } from "./linkage";
+import { findClosestPair, initialLinkageState, mergeClusters, remainingClusters } from "./linkage";
 
 export type ClusterOptions =
   | {
@@ -129,6 +129,12 @@ function buildDistanceMatrix(embeddings: readonly Float32Array[]): Float32Array 
   return dist;
 }
 
+// Auto mode stops as soon as even the closest pair is too far apart to be
+// the same speaker.
+function shouldStopMerging(closestDistance: number, options: ClusterOptions): boolean {
+  return options.mode === "auto" && closestDistance > options.distanceThreshold;
+}
+
 /**
  * Assigns each embedding a 0-based cluster label. Empty input → `[]`; a single
  * embedding → `[0]`. See the file header for the two stopping modes and the
@@ -147,17 +153,11 @@ export function clusterEmbeddings(
 
   while (state.clusterCount > targetK) {
     const pair = findClosestPair(state);
-    if (!pair) break;
-
-    // Auto mode stops as soon as even the closest pair is too far apart to be
-    // the same speaker.
-    if (options.mode === "auto" && pair.distance > options.distanceThreshold) break;
-
+    if (!pair || shouldStopMerging(pair.distance, options)) break;
     mergeClusters(state, pair.i, pair.j);
   }
 
-  let clusters: number[][] = [];
-  for (let i = 0; i < n; i++) if (state.active[i]) clusters.push(state.members[i]);
+  let clusters = remainingClusters(state);
 
   // pyannote min_cluster_size cleanup (auto mode only): fold small clusters
   // into their nearest large one so short/noisy segments don't inflate the

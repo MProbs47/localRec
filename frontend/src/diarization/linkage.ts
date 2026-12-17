@@ -31,10 +31,9 @@ export function initialLinkageState(dist: Float32Array, n: number): LinkageState
   };
 }
 
-// Find the closest pair of clusters — an O(1) matrix read per pair
-// instead of an O(members) rescan of both clusters, which was the actual
-// cost win (see the file header). This search still has to look at every
-// active pair, so it stays O(n²) PER MERGE regardless.
+// The closest pair of active clusters: an O(1) matrix read per pair, but every
+// active pair is still visited, so O(n²) PER MERGE (see the complexity note in
+// the header of clustering.ts).
 // `null` when no pair is comparable (NaN distances never beat Infinity).
 export function findClosestPair(state: LinkageState): ClosestPair | null {
   const { n, dist, active } = state;
@@ -62,20 +61,28 @@ export function findClosestPair(state: LinkageState): ClosestPair | null {
 // For average linkage this is EXACT, not an approximation — it produces the
 // same distances recomputing from members would, which is why this is a
 // cost fix and not a change to how speakers are grouped.
-// Merges cluster j into i and retires j.
-export function mergeClusters(state: LinkageState, bestI: number, bestJ: number): void {
+// Merges cluster `absorbed` into `into` and retires `absorbed`. Requires
+// `into < absorbed`: the lower representative must survive (see above).
+export function mergeClusters(state: LinkageState, into: number, absorbed: number): void {
   const { n, dist, members, active, size } = state;
-  const ni = size[bestI];
-  const nj = size[bestJ];
+  const ni = size[into];
+  const nj = size[absorbed];
   for (let k = 0; k < n; k++) {
-    if (!active[k] || k === bestI || k === bestJ) continue;
-    const merged = (ni * dist[bestI * n + k] + nj * dist[bestJ * n + k]) / (ni + nj);
-    dist[bestI * n + k] = merged;
-    dist[k * n + bestI] = merged;
+    if (!active[k] || k === into || k === absorbed) continue;
+    const merged = (ni * dist[into * n + k] + nj * dist[absorbed * n + k]) / (ni + nj);
+    dist[into * n + k] = merged;
+    dist[k * n + into] = merged;
   }
-  const absorbed = members[bestJ];
-  for (let m = 0; m < absorbed.length; m++) members[bestI].push(absorbed[m]);
-  size[bestI] = ni + nj;
-  active[bestJ] = 0;
+  const moved = members[absorbed];
+  for (let m = 0; m < moved.length; m++) members[into].push(moved[m]);
+  size[into] = ni + nj;
+  active[absorbed] = 0;
   state.clusterCount--;
+}
+
+/** The surviving clusters' members, in ascending representative order. */
+export function remainingClusters(state: LinkageState): number[][] {
+  const clusters: number[][] = [];
+  for (let i = 0; i < state.n; i++) if (state.active[i]) clusters.push(state.members[i]);
+  return clusters;
 }
