@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { DiagnosticsJournal } from "../diagnostics/journal";
 import type { Problem } from "../diagnostics/problem";
 import type { EngineSnapshot } from "../engine/engine";
@@ -96,89 +97,65 @@ export interface DeviceScreenProps {
  * locale switch to reach every mounted `t()` call, and a memo here would
  * silently stop that for whichever branch is on screen at the time.
  */
-export function DeviceScreen({
-  deviceState,
-  engineSnapshot,
-  importElapsedMs,
-  fatalProblem,
-  recoveryCandidate,
-  mode,
-  store,
-  session,
-  annotationProblem,
-  annotationElapsedMs,
-  language,
-  meetingHint,
-  micDenied,
-  setupHint,
-  onStartDownload,
-  onRecover,
-  onDiscard,
-  onAnnotate,
-  onSpeakerCountChange,
-  collectDownloads,
-  onRenameSpeaker,
-  onLanguageChange,
-  onFileSelected,
-  onChooseFolder,
-  onRetryMic,
-  onPrepareRecording,
-  journal,
-}: DeviceScreenProps) {
+export function DeviceScreen(props: DeviceScreenProps) {
+  const { deviceState } = props;
   // The model load is user-initiated — nothing is fetched until this.
-  if (deviceState === "idle") return <IdleScreen onStartDownload={onStartDownload} />;
+  if (deviceState === "idle") return <IdleScreen onStartDownload={props.onStartDownload} />;
 
   if (deviceState === "downloading")
-    return <DownloadingScreen loadProgress={engineSnapshot.progress} />;
+    return <DownloadingScreen loadProgress={props.engineSnapshot.progress} />;
 
   if (deviceState === "importing")
     return (
-      <ImportingScreen importPhase={session.processing.phase} importElapsedMs={importElapsedMs} />
+      <ImportingScreen
+        importPhase={props.session.processing.phase}
+        importElapsedMs={props.importElapsedMs}
+      />
     );
 
   if (deviceState === "error") {
     return (
-      <ErrorScreen problem={fatalProblem} onStartDownload={onStartDownload} journal={journal} />
+      <ErrorScreen
+        problem={props.fatalProblem}
+        onStartDownload={props.onStartDownload}
+        journal={props.journal}
+      />
     );
   }
 
   if (deviceState === "recovery") {
     return (
       <RecoveryScreen
-        recoveryCandidate={recoveryCandidate}
-        onRecover={onRecover}
-        onDiscard={onDiscard}
+        recoveryCandidate={props.recoveryCandidate}
+        onRecover={props.onRecover}
+        onDiscard={props.onDiscard}
       />
     );
   }
 
-  if (deviceState === "recording") {
-    // Record-only meeting: no live transcript (see MeetingRecordingView.tsx).
-    // Both mic-silence paths report through the unified error channel
-    // (`RunStatus`) instead of a dedicated prop.
-    if (mode === "meeting") return <MeetingRecordingView />;
-    // Whisper has no interim tier (KTD-W2); only the finalized log is ever shown.
-    return <LiveTranscript store={store} />;
-  }
+  if (deviceState === "recording") return renderRecording(props);
+  if (deviceState === "stopped") return renderStopped(props);
+  return renderReadyLanding(props);
+}
 
-  if (deviceState === "stopped") {
-    return (
-      <StoppedScreen
-        store={store}
-        session={session}
-        annotationProblem={annotationProblem}
-        onAnnotate={onAnnotate}
-        onSpeakerCountChange={onSpeakerCountChange}
-        collectDownloads={collectDownloads}
-        annotationElapsedMs={annotationElapsedMs}
-        onRenameSpeaker={onRenameSpeaker}
-      />
-    );
-  }
-
-  // ready: import screen, meeting screen, or the looping demo, per the
-  // active `mode`. The one shared language dropdown all three landings
-  // mount once the folder is set.
+/**
+ * The `ready` screen: import screen, meeting screen, or the looping demo, per the
+ * active `mode`. The one shared language dropdown all three landings mount once
+ * the folder is set. A plain function, not a component: the element tree stays
+ * exactly what `DeviceScreen` returned before.
+ */
+function renderReadyLanding(props: DeviceScreenProps) {
+  const {
+    language,
+    onLanguageChange,
+    micDenied,
+    onRetryMic,
+    mode,
+    onFileSelected,
+    session,
+    onChooseFolder,
+    meetingHint,
+  } = props;
   const languageControl = <LanguageSelect value={language} onChange={onLanguageChange} />;
   // A denied mic gets the same dedicated screen in every mode that acquires
   // one (record + meeting): name why the last attempt didn't start and offer
@@ -207,6 +184,35 @@ export function DeviceScreen({
         languageControl={languageControl}
       />
     );
+  return renderRecordLanding(props, languageControl);
+}
+
+function renderRecording(props: DeviceScreenProps) {
+  // Record-only meeting: no live transcript (see MeetingRecordingView.tsx).
+  // Both mic-silence paths report through the unified error channel
+  // (`RunStatus`) instead of a dedicated prop.
+  if (props.mode === "meeting") return <MeetingRecordingView />;
+  // Whisper has no interim tier (KTD-W2); only the finalized log is ever shown.
+  return <LiveTranscript store={props.store} />;
+}
+
+function renderStopped(props: DeviceScreenProps) {
+  return (
+    <StoppedScreen
+      store={props.store}
+      session={props.session}
+      annotationProblem={props.annotationProblem}
+      onAnnotate={props.onAnnotate}
+      onSpeakerCountChange={props.onSpeakerCountChange}
+      collectDownloads={props.collectDownloads}
+      annotationElapsedMs={props.annotationElapsedMs}
+      onRenameSpeaker={props.onRenameSpeaker}
+    />
+  );
+}
+
+function renderRecordLanding(props: DeviceScreenProps, languageControl: ReactNode) {
+  const { session, setupHint, onPrepareRecording } = props;
   // Folder-first setup, and the "now press" instruction right after it
   // (see `RecordSetupView`/`prepareRecording`).
   if (!session.output.chosen || setupHint) {

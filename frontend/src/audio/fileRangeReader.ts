@@ -115,7 +115,6 @@ export async function openFileRangeSource(
   options: OpenFileRangeSourceOptions = {},
 ): Promise<PcmRangeSource> {
   const openInput = options.openInput ?? openMediabunnyInput;
-  const createSampleReader = options.createSampleReader ?? createMediabunnySampleReader;
 
   let codecNote: string | undefined;
   let input: MediaInputLike | undefined;
@@ -125,20 +124,13 @@ export async function openFileRangeSource(
     message: string,
     cause?: unknown,
   ): Promise<never> => {
-    let details: string | undefined;
-    if (options.diagnose) {
-      try {
-        details = await options.diagnose(file, {
-          code,
-          cause,
-          container: await sniffContainerHead(file, codecNote),
-          audioContext:
-            "not used — the container is demuxed in TypeScript and decoded by WebCodecs",
-        });
-      } catch {
-        // Diagnostics are a nice-to-have; the failure below is not.
-      }
-    }
+    const details = await buildOpenFailureDetails({
+      file,
+      diagnose: options.diagnose,
+      codecNote,
+      code,
+      cause,
+    });
     await disposeQuietly(input);
     throw new AudioDecodeError(code, message, { cause, details });
   };
@@ -168,68 +160,13 @@ export async function openFileRangeSource(
     return fail("AUDIO_NO_AUDIO_TRACK", "the file carries no primary audio track");
   }
 
-  if (!(durationSec > 0)) {
-    return fail("AUDIO_EMPTY_FILE", `the audio track reports a duration of ${durationSec} s`);
-  }
+  const durationProblem = checkDuration(durationSec);
+  if (durationProblem) return fail(durationProblem.code, durationProblem.message);
 
-  if (durationSec > MAX_DURATION_SEC) {
-    // `AUDIO_DECODE_REJECTED`, not a new code: the taxonomy in `audioDecode.ts` is not owned here (ADR-0004).
-    return fail(
-      "AUDIO_DECODE_REJECTED",
-      `the audio track reports a duration of ${durationSec} s, beyond the ${MAX_DURATION_SEC} s (24 h) this reader will act on`,
-    );
-  }
+  const undecodable = await checkDecodable(track, codecNote);
+  if (undecodable) return fail("AUDIO_DECODE_REJECTED", undecodable.message, undecodable.cause);
 
-  // `canDecode()` returns false rather than throwing (AC-3 / xHE-AAC); the report then names the codec (R6).
-  let decodable: boolean;
-  try {
-    decodable = await track.canDecode();
-  } catch (cause) {
-    return fail("AUDIO_DECODE_REJECTED", describeThrown(cause), cause);
-  }
-  if (!decodable) {
-    return fail(
-      "AUDIO_DECODE_REJECTED",
-      `this browser cannot decode ${codecNote ?? "the file’s audio codec"}`,
-    );
-  }
-
-  const rangeLengthSec = roundToSegmentationWindow(
-    options.rangeLengthSec ?? DEFAULT_RANGE_LENGTH_SEC,
-  );
-  const durationMs = durationSec * 1000;
-  const read = createSampleReader(track);
-  const openedInput = input;
-
-  return {
-    durationMs,
-    rangeCount: rangeCountFor(durationMs, rangeLengthSec),
-    async *ranges(): AsyncGenerator<PcmRange, void, undefined> {
-      // R19: a failing Range comes through carrying its own `error`. The report is built for the first
-      // failure only: it re-reads the head, and a dead decoder fails every remaining Range alike (ADR-0004).
-      let reported = false;
-      for await (const range of readPcmRanges({
-        durationMs,
-        read,
-        rangeLengthSec,
-        onProgress: options.onProgress,
-      })) {
-        if (range.error && !reported) {
-          reported = true;
-          range.error.details = await buildRangeFailureDetails(
-            file,
-            options.diagnose,
-            codecNote,
-            range.error,
-          );
-        }
-        yield range;
-      }
-    },
-    async dispose() {
-      await disposeQuietly(openedInput);
-    },
-  };
+  return buildRangeSource({ file, options, track, durationSec, codecNote, input });
 }
 
 /** The production reader for both post-hoc entry points, so they share failure behaviour (KTD16, ADR-0004). Safe at module scope: nothing touches a browser API until it is called. */
@@ -241,6 +178,144 @@ export function openProductionRangeSource(
     diagnose: collectAudioDecodeDiagnostics,
     onScanProgress: hooks.onScanProgress,
   });
+}
+
+// `canDecode()` returns false rather than throwing (AC-3 / xHE-AAC); the report then names the codec (R6).
+async function checkDecodable(
+  track: AudioTrackLike,
+  codecNote: string | undefined,
+): Promise<{ message: string; cause?: unknown } | undefined> {
+  try {
+    if (await track.canDecode()) return undefined;
+  } catch (cause) {
+    return { message: describeThrown(cause), cause };
+  }
+  return { message: `this browser cannot decode ${codecNote ?? "the file’s audio codec"}` };
+}
+
+interface RangeSourceInput {
+  file: Blob;
+  options: OpenFileRangeSourceOptions;
+  track: AudioTrackLike;
+  durationSec: number;
+  codecNote: string | undefined;
+  input: MediaInputLike | undefined;
+}
+
+function buildRangeSource({
+  file,
+  options,
+  track,
+  durationSec,
+  codecNote,
+  input,
+}: RangeSourceInput): PcmRangeSource {
+  const createSampleReader = options.createSampleReader ?? createMediabunnySampleReader;
+  const rangeLengthSec = roundToSegmentationWindow(
+    options.rangeLengthSec ?? DEFAULT_RANGE_LENGTH_SEC,
+  );
+  const durationMs = durationSec * 1000;
+  const read = createSampleReader(track);
+  const openedInput = input;
+
+  return {
+    durationMs,
+    rangeCount: rangeCountFor(durationMs, rangeLengthSec),
+    ranges: () =>
+      diagnosedRanges({
+        file,
+        diagnose: options.diagnose,
+        codecNote,
+        durationMs,
+        read,
+        rangeLengthSec,
+        onProgress: options.onProgress,
+      }),
+    async dispose() {
+      await disposeQuietly(openedInput);
+    },
+  };
+}
+
+interface DiagnosedRangesInput {
+  file: Blob;
+  diagnose: AudioDecodeDiagnose | undefined;
+  codecNote: string | undefined;
+  durationMs: number;
+  read: RangeSampleReader;
+  rangeLengthSec: number;
+  onProgress: ((fraction: number) => void) | undefined;
+}
+
+async function* diagnosedRanges(
+  input: DiagnosedRangesInput,
+): AsyncGenerator<PcmRange, void, undefined> {
+  // R19: a failing Range comes through carrying its own `error`. The report is built for the first
+  // failure only: it re-reads the head, and a dead decoder fails every remaining Range alike (ADR-0004).
+  let reported = false;
+  for await (const range of readPcmRanges({
+    durationMs: input.durationMs,
+    read: input.read,
+    rangeLengthSec: input.rangeLengthSec,
+    onProgress: input.onProgress,
+  })) {
+    if (range.error && !reported) {
+      reported = true;
+      range.error.details = await buildRangeFailureDetails(
+        input.file,
+        input.diagnose,
+        input.codecNote,
+        range.error,
+      );
+    }
+    yield range;
+  }
+}
+
+function checkDuration(
+  durationSec: number,
+): { code: AudioDecodeErrorCode; message: string } | undefined {
+  if (!(durationSec > 0)) {
+    return {
+      code: "AUDIO_EMPTY_FILE",
+      message: `the audio track reports a duration of ${durationSec} s`,
+    };
+  }
+  if (durationSec > MAX_DURATION_SEC) {
+    // `AUDIO_DECODE_REJECTED`, not a new code: the taxonomy in `audioDecode.ts` is not owned here (ADR-0004).
+    return {
+      code: "AUDIO_DECODE_REJECTED",
+      message: `the audio track reports a duration of ${durationSec} s, beyond the ${MAX_DURATION_SEC} s (24 h) this reader will act on`,
+    };
+  }
+  return undefined;
+}
+
+async function buildOpenFailureDetails({
+  file,
+  diagnose,
+  codecNote,
+  code,
+  cause,
+}: {
+  file: Blob;
+  diagnose: AudioDecodeDiagnose | undefined;
+  codecNote: string | undefined;
+  code: AudioDecodeErrorCode;
+  cause: unknown;
+}): Promise<string | undefined> {
+  if (!diagnose) return undefined;
+  try {
+    return await diagnose(file, {
+      code,
+      cause,
+      container: await sniffContainerHead(file, codecNote),
+      audioContext: "not used — the container is demuxed in TypeScript and decoded by WebCodecs",
+    });
+  } catch {
+    // Diagnostics are a nice-to-have; the failure is not.
+    return undefined;
+  }
 }
 
 async function buildRangeFailureDetails(

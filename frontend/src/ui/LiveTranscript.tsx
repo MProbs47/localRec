@@ -21,10 +21,11 @@
  * through the live region while attached.
  */
 
-import { useVirtualizer } from "@tanstack/react-virtual";
+import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
 import {
   type CSSProperties,
   memo,
+  type RefObject,
   useCallback,
   useEffect,
   useRef,
@@ -66,6 +67,23 @@ const SCROLL_CONTAINER_STYLE: CSSProperties = {
   minHeight: 0,
 };
 
+// Whisper blocks are multi-line (a whole ~12s window of speech), not the
+// one-liner word-segments the old model produced — so rows MUST be measured,
+// not assumed to be `rowHeightPx` tall, or a 3-line block gets placed in a
+// 1-line slot and consecutive blocks overlap. Falls back to `rowHeightPx`
+// when the environment reports 0 height (jsdom has no layout — keeps the
+// tests' deterministic row window intact); a real browser returns the true
+// wrapped height.
+function measuredHeightOr(element: Element, fallbackPx: number): number {
+  const height = element.getBoundingClientRect().height;
+  return height > 0 ? height : fallbackPx;
+}
+
+function isNearBottom(el: HTMLElement): boolean {
+  const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+  return distanceFromBottom <= AUTO_SCROLL_THRESHOLD_PX;
+}
+
 export function LiveTranscript({
   store,
   rowHeightPx = DEFAULT_ROW_HEIGHT_PX,
@@ -81,18 +99,8 @@ export function LiveTranscript({
   const getScrollElement = useCallback(() => scrollElementRef.current, []);
   const estimateSize = useCallback(() => rowHeightPx, [rowHeightPx]);
 
-  // Whisper blocks are multi-line (a whole ~12s window of speech), not the
-  // one-liner word-segments the old model produced — so rows MUST be measured,
-  // not assumed to be `rowHeightPx` tall, or a 3-line block gets placed in a
-  // 1-line slot and consecutive blocks overlap. Falls back to `rowHeightPx`
-  // when the environment reports 0 height (jsdom has no layout — keeps the
-  // tests' deterministic row window intact); a real browser returns the true
-  // wrapped height.
   const measureElement = useCallback(
-    (element: Element) => {
-      const height = element.getBoundingClientRect().height;
-      return height > 0 ? height : rowHeightPx;
-    },
+    (element: Element) => measuredHeightOr(element, rowHeightPx),
     [rowHeightPx],
   );
 
@@ -114,9 +122,7 @@ export function LiveTranscript({
 
   const handleScroll = useCallback(() => {
     const el = scrollElementRef.current;
-    if (!el) return;
-    const distanceFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
-    setAutoScroll(distanceFromBottom <= AUTO_SCROLL_THRESHOLD_PX);
+    if (el) setAutoScroll(isNearBottom(el));
   }, []);
 
   const jumpToLive = useCallback(() => {
@@ -124,7 +130,41 @@ export function LiveTranscript({
     virtualizer.scrollToEnd({ behavior: prefersReducedMotion ? "auto" : "smooth" });
   }, [virtualizer, prefersReducedMotion]);
 
-  const virtualItems = virtualizer.getVirtualItems();
+  return (
+    <TranscriptView
+      className={className}
+      prefersReducedMotion={prefersReducedMotion}
+      scrollElementRef={scrollElementRef}
+      onScroll={handleScroll}
+      autoScroll={autoScroll}
+      onJumpToLive={jumpToLive}
+      segments={segments}
+      virtualizer={virtualizer}
+    />
+  );
+}
+
+interface TranscriptViewProps {
+  className: string | undefined;
+  prefersReducedMotion: boolean;
+  scrollElementRef: RefObject<HTMLDivElement | null>;
+  onScroll: () => void;
+  autoScroll: boolean;
+  onJumpToLive: () => void;
+  segments: readonly TranscriptSegment[];
+  virtualizer: Virtualizer<HTMLDivElement, Element>;
+}
+
+function TranscriptView({
+  className,
+  prefersReducedMotion,
+  scrollElementRef,
+  onScroll,
+  autoScroll,
+  onJumpToLive,
+  segments,
+  virtualizer,
+}: TranscriptViewProps) {
   const rootClassName = [
     "transcript",
     prefersReducedMotion && "transcript--reduced-motion",
@@ -138,12 +178,12 @@ export function LiveTranscript({
       <div
         className="transcript__final"
         ref={scrollElementRef}
-        onScroll={handleScroll}
+        onScroll={onScroll}
         aria-live="polite"
         style={SCROLL_CONTAINER_STYLE}
       >
         <div style={{ height: virtualizer.getTotalSize(), position: "relative", width: "100%" }}>
-          {virtualItems.map((virtualRow) => {
+          {virtualizer.getVirtualItems().map((virtualRow) => {
             const segment = segments[virtualRow.index];
             if (!segment) return null;
             return (
@@ -160,7 +200,7 @@ export function LiveTranscript({
       </div>
 
       {!autoScroll && (
-        <button type="button" className="transcript__live-jump" onClick={jumpToLive}>
+        <button type="button" className="transcript__live-jump" onClick={onJumpToLive}>
           {t("transcript.jumpToLive")}
         </button>
       )}
