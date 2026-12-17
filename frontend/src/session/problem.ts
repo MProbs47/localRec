@@ -11,7 +11,7 @@
  * This module deliberately has NO i18n import — see `../trust/i18nBoundary.ts`
  * for the enforced boundary. Copy lives only in the UI, keyed off `code`.
  */
-import type { AudioDecodeErrorCode } from "../diarization/audioDecode";
+import type { AudioDecodeErrorCode } from "../audio/audioDecode";
 
 export type ProblemSeverity = "fatal" | "degraded" | "notice";
 

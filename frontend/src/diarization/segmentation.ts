@@ -24,6 +24,7 @@
  * regions starves the downstream clustering of the evidence its thresholds
  * are calibrated on.
  */
+import { SEGMENTATION_WINDOW_SEC } from "../audio/pcmRangeSource";
 import type { LocalSpeechSegment } from "./DiarizationEngine";
 
 /** transformers.js pyannote model+processor ONNX repo (non-gated). */
@@ -32,8 +33,6 @@ export const PYANNOTE_SEGMENTATION_MODEL_ID = "onnx-community/pyannote-segmentat
 /** Immutable commit SHA `PYANNOTE_SEGMENTATION_MODEL_ID` is pinned to (owner-supplied 2026-09-02); changing it makes every installation re-fetch the model once. */
 export const PYANNOTE_SEGMENTATION_MODEL_REVISION = "733a93b6473d019a773298e08cefa686894b1854";
 
-/** pyannote/segmentation-3.0's designed input length — it ingests 10 s of 16 kHz mono (model card). */
-export const SEGMENTATION_WINDOW_SEC = 10;
 /** The rate `audioDecode.ts` resamples to and the model expects. */
 const SEGMENTATION_SAMPLE_RATE = 16000;
 

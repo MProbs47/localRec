@@ -19,13 +19,13 @@ import {
   type AudioDecodeDiagnose,
   AudioDecodeError,
   type AudioDecodeErrorCode,
-} from "../diarization/audioDecode";
+} from "./audioDecode";
 import {
   type ContainerInfo,
   collectAudioDecodeDiagnostics,
   describeThrown,
   sniffContainer,
-} from "../diarization/audioDiagnostics";
+} from "./audioDiagnostics";
 import {
   DEFAULT_RANGE_LENGTH_SEC,
   type DecodedSampleLike,

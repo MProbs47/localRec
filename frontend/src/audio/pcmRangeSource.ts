@@ -17,11 +17,13 @@
  * Resampling happens once per range, not per packet, so interpolation never
  * puts a seam at a packet boundary.
  */
-import { TARGET_SAMPLE_RATE } from "../diarization/audioDecode";
-import { SEGMENTATION_WINDOW_SEC } from "../diarization/segmentation";
+import { TARGET_SAMPLE_RATE } from "./audioDecode";
 import { resampleLinear } from "./resample";
 
 export { TARGET_SAMPLE_RATE };
+
+/** pyannote/segmentation-3.0's designed input length — it ingests 10 s of 16 kHz mono (model card). */
+export const SEGMENTATION_WINDOW_SEC = 10;
 
 /**
  * The starting range length in seconds. Deliberately a starting value, not a

@@ -26,10 +26,10 @@
  * computes it.
  */
 import { describe, expect, it, vi } from "vitest";
+import { AudioDecodeError, type AudioDecodeErrorCode } from "../audio/audioDecode";
 import type { LiveCaptureStartOptions } from "../audio/liveCapture";
 import type { PcmRangeSource } from "../audio/pcmRangeSource";
 import { SystemAudioError } from "../audio/systemAudio";
-import { AudioDecodeError, type AudioDecodeErrorCode } from "../diarization/audioDecode";
 import type { FinishDiarizationOptions } from "../diarization/diarize";
 import type { SpeakerTimeline } from "../diarization/types";
 import type { Diarizer } from "../engine/engine";

@@ -9,8 +9,8 @@
  * `../trust/i18nBoundary.ts`.
  */
 
-import type { AudioDecodeErrorCode } from "../diarization/audioDecode";
-import { type DiagnosticsInput, formatAudioFacts } from "../diarization/audioDiagnostics";
+import type { AudioDecodeErrorCode } from "../audio/audioDecode";
+import { type DiagnosticsInput, formatAudioFacts } from "../audio/audioDiagnostics";
 import type { Problem, ProblemCode } from "../session/problem";
 import type { JournalEntry } from "./journal";
 
@@ -22,7 +22,7 @@ export interface ReportEnv {
 
 /**
  * Exactly the three `AudioDecodeErrorCode` values that ARE a `ProblemCode`
- * (`../diarization/audioDecode.ts`) — `AUDIO_RANGE_READ_FAILED` is
+ * (`../audio/audioDecode.ts`) — `AUDIO_RANGE_READ_FAILED` is
  * deliberately excluded, see `problem.ts`'s `ProblemCode` doc comment.
  *
  * Derived from `AudioDecodeErrorCode` itself (not from a `ProblemCode`

@@ -4,7 +4,7 @@
  * are written out by hand.
  */
 import { describe, expect, it } from "vitest";
-import type { DiagnosticsInput } from "../diarization/audioDiagnostics";
+import type { DiagnosticsInput } from "../audio/audioDiagnostics";
 import type { Problem } from "../session/problem";
 import { createDiagnosticsJournal } from "./journal";
 import { formatProblemReport } from "./report";

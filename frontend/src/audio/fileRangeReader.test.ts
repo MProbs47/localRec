@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { AudioDecodeError } from "../diarization/audioDecode";
-import { collectAudioDecodeDiagnostics } from "../diarization/audioDiagnostics";
+import { AudioDecodeError } from "../audio/audioDecode";
+import { collectAudioDecodeDiagnostics } from "../audio/audioDiagnostics";
 import {
   type AudioTrackLike,
   createScanProgressListener,

@@ -7,13 +7,13 @@
  * `SessionSnapshot` cross out to the UI; nothing is ever written back in.
  */
 
+import { AudioDecodeError } from "../audio/audioDecode";
 import { openProductionRangeSource } from "../audio/fileRangeReader";
 import { LiveCapture, type LiveCaptureStartOptions } from "../audio/liveCapture";
 import type { PcmRangeSource } from "../audio/pcmRangeSource";
 import { startOpusRecorder } from "../audio/recorder";
 import { captureSystemAudio, SystemAudioError } from "../audio/systemAudio";
 import type { AlignedSegment, TimedTextSegment } from "../diarization/align";
-import { AudioDecodeError } from "../diarization/audioDecode";
 import type { Diarizer } from "../engine/engine";
 import type { FallbackSink, FileSink, FileSystemAccessSink } from "../output/fileSink";
 import { createFileSink } from "../output/fileSink";

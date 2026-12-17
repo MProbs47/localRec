@@ -5,7 +5,7 @@
  * discipline as `audioDiagnostics.test.ts`'s hand-built byte trees).
  */
 import { describe, expect, it } from "vitest";
-import { type DiagnosticsInput, fileExtensionOf } from "../diarization/audioDiagnostics";
+import { type DiagnosticsInput, fileExtensionOf } from "../audio/audioDiagnostics";
 import type { Problem } from "../session/problem";
 import { formatProblemReport } from "./report";
 
