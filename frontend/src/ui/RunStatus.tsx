@@ -1,9 +1,9 @@
 /**
- * One dismissible status line for problems DURING a run, shown alongside the
- * active screen (R22: a run that keeps going while no longer saving must be
- * impossible). Fatal failures keep their full-screen path (`ErrorScreen`). One
- * line, one state: no queue, no severity ladder, no auto-dismiss; a second
- * problem replaces the first. Precedence is decided upstream (`insertProblem`).
+ * One dismissible status line for problems DURING a run (R22: a run that keeps
+ * going while no longer saving must be impossible). Fatal failures keep their
+ * full-screen path. One line, one state: a second problem replaces the first
+ * and un-dismisses the line. The copy comes from `t('problem.' + code)`, never
+ * passed in pre-localized; precedence is decided upstream (`insertProblem`).
  */
 
 import { buildStamp } from "../diagnostics/build";

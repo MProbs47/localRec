@@ -2,7 +2,8 @@ import { useState } from "react";
 
 /**
  * A function `report` is read at click time, not render time; the `<pre>`
- * shows exactly the text that was attempted. Labels stay English on purpose:
+ * shows exactly the text that was attempted. `navigator.clipboard` is guarded
+ * and `writeText()` rejections are handled, so a copy never throws. Labels stay English on purpose:
  * one wording across locales keeps pasted support text comparable.
  */
 export function CopyReportButton({ report }: { report: string | (() => string) }) {

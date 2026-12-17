@@ -39,6 +39,7 @@ const DEFAULT_ROW_HEIGHT_PX = 28;
 const AUTO_SCROLL_THRESHOLD_PX = 48;
 const OVERSCAN_ROWS = 8;
 
+// Structural only (layout/scroll) — colours, fonts, spacing stay in theme.css.
 // `flex` + `minHeight: 0` lets `.transcript__final` scroll inside the height an
 // ancestor gives it: a flex child needs `min-height: 0` to shrink below its content.
 const ROOT_STYLE: CSSProperties = {
@@ -211,6 +212,7 @@ const TranscriptRow = memo(function TranscriptRow({
 }: TranscriptRowProps) {
   const renderCount = useRef(0);
   renderCount.current += 1;
+  // Structural only (layout/scroll) — colours, fonts, spacing stay in theme.css.
   const style: CSSProperties = {
     position: "absolute",
     top: 0,
@@ -221,6 +223,7 @@ const TranscriptRow = memo(function TranscriptRow({
   return (
     <div
       ref={measureRef}
+      // `data-index` is required: the virtualizer's measurement maps the element back to its row.
       data-index={index}
       className="transcript__row"
       style={style}

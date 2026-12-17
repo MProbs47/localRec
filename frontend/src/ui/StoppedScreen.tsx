@@ -31,7 +31,7 @@ export interface StoppedScreenProps {
    */
   collectDownloads?: () => Promise<Map<string, Blob>>;
   annotationElapsedMs?: number;
-  /** SD-2: forwarded to `SpeakerView`; `App.tsx` wires it to `controller.renameSpeaker`. */
+  /** SD-2: forwarded to `SpeakerView`; `App.tsx` wires it to `controller.renameSpeaker`. Optional so a caller without persistence (story/test) still renders. */
   onRenameSpeaker?: (speaker: number, name: string) => void;
 }
 
@@ -150,6 +150,7 @@ function DownloadSection({
   annotation,
 }: {
   collectDownloads?: () => Promise<Map<string, Blob>>;
+  /** `total` = the Recording's Range count, `done` = Ranges finished; `null` while nothing runs or the count is unknown. */
   annotationRanges?: { done: number; total: number } | null;
   annotationElapsedMs?: number;
   /** Re-run the collection on change: `-sprecher.*` files reach the SAME sink only once this is 'done'. */

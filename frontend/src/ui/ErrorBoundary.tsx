@@ -72,6 +72,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     this.props.onError?.(error, info);
   }
 
+  /** Copies the generalized `APP_CRASHED` report (`formatProblemReport`), the same shape every other error surface produces, build stamp included. */
   #copy = (): void => {
     const details = this.state.details;
     if (!details) return;

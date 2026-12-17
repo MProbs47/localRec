@@ -48,8 +48,10 @@ None recorded in the code.
 ## Enforced by
 
 `deviceState.test.ts` covers all 4 engine statuses × 5 phases × 2 recovery flags and the precedence pairs
-(rule 1 over 2, 2 over 5, 6/7 over 8). The `React.memo` and mic-denied constraints are not enforced by a
-test; they live as comments at the code.
+(rule 1 over 2, 2 over 5, 6/7 over 8). `DeviceScreen.test.tsx` covers the mic-denied constraint: "mode=meeting &
+micDenied renders MicDeniedScreen, same as record mode (ticket #12)" and "order: micDenied=true AND
+!hasOutputTarget still renders MicDeniedScreen (mic check wins)". Not enforced by a test: the no-`React.memo`
+rule and `ModeToggle`'s flag clear on every mode switch; they live as comments at the code.
 
 ## Measure
 

@@ -51,7 +51,7 @@ export interface DeviceScreenProps {
   /** SD-2: App wires it to `controller.renameSpeaker`. */
   onRenameSpeaker?: (speaker: number, name: string) => void;
   onLanguageChange: (language: TranscriptionLanguage) => void;
-  /** U20 */
+  /** U20: hands a picked import file's Blob to the pipeline. */
   onFileSelected: (file: PickedAudioFile) => void;
   onChooseFolder: () => void;
   onRetryMic: () => void;
@@ -152,7 +152,7 @@ function renderRecording(props: DeviceScreenProps) {
   const { mode, store } = props;
   // Record-only meeting: no live transcript (see MeetingRecordingView.tsx).
   if (mode === "meeting") return <MeetingRecordingView />;
-  // Whisper has no interim tier (KTD-W2); only the finalized log is ever shown.
+  // Both mic-silence paths report through the unified error channel (`RunStatus`) instead of a dedicated prop.
   // Whisper has no interim tier (KTD-W2); only the finalized log is ever shown.
   return <LiveTranscript store={store} />;
 }
