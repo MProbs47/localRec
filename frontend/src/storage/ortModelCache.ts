@@ -64,6 +64,57 @@ interface GlobalWithCaches {
   fetch?: ModelFetchLike;
 }
 
+type Warn = (message: string, error: unknown) => void;
+
+/**
+ * `open` can reject (private mode with storage disabled, a locked profile) —
+ * that is a reason to skip caching, never a reason to skip the model.
+ */
+async function openCache(
+  cacheStorage: ModelCacheStorageLike | undefined,
+  url: string,
+  warn: Warn,
+): Promise<ModelCacheLike | undefined> {
+  if (!cacheStorage) return undefined;
+  try {
+    return await cacheStorage.open(ORT_MODEL_CACHE_NAME);
+  } catch (error) {
+    warn(`[ortModelCache] cache unavailable, falling back to network for ${url}:`, error);
+    return undefined;
+  }
+}
+
+async function readCached(
+  cache: ModelCacheLike | undefined,
+  url: string,
+  warn: Warn,
+): Promise<ArrayBuffer | undefined> {
+  if (!cache) return undefined;
+  try {
+    const hit = await cache.match(url);
+    if (hit) return await hit.arrayBuffer();
+  } catch (error) {
+    // A corrupt/unreadable entry must not strand the load — re-download below.
+    warn(`[ortModelCache] cached entry unreadable, re-downloading ${url}:`, error);
+  }
+  return undefined;
+}
+
+async function storeInCache(
+  cache: ModelCacheLike,
+  url: string,
+  response: ModelResponseLike,
+  warn: Warn,
+): Promise<void> {
+  try {
+    await cache.put(url, response);
+  } catch (error) {
+    // The model works this run; only the offline guarantee is lost. Loud on
+    // purpose — this is the exact silent failure this module was written for.
+    warn(`[ortModelCache] could not store ${url} — it will be downloaded again next time:`, error);
+  }
+}
+
 /**
  * Returns the model's bytes, from Cache Storage when present, otherwise from
  * the network — storing them on the way through so the next run needs no
@@ -80,26 +131,9 @@ export async function fetchOrtModelCached(
 
   if (!fetchImpl) throw new Error("ortModelCache: no fetch available");
 
-  // `open` can reject (private mode with storage disabled, a locked profile) —
-  // that is a reason to skip caching, never a reason to skip the model.
-  let cache: ModelCacheLike | undefined;
-  if (cacheStorage) {
-    try {
-      cache = await cacheStorage.open(ORT_MODEL_CACHE_NAME);
-    } catch (error) {
-      warn(`[ortModelCache] cache unavailable, falling back to network for ${url}:`, error);
-    }
-  }
-
-  if (cache) {
-    try {
-      const hit = await cache.match(url);
-      if (hit) return await hit.arrayBuffer();
-    } catch (error) {
-      // A corrupt/unreadable entry must not strand the load — re-download below.
-      warn(`[ortModelCache] cached entry unreadable, re-downloading ${url}:`, error);
-    }
-  }
+  const cache = await openCache(cacheStorage, url, warn);
+  const cached = await readCached(cache, url, warn);
+  if (cached) return cached;
 
   const response = await fetchImpl(url);
   if (!response.ok) throw new Error(`ortModelCache: ${url} → HTTP ${response.status}`);
@@ -109,18 +143,7 @@ export async function fetchOrtModelCached(
   const forCache = cache ? response.clone() : undefined;
   const bytes = await response.arrayBuffer();
 
-  if (cache && forCache) {
-    try {
-      await cache.put(url, forCache);
-    } catch (error) {
-      // The model works this run; only the offline guarantee is lost. Loud on
-      // purpose — this is the exact silent failure this module was written for.
-      warn(
-        `[ortModelCache] could not store ${url} — it will be downloaded again next time:`,
-        error,
-      );
-    }
-  }
+  if (cache && forCache) await storeInCache(cache, url, forCache, warn);
 
   return bytes;
 }
