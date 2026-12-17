@@ -8,7 +8,7 @@ import { es } from "./strings.es";
 import { fr } from "./strings.fr";
 import { it } from "./strings.it";
 
-// KTD13/R4: a deterministic stand-in for a screenshot suite. Completeness is NOT tested here: the
+// KTD13 (U4 approach step 5, plan R4): a deterministic stand-in for a screenshot suite. Completeness is NOT tested here: the
 // `Record<StringKey, string>` type is the proof (KTD2); do not add a runtime sync test on top.
 
 // Keys from tight rules in `src/ui/theme.css`: `.step` (exactly three single lines under the display),
@@ -60,12 +60,12 @@ const LAYOUT_CRITICAL_KEYS: readonly StringKey[] = [
 ];
 
 // Measured max is 1.75 (`steps.recording`, fr); 1.8 sits just above it. If a translation trips this, shorten the
-// wording first and touch `theme.css` only if no shorter phrasing carries the meaning; never raise the number
+// wording first (approach step 6) and touch `theme.css` only if no shorter phrasing carries the meaning; never raise the number
 // to make a specific overlong string pass.
 const MAX_LENGTH_FACTOR = 1.8;
 
 describe("length guard (KTD13) — layout-critical keys stay within reach of the German length", () => {
-  // `en` is the fallback for every unsupported browser language, so it is the most-served table; measured en/de max ~1.13x.
+  // `en` is the fallback for every unsupported browser language (R2), so it is the most-served table; measured en/de max ~1.13x.
   const tables: Record<"en" | "it" | "fr" | "es", Record<StringKey, string>> = { en, it, fr, es };
 
   for (const key of LAYOUT_CRITICAL_KEYS) {

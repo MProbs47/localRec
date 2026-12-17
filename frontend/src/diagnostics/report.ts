@@ -24,7 +24,8 @@ function isAudioProblemCode(code: ProblemCode): code is keyof typeof AUDIO_PROBL
   return code in AUDIO_PROBLEM_CODES;
 }
 
-// Pure and English-only (KTD-E3); `context` renders as generic `key: value` lines in insertion order.
+// Pure and English-only (KTD-E3). Head: title, build, code, severity, `context` as generic `key: value` lines in insertion
+// order (no run-specific phrasing baked in here; that belongs to the caller that built the `Problem`), browser, `detail` if present.
 // The `--- audio ---` appendix is only for the three AUDIO_* codes (KTD-E4) and ignored otherwise, so callers
 // need not guard. Journal entries end the report; none, no section.
 export function formatProblemReport(

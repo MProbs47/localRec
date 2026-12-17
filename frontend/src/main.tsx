@@ -40,7 +40,7 @@ const isPhone =
   window.matchMedia("(pointer: coarse)").matches &&
   Math.min(window.innerWidth, window.innerHeight) <= PHONE_SHORT_EDGE_PX;
 
-// One journal instance, created above `ErrorBoundary` and `App` so the crash report carries it too.
+// One journal, created above `ErrorBoundary` (which wraps BOTH views: a phone can render wrong too) and `App`, so the crash report carries it.
 const journal = createDiagnosticsJournal();
 
 createRoot(rootElement).render(

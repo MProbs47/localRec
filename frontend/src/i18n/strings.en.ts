@@ -30,6 +30,7 @@ export const en = {
 
   "annotation.unknownErrorFallback": "unknown error",
 
+  // Short retry hints, not blocking errors.
   "meeting.noSystemAudioHint":
     'No system audio received — when sharing, check "Share audio" and start again.',
   "meeting.captureFailedHint": "System audio could not be captured.",
@@ -53,6 +54,7 @@ export const en = {
   "firstRun.longRunningNote":
     "Long recordings take a few minutes — it keeps running in the background.",
 
+  // Shared by two buttons: keep neutral.
   "common.retry": "Try again",
 
   "import.needsFolderMessage":
@@ -61,8 +63,10 @@ export const en = {
     "Load an existing audio file — processed fully on-device. Nothing leaves your device.",
   "import.pickFile": "Choose file",
   "import.selected": "Selected: «{name}» — processing …",
+  // Must not imply processing has started (the folder step).
   "import.selectedPending": "Chosen: «{name}»",
 
+  // Shared by two buttons: keep neutral.
   "setup.chooseFolder": "Choose folder",
 
   // The RECORDING's language, distinct from `localeSwitch.label`.
@@ -132,7 +136,7 @@ export const en = {
   "steps.recordMeeting": "Record meeting",
   "steps.recording": "Recording",
 
-  // No trailing "…": `StoppedScreen` animates dots after it and its test asserts the exact text.
+  // No trailing "…": `StoppedScreen` animates dots after it and its test asserts it with `toContain`.
   "annotation.detecting": "Detecting speakers",
 
   "stopped.retryDetection": "Retry speaker detection",
@@ -146,6 +150,7 @@ export const en = {
     "Speaker detection not possible: {error} — the transcript is fully saved.",
 
   "clear.withRefresh": "Clear with refresh",
+  // Must spell out what survives: exported files and downloaded models.
   "clear.withRefreshHint":
     "Deletes the locally cached recordings, fetches the app fresh from the server and reloads. The files in your chosen folder and the downloaded models stay.",
 
@@ -220,6 +225,7 @@ export const en = {
   "mobile.fact2":
     "Recording, transcription, and speaker detection all run on your own device — nothing is uploaded, there are no accounts, and no analytics.",
 
+  // A problem that does not end the run needs its own channel (R19/R22); the speaker step needs a clock and a fraction (R20).
   "errorBoundary.headline": "The display crashed. The recording on disk is untouched.",
   "runStatus.dismissLabel": "Dismiss message",
   "annotation.rangeProgress": "Section {done} of {total}",

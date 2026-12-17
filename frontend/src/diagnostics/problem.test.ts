@@ -1,5 +1,5 @@
-// Pins `supersedes` to the pre-U3 sticky rule's truth table (restated over `severity`), plus the two
-// `PROBLEM_CODES` completeness properties: every code has a severity, and no duplicates.
+// Pins `supersedes` to the pre-U3 sticky rule's truth table (restated over `severity`; `App.tsx` delegates to it, plan 009b,
+// U3 second half), plus the two `PROBLEM_CODES` completeness properties: every code has a severity, and no duplicates.
 import { describe, expect, it } from "vitest";
 import {
   diarizationProblemOf,

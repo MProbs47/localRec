@@ -23,7 +23,11 @@ at all ("The model could not be loaded"). What it permits is executing Blobs thi
 `default-src 'self'`, no user-supplied HTML and `object-src 'none'` there is no path to author one, and
 `worker-src` already had to allow `blob:` for the same library. A Worker takes its CSP from the headers of its
 own script response, never from the page's meta tag, so `vite preview` sends `CSP_HEADER_STRING` for real.
-`frame-ancestors` is header-only (browsers ignore it in a meta tag) and goes into `public/_headers` only.
+`frame-ancestors` is header-only (browsers ignore it in a meta tag), never in `index.html`.
+
+**Fonts (`main.tsx`).** Self-hosted `@fontsource` files, bundled and served same-origin so the app starts
+offline and satisfies the CSP; never Google Fonts. The `latin` and `latin-ext` subsets together cover all five
+locales. The web manifest stays `de`: five manifest variants are not worth it for install metadata alone.
 
 **Dependency integrity (R12).** The shipped reader (`mediabunny`, version pinned) carries no binary and makes no
 network call, checked at build time against the installed package and the emitted chunk
