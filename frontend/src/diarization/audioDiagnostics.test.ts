@@ -323,6 +323,91 @@ describe("sniffContainer: mp4 family", () => {
     expect(info.sampleFormats).toEqual([]);
     expect(info.notes.join(" ")).toMatch(/no stsd sample entry/);
   });
+
+  it("reports a 64-bit box header cut off mid-field and stops the walk there", () => {
+    const bytes = new Uint8Array([
+      ...box("ftyp", [...ascii("isom"), ...u32(512)]),
+      ...u32(1), // size 1 = "a 64-bit largesize follows" ...
+      ...ascii("mdat"),
+      ...u32(0), // ... but only half of it is there
+    ]);
+
+    const info = sniffContainer(bytes);
+
+    expect(info.container).toBe("mp4");
+    expect(info.notes).toEqual([
+      "64-bit header of box 'mdat' is truncated",
+      "no stsd sample entry found — moov missing or unreadable",
+    ]);
+  });
+
+  it("treats a box declaring size 0 as running to the end of the file and still reads inside it", () => {
+    const moovToEnd = [...u32(0), ...ascii("moov"), ...trak([sampleEntry("mp4a")])];
+    const bytes = new Uint8Array([...box("ftyp", [...ascii("isom"), ...u32(512)]), ...moovToEnd]);
+
+    const info = sniffContainer(bytes);
+
+    expect(info.sampleFormats).toEqual(["mp4a"]);
+    expect(info.notes).toEqual([]);
+  });
+
+  it.each([
+    ["a 32-bit size below the header length", [...u32(4), ...ascii("free"), 0, 0, 0, 0], 4],
+    [
+      "a 64-bit largesize below the 16-byte header",
+      [...u32(1), ...ascii("free"), ...u32(0), ...u32(10)],
+      10,
+    ],
+  ])(
+    "reports %s as an invalid size, with the same wording for a sliced head",
+    (_label, body, size) => {
+      const bytes = new Uint8Array([...box("ftyp", [...ascii("isom"), ...u32(512)]), ...body]);
+
+      for (const sliced of [false, true]) {
+        const info = sniffContainer(bytes, sliced);
+
+        expect(info.notes).toEqual([
+          `box 'free' declares an invalid size (${size} bytes)`,
+          "no stsd sample entry found — moov missing or unreadable",
+        ]);
+      }
+    },
+  );
+
+  it("notes an stsd entry that declares fewer than 8 bytes, keeps the format it read and stops that stsd", () => {
+    const brokenStsd = box("stsd", [
+      ...[0x00, 0x00, 0x00, 0x00],
+      ...u32(2), // entry_count
+      ...u32(4), // first entry: size below its own header
+      ...ascii("mp4a"),
+      ...[0, 0, 0, 0],
+    ]);
+    const bytes = buildMp4("isom", [
+      box("trak", box("mdia", box("minf", box("stbl", brokenStsd)))),
+    ]);
+
+    const info = sniffContainer(bytes);
+
+    expect(info.sampleFormats).toEqual(["mp4a"]);
+    expect(info.notes).toEqual(["stsd entry 0 declares 4 bytes (invalid)"]);
+  });
+
+  it("never throws on an esds cut off at the end of the file — the failure is a note, not an exception", () => {
+    // ES_Descriptor whose flags announce a URL, with the file ending right there.
+    const cutEsds = box("esds", [0x00, 0x00, 0x00, 0x00, 0x03, 0x05, 0x00, 0x01, 0x40]);
+    const bytes = buildMp4("isom", [trak([sampleEntry("mp4a", cutEsds)])], { moovLast: true });
+    const parse = () => sniffContainer(bytes);
+
+    expect(parse).not.toThrow();
+    const info = parse();
+    expect(info.container).toBe("mp4");
+    expect(info.sampleFormats).toEqual(["mp4a"]);
+    expect(info.notes).toHaveLength(1);
+    expect(info.notes[0]).toMatch(/^container sniff failed: RangeError: /);
+    expect(
+      formatDiagnosticsReport({ code: "AUDIO_DECODE_REJECTED", cause: null, container: info }),
+    ).toContain(`note: ${info.notes[0]}`);
+  });
 });
 
 /**
@@ -434,6 +519,16 @@ describe("sniffContainer: other containers and non-audio input", () => {
     expect(info.notes.join(" ")).toContain("de ad be ef");
   });
 
+  it("calls a frame-sync header without an ID3 tag mp3-or-adts, and only when the sync bits are all set", () => {
+    const sync = sniffContainer(new Uint8Array([0xff, 0xf1, 0x50, 0x80, 0, 0, 0, 0, 0, 0, 0, 0]));
+    const noSync = sniffContainer(new Uint8Array([0xff, 0x1f, 0x50, 0x80, 0, 0, 0, 0, 0, 0, 0, 0]));
+
+    expect(sync.container).toBe("mp3-or-adts");
+    expect(sync.notes).toEqual([]);
+    expect(noSync.container).toBe("unknown");
+    expect(noSync.notes).toEqual(["unrecognised magic bytes ff 1f 50 80 00 00 00 00"]);
+  });
+
   it("never throws on a file too short to identify", () => {
     const info = sniffContainer(new Uint8Array([1, 2, 3]));
 
@@ -507,6 +602,13 @@ describe("describeThrown", () => {
   it("survives a non-Error throw and an absent cause", () => {
     expect(describeThrown("plain string")).toBe("plain string");
     expect(describeThrown(undefined)).toBe("(none)");
+  });
+
+  it("reports only the message when an Error carries an empty name", () => {
+    const nameless = new Error("decoder gave up");
+    nameless.name = "";
+
+    expect(describeThrown(nameless)).toBe("decoder gave up");
   });
 });
 
@@ -588,6 +690,37 @@ describe("formatDiagnosticsReport", () => {
     expect(report).toContain("code: AUDIO_READ_FAILED");
     expect(report).toContain("cause: (none)");
     expect(report).toContain("file: (no extension) | 0 bytes | (no MIME type)");
+  });
+
+  it("prints an audio object type without a parenthetical when it has no human name", () => {
+    const report = formatDiagnosticsReport({
+      code: "AUDIO_DECODE_REJECTED",
+      cause: null,
+      container: { container: "mp4", sampleFormats: ["mp4a"], audioObjectType: 7, notes: [] },
+    });
+
+    expect(report).toContain("container: mp4 | tracks mp4a | aot 7\n");
+    expect(report).not.toContain("aot 7 (");
+  });
+
+  it("omits the tracks part and the codecs line when no track format or probe result exists", () => {
+    const report = formatDiagnosticsReport({
+      code: "AUDIO_DECODE_REJECTED",
+      cause: null,
+      fileExtension: ".wav",
+      fileSize: 5 * 1024 ** 3,
+      fileType: "audio/wav",
+      container: { container: "wav", sampleFormats: [], notes: [] },
+    });
+
+    expect(report.split("\n")).toEqual([
+      "localRec audio decode report",
+      "code: AUDIO_DECODE_REJECTED",
+      "cause: null",
+      "file: .wav | 5.00 GB | audio/wav",
+      "container: wav",
+      "duration: unknown",
+    ]);
   });
 
   it("says the codec probe was impossible instead of omitting the line", () => {
