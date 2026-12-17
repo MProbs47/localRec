@@ -5,13 +5,13 @@
 
 ## Context and decision
 
-The code cites ADR-0007 for this decision (`audio/liveCapture.ts`, `mixStreams.ts`, `ringBuffer.ts`,
-`recorder.ts`, `systemAudio.ts`, `worklet-processor.js`); the text below records what those comments state.
+Until now these decisions were recorded as comments in `audio/liveCapture.ts`, `mixStreams.ts`,
+`ringBuffer.ts`, `recorder.ts`, `systemAudio.ts` and `worklet-processor.js`; the text below records them.
 Decoding of post-hoc files is covered by ADR-0004 and ADR-0005.
 
-- **One graph for both Capture Modes.** `LiveCapture` runs the same `start()` through
+- **One graph for Local Recording and Online Meeting.** `LiveCapture` runs the same `start()` through
   `connectMixedSources`; mic and system streams both feed the worklet (transcription and VU) and one
-  recording destination. From `start()` on `LiveCapture` owns both streams: `stop()`, and a failed
+  recording destination. `recordStream` is always the mix destination's `.stream`, even mic-only. From `start()` on `LiveCapture` owns both streams: `stop()`, and a failed
   `start()`, stop their tracks and close the `AudioContext`. It is not re-entrancy-guarded, because
   `SessionController` already serializes start and stop. Real Web Audio does not exist under Vitest, so the
   modules use narrow structural interfaces and the real graph is a manual milestone.

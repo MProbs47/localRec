@@ -25,7 +25,7 @@ describe("AudioDecodeError", () => {
     expect(error).toBeInstanceOf(Error);
     expect(error.name).toBe("AudioDecodeError");
     expect(error.code).toBe("AUDIO_DECODE_REJECTED");
-    // Users read the code aloud from the error screen.
+    // Users read the code aloud from the error screen; it must also survive wherever only the message is shown.
     expect(error.message).toBe("AUDIO_DECODE_REJECTED: the container could not be opened");
     expect(error.cause).toBe(cause);
   });
@@ -45,6 +45,7 @@ describe("the code taxonomy", () => {
     for (const code of ALL_CODES) {
       const description = AUDIO_DECODE_CODE_DESCRIPTIONS[code];
       expect(description, code).toBeTruthy();
+      // One line, display-sized: the screen has room for about three.
       expect(description.length, code).toBeLessThanOrEqual(100);
       expect(description, code).not.toContain("\n");
     }

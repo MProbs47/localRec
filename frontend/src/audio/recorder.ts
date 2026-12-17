@@ -18,7 +18,7 @@ interface MediaRecorderCtorLike {
   isTypeSupported(mimeType: string): boolean;
 }
 
-/** Most preferred first; Safari/iOS only supports `audio/mp4` (ADR-0007). */
+/** Most preferred first; Safari/iOS only supports `audio/mp4` in `MediaRecorder` (ADR-0007). */
 export const PREFERRED_RECORDER_MIME_TYPES = ["audio/webm;codecs=opus", "audio/mp4"] as const;
 
 /** `isTypeSupported` is injected because Node has no `MediaRecorder`; `undefined` lets the browser pick its default. */

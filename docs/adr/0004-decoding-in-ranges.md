@@ -48,7 +48,7 @@ its comments state:
 - **Packets are placed by their own timestamp**, never by concatenation order, and clipped to the Range's
   frame count: every frame lands at its true position exactly once, nothing duplicated or dropped at a
   Seam. Channels are averaged, as `downmixToMono` and the capture worklet do.
-- **Resampling once per Range, not per packet**, so interpolation never puts a seam at a packet boundary.
+- **Resampling once per Range, not per packet**, so interpolation never puts a discontinuity at a packet boundary.
 - **A failing Range is contained inside the loop (R19).** A generator cannot be resumed after it throws,
   so catching at the top of the loop body is the only place continuation is possible. The failed Range
   is yielded empty with its `error`; whatever was placed before the failure is dropped, because a

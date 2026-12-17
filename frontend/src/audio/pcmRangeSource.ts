@@ -77,6 +77,7 @@ class RangeAccumulator {
   private mono: Float32Array | null = null;
   private scratch: Float32Array | null = null;
   private sourceRate = 0;
+  /** One past the highest frame written, so a short final range is trimmed rather than zero-padded. */
   private written = 0;
 
   constructor(
@@ -189,7 +190,7 @@ export async function* readPcmRanges(
   }
 }
 
-/** Names the range so a failure hours into a run says WHERE. */
+/** Names the range so a failure hours into a run says WHERE. Mapped to the coded taxonomy by `fileRangeReader.ts`, which owns the diagnostic report. */
 export class PcmRangeReadError extends Error {
   readonly rangeIndex: number;
   readonly startSec: number;

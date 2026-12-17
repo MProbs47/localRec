@@ -51,7 +51,8 @@
   `AUDIO_DECODE_REJECTED` (container not opened, or no decoder for its codec, e.g. AC-3 or xHE-AAC),
   `AUDIO_NO_AUDIO_TRACK` (no audio track the demuxer surfaces) and `AUDIO_RANGE_READ_FAILED` (a Range
   failed part-way through, naming the Range). The set was pruned deliberately: the `AudioContext` codes
-  cannot occur now that no context is opened.
+  cannot occur now that no context is opened, and the two read/empty codes were superseded by ones that say
+  more.
 - **Descriptions are English and not translated (owner's decision).** They are support text; a report that
   reads the same in every locale can be compared across users and pasted into an issue as-is. Only the
   headline above it is localised.
