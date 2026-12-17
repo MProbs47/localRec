@@ -135,6 +135,96 @@ export interface ReadPcmRangesOptions {
 const BYTES_PER_FLOAT32 = 4;
 
 /**
+ * The accumulator for ONE range: places packets by their own timestamp at the
+ * source rate, then trims and resamples once. Dropped when the range is yielded.
+ */
+class RangeAccumulator {
+  /** Mono at the SOURCE rate — allocated once, at its expected size, on the first packet that arrives. */
+  private mono: Float32Array | null = null;
+  /** Reused across packets and channels; only ever grows. */
+  private scratch: Float32Array | null = null;
+  private sourceRate = 0;
+  /** One past the highest frame index written, so a short final range is trimmed rather than zero-padded. */
+  private written = 0;
+
+  constructor(
+    private readonly startSec: number,
+    private readonly endSec: number,
+  ) {}
+
+  place(sample: DecodedSampleLike): void {
+    const frames = sample.numberOfFrames;
+    const channels = sample.numberOfChannels;
+    if (!(frames > 0) || !(channels > 0) || !(sample.sampleRate > 0)) return;
+
+    const mono = this.monoFor(sample.sampleRate);
+
+    // Where this packet belongs inside the range, from its own timestamp.
+    // Negative for the packet that straddles the range start.
+    const offset = Math.round((sample.timestamp - this.startSec) * this.sourceRate);
+    const from = Math.max(0, -offset);
+    const to = Math.min(frames, mono.length - offset);
+    if (to <= from) return;
+
+    const scratch = this.scratchFor(sample);
+
+    // Arithmetic mean of ALL channels, matching `downmixToMono` and the live
+    // capture worklet: a stereo recording hot on one side must not be
+    // silently half-dropped.
+    for (let channel = 0; channel < channels; channel++) {
+      sample.copyTo(scratch, { planeIndex: channel, format: "f32-planar" });
+      for (let i = from; i < to; i++) mono[offset + i] += scratch[i] / channels;
+    }
+    if (offset + to > this.written) this.written = offset + to;
+  }
+
+  /** The range at 16 kHz mono, trimmed to what was written; empty when nothing was. */
+  toPcm(resample: NonNullable<ReadPcmRangesOptions["resample"]>): Float32Array {
+    const { mono, written, sourceRate } = this;
+    if (mono === null || written === 0) {
+      // A FRESH empty array per range, never a shared module-level singleton.
+      // Every consumer here transfers buffer ownership, and a transfer detaches
+      // the buffer for the whole process — so one empty range handed to the
+      // worker would have detached the singleton that every LATER empty range
+      // was still going to be yielded as. The bug that hides behind that is
+      // silent: a detached `Float32Array` reads as length 0, exactly like a
+      // legitimately empty range.
+      return new Float32Array(0);
+    }
+    // `subarray` would keep the whole accumulator alive behind a short view,
+    // so a trimmed tail is copied out instead.
+    const filled = written === mono.length ? mono : mono.slice(0, written);
+    return sourceRate === TARGET_SAMPLE_RATE
+      ? filled
+      : resample(filled, sourceRate, TARGET_SAMPLE_RATE);
+  }
+
+  private monoFor(sampleRate: number): Float32Array {
+    if (this.mono === null) {
+      this.sourceRate = sampleRate;
+      this.mono = new Float32Array(
+        Math.max(0, Math.round((this.endSec - this.startSec) * sampleRate)),
+      );
+    } else if (sampleRate !== this.sourceRate) {
+      // Placement is arithmetic on one rate; a mid-track rate change would
+      // silently misplace every frame after it.
+      throw new Error(`sample rate changed mid-range: ${this.sourceRate} Hz → ${sampleRate} Hz`);
+    }
+    return this.mono;
+  }
+
+  private scratchFor(sample: DecodedSampleLike): Float32Array {
+    const needed = Math.ceil(
+      sample.allocationSize({ planeIndex: 0, format: "f32-planar" }) / BYTES_PER_FLOAT32,
+    );
+    if (this.scratch === null || this.scratch.length < needed) {
+      this.scratch = new Float32Array(needed);
+    }
+    return this.scratch;
+  }
+}
+
+/**
  * Reads `durationMs` of audio as consecutive 16 kHz mono ranges. Never holds
  * more than one range: the accumulator is rebuilt per range and dropped when
  * the range is yielded.
@@ -160,67 +250,14 @@ export async function* readPcmRanges(
     const startSec = index * rangeSec;
     const endSec = Math.min(startSec + rangeSec, durationSec);
 
-    /** Per-range state. Held in one record so the closure below can mutate it without fighting narrowing. */
-    const acc: {
-      /** Mono at the SOURCE rate — allocated once, at its expected size, on the first packet that arrives. */
-      mono: Float32Array | null;
-      /** Reused across packets and channels; only ever grows. */
-      scratch: Float32Array | null;
-      sourceRate: number;
-      /** One past the highest frame index written, so a short final range is trimmed rather than zero-padded. */
-      written: number;
-    } = { mono: null, scratch: null, sourceRate: 0, written: 0 };
-
-    const place = (sample: DecodedSampleLike): void => {
-      const frames = sample.numberOfFrames;
-      const channels = sample.numberOfChannels;
-      if (!(frames > 0) || !(channels > 0) || !(sample.sampleRate > 0)) return;
-
-      let mono = acc.mono;
-      if (mono === null) {
-        acc.sourceRate = sample.sampleRate;
-        mono = new Float32Array(Math.max(0, Math.round((endSec - startSec) * acc.sourceRate)));
-        acc.mono = mono;
-      } else if (sample.sampleRate !== acc.sourceRate) {
-        // Placement is arithmetic on one rate; a mid-track rate change would
-        // silently misplace every frame after it.
-        throw new Error(
-          `sample rate changed mid-range: ${acc.sourceRate} Hz → ${sample.sampleRate} Hz`,
-        );
-      }
-
-      // Where this packet belongs inside the range, from its own timestamp.
-      // Negative for the packet that straddles the range start.
-      const offset = Math.round((sample.timestamp - startSec) * acc.sourceRate);
-      const from = Math.max(0, -offset);
-      const to = Math.min(frames, mono.length - offset);
-      if (to <= from) return;
-
-      const needed = Math.ceil(
-        sample.allocationSize({ planeIndex: 0, format: "f32-planar" }) / BYTES_PER_FLOAT32,
-      );
-      let scratch = acc.scratch;
-      if (scratch === null || scratch.length < needed) {
-        scratch = new Float32Array(needed);
-        acc.scratch = scratch;
-      }
-
-      // Arithmetic mean of ALL channels, matching `downmixToMono` and the live
-      // capture worklet: a stereo recording hot on one side must not be
-      // silently half-dropped.
-      for (let channel = 0; channel < channels; channel++) {
-        sample.copyTo(scratch, { planeIndex: channel, format: "f32-planar" });
-        for (let i = from; i < to; i++) mono[offset + i] += scratch[i] / channels;
-      }
-      if (offset + to > acc.written) acc.written = offset + to;
-    };
+    const acc = new RangeAccumulator(startSec, endSec);
 
     /** Set instead of thrown — see this function's header for why continuation has to happen here. */
     let failure: PcmRangeReadError | undefined;
     try {
       for await (const sample of options.read(startSec, endSec)) {
         try {
-          place(sample);
+          acc.place(sample);
         } finally {
           // These wrap WebCodecs `AudioData`. Leaking handles starves the
           // decoder, so the close runs whether placement succeeded, threw, or
@@ -245,26 +282,7 @@ export async function* readPcmRanges(
       continue;
     }
 
-    let pcm: Float32Array;
-    const { mono, written, sourceRate } = acc;
-    if (mono === null || written === 0) {
-      // A FRESH empty array per range, never a shared module-level singleton.
-      // Every consumer here transfers buffer ownership, and a transfer detaches
-      // the buffer for the whole process — so one empty range handed to the
-      // worker would have detached the singleton that every LATER empty range
-      // was still going to be yielded as. The bug that hides behind that is
-      // silent: a detached `Float32Array` reads as length 0, exactly like a
-      // legitimately empty range.
-      pcm = new Float32Array(0);
-    } else {
-      // `subarray` would keep the whole accumulator alive behind a short view,
-      // so a trimmed tail is copied out instead.
-      const filled = written === mono.length ? mono : mono.slice(0, written);
-      pcm =
-        sourceRate === TARGET_SAMPLE_RATE
-          ? filled
-          : resample(filled, sourceRate, TARGET_SAMPLE_RATE);
-    }
+    const pcm = acc.toPcm(resample);
 
     options.onProgress?.((index + 1) / rangeCount);
     yield { ...span, pcm };
