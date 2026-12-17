@@ -109,31 +109,22 @@ export interface RangeTranscriber {
   flush(): Promise<void>;
 }
 
+/** What the next seam needs from `range`: its overlap tail, the tail's end, the defer cut point and the tail's start. */
 function seamGeometry(
   range: PcmRange,
   overlapMs: number,
   sampleRate: number,
 ): { nextTail: Float32Array; nextTailEndMs: number; cutMs: number; leadInStartMs: number } {
-  // Taken BEFORE the engine call, not after: `transcribeFile` transfers the
-  // buffer's ownership to the worker, and with no lead-in that buffer IS
-  // `range.pcm`. Reading the tail afterwards would read a detached array and
-  // hand the next range a silently empty lead-in.
   const nextTail = overlapTail(range.pcm, overlapMs, sampleRate);
   const nextTailEndMs = range.startMs + (range.pcm.length / sampleRate) * 1000;
-  // The transcribed buffer's own end, on the global clock: `bufferStartMs`
-  // was pulled back by exactly `leadIn`'s duration, and `buffer`'s length
-  // grew by exactly that much, so the two cancel and the buffer ends
-  // where the range's own audio does — `nextTailEndMs`. That is also the
-  // defer window's cut point (C1(a)): a segment reaching this far in THIS
-  // transcription is potentially truncated by it.
+  // The transcribed buffer ends where the range's own audio does (a lead-in
+  // shifts its start and grows its length equally), so that is also the
+  // defer window's cut point (C1(a)): a segment reaching it is potentially truncated.
   const cutMs = nextTailEndMs;
-  // Where the tail this range is about to hand the NEXT range actually
-  // starts, globally — using `nextTail`'s real length rather than the
-  // nominal `overlapMs`, since `overlapTail` clamps to what the range
-  // actually has (a range shorter than `overlapMs` yields a shorter
-  // tail). A segment starting before this is only partially covered by
-  // that lead-in, so withholding it would risk losing the part outside
-  // it for good.
+  // Global start of the tail handed to the NEXT range, from `nextTail`'s real
+  // length: `overlapTail` clamps, so a short range yields a shorter tail. A
+  // segment starting before this is only partly covered by that lead-in, so
+  // withholding it would risk losing the part outside it for good.
   const leadInStartMs = nextTailEndMs - (nextTail.length / sampleRate) * 1000;
   return { nextTail, nextTailEndMs, cutMs, leadInStartMs };
 }
@@ -226,6 +217,10 @@ export function createRangeTranscriber(deps: RangeTranscriberDeps): RangeTranscr
       const buffer = withLeadIn(leadIn, range.pcm);
       const bufferStartMs = range.startMs - (leadIn.length / sampleRate) * 1000;
 
+      // Taken BEFORE the engine call, not after: `transcribeFile` transfers the
+      // buffer's ownership to the worker, and with no lead-in that buffer IS
+      // `range.pcm`. Reading the tail afterwards would read a detached array and
+      // hand the next range a silently empty lead-in.
       const { nextTail, nextTailEndMs, cutMs, leadInStartMs } = seamGeometry(
         range,
         overlapMs,
