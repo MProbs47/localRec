@@ -401,6 +401,92 @@ describe("readPcmRanges", () => {
     expect(ranges[2].pcm[0]).toBe(20 * RATE);
   });
 
+  it("ignores packets with no frames, no channels or no sample rate, but still closes them", async () => {
+    const valid = (startFrame: number) => packet({ startFrame, frames: 1000, sampleRate: RATE });
+    const handed = [
+      { ...packet({ startFrame: 0, frames: 1000, sampleRate: RATE }), numberOfFrames: 0 },
+      { ...packet({ startFrame: 0, frames: 1000, sampleRate: RATE }), numberOfChannels: 0 },
+      { ...packet({ startFrame: 0, frames: 1000, sampleRate: RATE }), sampleRate: 0 },
+      { ...packet({ startFrame: 0, frames: 1000, sampleRate: RATE }), sampleRate: Number.NaN },
+      valid(0),
+      // After a real packet fixed the rate, a rate-0 packet is skipped, not a rate change.
+      { ...valid(1000), sampleRate: 0 },
+      valid(1000),
+    ];
+    const read = async function* () {
+      yield* handed;
+    };
+
+    const [range] = await collect(readPcmRanges({ durationMs: 10_000, read, rangeLengthSec: 10 }));
+
+    expect(range.error).toBeUndefined();
+    expect(range.pcm).toHaveLength(2000);
+    expect([range.pcm[0], range.pcm[999], range.pcm[1000], range.pcm[1999]]).toEqual([
+      0, 999, 1000, 1999,
+    ]);
+    expect(handed.every((sample) => sample.closed === 1)).toBe(true);
+  });
+
+  it("yields an empty range without an error when every packet is unusable", async () => {
+    const read = async function* () {
+      yield { ...packet({ startFrame: 0, frames: 1000, sampleRate: RATE }), numberOfFrames: 0 };
+    };
+
+    const [range] = await collect(readPcmRanges({ durationMs: 10_000, read, rangeLengthSec: 10 }));
+
+    expect(range.error).toBeUndefined();
+    expect(range.pcm).toHaveLength(0);
+  });
+
+  it("turns a sample-rate change inside one range into a Gap and carries on with the next range", async () => {
+    const handed: ReturnType<typeof packet>[] = [];
+    const read = async function* (startSec: number) {
+      const rate = startSec === 0 ? RATE : 8_000;
+      const first = packet({ startFrame: startSec * rate, frames: 1000, sampleRate: rate });
+      // Same range, same timestamp scale, but the rate flips mid-range on range 0.
+      const second = packet({
+        startFrame: startSec * rate + 1000,
+        frames: 1000,
+        sampleRate: startSec === 0 ? 48_000 : rate,
+      });
+      handed.push(first, second);
+      yield first;
+      yield second;
+    };
+
+    const ranges = await collect(readPcmRanges({ durationMs: 20_000, read, rangeLengthSec: 10 }));
+
+    expect(ranges.map((r) => r.index)).toEqual([0, 1]);
+    expect(ranges[0].error).toBeInstanceOf(PcmRangeReadError);
+    expect(ranges[0].error?.rangeIndex).toBe(0);
+    expect(ranges[0].error?.cause).toEqual(
+      new Error("sample rate changed mid-range: 16000 Hz → 48000 Hz"),
+    );
+    // What was placed before the change is dropped, not yielded as a partial range.
+    expect(ranges[0].pcm).toHaveLength(0);
+    // The next range keeps its own rate: a change is judged per range, not per run.
+    expect(ranges[1].error).toBeUndefined();
+    expect(ranges[1].pcm.length).toBeGreaterThan(0);
+    expect(handed.every((sample) => sample.closed === 1)).toBe(true);
+  });
+
+  it("places packets that arrive out of order by timestamp and trims to the highest frame written", async () => {
+    const read = async function* () {
+      // The later packet first; the earlier one must neither shorten the range
+      // nor be lost.
+      yield packet({ startFrame: 1000, frames: 1000, sampleRate: RATE });
+      yield packet({ startFrame: 0, frames: 1000, sampleRate: RATE });
+    };
+
+    const [range] = await collect(readPcmRanges({ durationMs: 10_000, read, rangeLengthSec: 10 }));
+
+    expect(range.error).toBeUndefined();
+    expect(range.pcm).toHaveLength(2000);
+    expect([range.pcm[0], range.pcm[999], range.pcm[1000], range.pcm[1999]]).toEqual([
+      0, 999, 1000, 1999,
+    ]);
+  });
+
   it("yields nothing for a zero-length recording", async () => {
     const read = async function* () {};
     expect(await collect(readPcmRanges({ durationMs: 0, read }))).toEqual([]);
