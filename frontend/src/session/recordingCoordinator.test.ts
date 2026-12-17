@@ -799,22 +799,61 @@ describe("RecordingCoordinator session leftovers", () => {
     expect(first.map((s) => [s.seq, s.text])).toEqual([[1, "ERSTE"]]);
     expect(second.map((s) => [s.seq, s.text])).toEqual([[1, "ZWEITE"]]);
   });
+});
 
-  // Characterisation (reported, not endorsed): a start that fails after the
-  // recorder began leaves that recorder running and `sessionId` set.
-  it("leaves the recorder running and the session id set when start() fails after the recorder began, yet a retry works", async () => {
+describe("RecordingCoordinator.start: rollback after the recorder began", () => {
+  it("stops the recorder, closes the opened files and clears the session id when creating the Session Record fails", async () => {
     const h = makeHarness();
     vi.spyOn(h.store, "createSession").mockRejectedValueOnce(new Error("IndexedDB unavailable"));
 
     await expect(h.coordinator.start(h.recorder.start)).rejects.toThrow("IndexedDB unavailable");
 
     expect(h.coordinator.phase).toBe("idle");
-    expect(h.recorder.handle.stopped).toBe(false);
-    expect(h.coordinator.sessionId).toBe("sess-0");
+    expect(h.recorder.handle.stopped).toBe(true);
+    expect(h.coordinator.sessionId).toBeNull();
+    for (const name of ["transkript.txt", "transkript.srt", "transkript.webm"]) {
+      expect(openedFile(h.sink, name).closed).toBe(true);
+    }
     expect(h.heartbeats).toHaveLength(0);
     expect(h.wake.provider.request).not.toHaveBeenCalled();
+  });
+
+  it("stops the recorder when the audio file cannot be opened", async () => {
+    const h = makeHarness();
+    const openFile = h.sink.openFile.bind(h.sink);
+    vi.spyOn(h.sink, "openFile").mockImplementation(async (name, options) => {
+      if (name.endsWith(".webm")) throw new Error("disk full");
+      return openFile(name, options);
+    });
+
+    await expect(h.coordinator.start(h.recorder.start)).rejects.toThrow("disk full");
+
+    expect(h.coordinator.phase).toBe("idle");
+    expect(h.recorder.handle.stopped).toBe(true);
+    expect(h.coordinator.sessionId).toBeNull();
+  });
+
+  it("rejects with the start failure, not with a failure of the rollback itself", async () => {
+    const h = makeHarness();
+    vi.spyOn(h.store, "createSession").mockImplementationOnce(async () => {
+      openedFile(h.sink, "transkript.txt").failCloseWith = new Error("close refused");
+      throw new Error("IndexedDB unavailable");
+    });
+
+    await expect(h.coordinator.start(h.recorder.start)).rejects.toThrow("IndexedDB unavailable");
+
+    expect(h.coordinator.phase).toBe("idle");
+    expect(h.recorder.handle.stopped).toBe(true);
+    expect(openedFile(h.sink, "transkript.srt").closed).toBe(true);
+  });
+
+  it("starts a fresh Recording Session on the retry", async () => {
+    const h = makeHarness();
+    vi.spyOn(h.store, "createSession").mockRejectedValueOnce(new Error("IndexedDB unavailable"));
+    await expect(h.coordinator.start(h.recorder.start)).rejects.toThrow("IndexedDB unavailable");
 
     await expect(h.coordinator.start(h.recorder.start)).resolves.toBeUndefined();
+
     expect(h.coordinator.phase).toBe("active");
     expect(h.coordinator.sessionId).toBe("sess-1");
   });

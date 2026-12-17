@@ -235,11 +235,50 @@ export class RecordingCoordinator {
 
       this.#phase = "active";
     } catch (err) {
-      // Roll back to a startable phase so the user can retry (e.g. re-pick the
-      // folder). Matches the prior "rejects, leaving nothing half-open" contract.
-      this.#phase = "idle";
+      // Undo what was opened (reverse order), then `idle` so the user can retry
+      // (e.g. re-pick the folder); the caller still sees the original error.
+      await this.#rollbackStart();
       throw err;
     }
+  }
+
+  /**
+   * Best-effort undo of a failed `start()`, in reverse order of opening. Every
+   * step is isolated so one failure neither skips the next step nor replaces
+   * the start error. Ends in phase `idle`. Close failures are NOT reported through
+   * `onPersistenceFailure`: nothing was being recorded yet. The sink and its
+   * name stay, as after `stop()`.
+   */
+  async #rollbackStart(): Promise<void> {
+    if (this.#heartbeatId !== null) {
+      try {
+        this.#clearInterval(this.#heartbeatId);
+      } catch {
+        // best-effort rollback
+      }
+      this.#heartbeatId = null;
+    }
+    try {
+      this.#recorder?.stop();
+    } catch {
+      // best-effort rollback
+    }
+    this.#recorder = null;
+
+    const writers = [this.#audio, this.#srt, this.#txt];
+    this.#audio = this.#srt = this.#txt = null;
+    for (const writer of writers) {
+      try {
+        await writer?.close();
+      } catch {
+        // best-effort rollback: the start error is the one that matters
+      }
+    }
+
+    this.#sessionId = null;
+    this.#seq = 0;
+    this.#wroteAudio = false;
+    this.#phase = "idle";
   }
 
   /**
