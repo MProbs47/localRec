@@ -116,6 +116,18 @@ describe("clusterEmbeddings", () => {
     });
     expect(new Set(labels).size).toBe(3); // all small, no large cluster → unchanged
   });
+
+  it("never merges a pair whose distance is undefined (NaN embedding), even when fewer than k clusters would remain", () => {
+    // Pinned as today's behaviour for degenerate input: a NaN component makes
+    // every distance to that embedding NaN, which is never "closest", so the
+    // merge loop stops rather than fold it in. The finite pair still merges.
+    // (Under the stated contract, fixed k=1 would give [0, 0, 0].)
+    const embeddings = [v(Number.NaN, 1), v(1, 0), v(1, 0)];
+    expect(clusterEmbeddings(embeddings, { mode: "fixed", k: 1 })).toEqual([0, 1, 1]);
+    expect(clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: 2 })).toEqual([
+      0, 1, 1,
+    ]);
+  });
 });
 
 describe("clusterWithDurationGuard", () => {
@@ -156,6 +168,22 @@ describe("clusterWithDurationGuard", () => {
       minReliableDurationMs: 1000,
     });
     expect(new Set(labels).size).toBe(2); // fallback clusters both (orthogonal → 2 speakers)
+  });
+
+  it("fallback honours a user-stated speaker count as plain agglomerative-to-k, and ignores a count below 1", () => {
+    // Nothing is reliable (100 ms < 1000 ms). A twice, then B and C, which are
+    // 0.4 apart while A is a full 1.0 from both: fixed k merges the closest pair first.
+    const embeddings = [v(1, 0, 0), v(1, 0, 0), v(0, 1, 0), v(0, 0.6, 0.8)];
+    const durationsMs = [100, 100, 100, 100];
+    const guard = (knownSpeakerCount: number) =>
+      clusterWithDurationGuard(embeddings, durationsMs, {
+        clustering: { mode: "auto", distanceThreshold: 0.3 },
+        minReliableDurationMs: 1000,
+        knownSpeakerCount,
+      });
+    expect(guard(2)).toEqual([0, 0, 1, 1]);
+    expect(guard(1)).toEqual([0, 0, 0, 0]);
+    expect(guard(0)).toEqual([0, 0, 1, 2]); // 0 is "not stated": the auto threshold cut applies
   });
 
   it("returns [] for empty input", () => {
@@ -255,6 +283,42 @@ describe("clusterWithDurationGuard: minSpeakerShare", () => {
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
     });
     expect(new Set(labels).size).toBe(3);
+  });
+});
+
+describe("clusterWithDurationGuard: minSpeakerShare edge cases", () => {
+  it("folds a quiet speaker into its nearest surviving cluster, not just the first one", () => {
+    // Q sits 0.4 from A and a full 1.0 from B, and holds ~2 % of the speech.
+    const A = v(1, 0, 0);
+    const B = v(0, 1, 0);
+    const Q = v(0.6, 0, 0.8);
+    const labels = clusterWithDurationGuard(
+      [A, A, A, A, B, B, B, B, Q],
+      [10000, 10000, 10000, 10000, 10000, 10000, 10000, 10000, 2000],
+      {
+        clustering: { mode: "auto", distanceThreshold: 0.3 },
+        minReliableDurationMs: 1000,
+        minSpeakerShare: 0.1,
+      },
+    );
+    expect(labels).toEqual([0, 0, 0, 0, 1, 1, 1, 1, 0]);
+  });
+
+  it("keeps every cluster when the reliable segments carry no speech time at all", () => {
+    // minReliableDurationMs 0 lets zero-length segments define speakers; the
+    // share of a zero total is undefined, so nothing may be folded.
+    const A = v(1, 0);
+    const B = v(0, 1);
+    let info: ClusterDiagnostics | undefined;
+    const labels = clusterWithDurationGuard([A, A, B, B], [0, 0, 0, 0], {
+      clustering: { mode: "auto", distanceThreshold: 0.5 },
+      minReliableDurationMs: 0,
+      minSpeakerShare: 0.1,
+      onDiagnostics: (i) => (info = i),
+    });
+    expect(labels).toEqual([0, 0, 1, 1]);
+    expect(info?.phase1DurationsMs).toEqual([0, 0]);
+    expect(info?.keptDurationsMs).toEqual([0, 0]);
   });
 });
 
