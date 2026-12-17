@@ -17,7 +17,8 @@ import type { DiarizationWorkerApi } from "../diarization/diarizationWorkerApi";
 import { t } from "../i18n";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 import type { TranscriptMessage, WorkerApi } from "../worker/model/transcriptionWorkerApi";
-import { DiarizationHost, type Diarizer, type WorkerLike } from "./diarizationHost";
+import { DiarizationHost, type Diarizer, reasonMessage } from "./diarizationHost";
+import type { WorkerLike } from "./workerLike";
 
 export type EngineStatus = "absent" | "downloading" | "ready" | "failed";
 
@@ -57,12 +58,8 @@ export interface EngineDeps {
   diarizationWatchdogMs?: number;
   /** How long the whole-recording `finishDiarization` clustering step may go unanswered before it is called stuck; defaults to `DIARIZATION_FINISH_WATCHDOG_MS` in `diarizationHost.ts`, a separate, larger budget because clustering runs over the whole recording. Injected so a test need not wait thirty minutes. */
   diarizationFinishWatchdogMs?: number;
-  /** Where the Engine records its two diagnostic events (`PCM_CHUNK_REJECTED`, `MODEL_PREFETCH_FAILED`). Absent: the Engine records nothing. */
+  /** Where the Engine records `PCM_CHUNK_REJECTED`, and hands the journal to the diarization host, which records `MODEL_PREFETCH_FAILED`. Absent: nothing is recorded. */
   journal?: DiagnosticsJournal;
-}
-
-function reasonMessage(reason: unknown): string {
-  return reason instanceof Error ? reason.message : String(reason);
 }
 
 function defaultCreateTranscriptionWorker(): WorkerLike {

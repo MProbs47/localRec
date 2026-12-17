@@ -6,6 +6,7 @@
 import * as Comlink from "comlink";
 import type { DiagnosticsJournal } from "../diagnostics/journal";
 import type { DiarizationWorkerApi } from "../diarization/diarizationWorkerApi";
+import type { WorkerLike } from "./workerLike";
 
 /**
  * How long ONE ranged diarization step (segment + embed a range) may go
@@ -36,13 +37,6 @@ export type Diarizer = Pick<
   "initialize" | "beginRangedDiarization" | "segmentAndEmbedRange" | "finishDiarization"
 >;
 
-/** The narrow slice of `Worker` this module calls directly. A real `Worker` satisfies this structurally; tests inject a fake that can also drive the raw `message` channel. */
-export interface WorkerLike {
-  addEventListener(type: string, listener: (event: MessageEvent) => void): void;
-  removeEventListener(type: string, listener: (event: MessageEvent) => void): void;
-  terminate(): void;
-}
-
 /** The localised rejection texts, resolved at the moment of rejection (the locale may change at runtime). Injected because `engine.ts` is the one file in `src/engine` allowed to import i18n (`trust/i18nBoundary.test.ts`). */
 export interface DiarizationMessages {
   readonly busy: () => string;
@@ -59,7 +53,8 @@ export interface DiarizationHostDeps {
   journal?: DiagnosticsJournal;
 }
 
-function reasonMessage(reason: unknown): string {
+/** The message of an `Error`, else the stringified value; shared with `engine.ts`. */
+export function reasonMessage(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
 }
 
@@ -114,6 +109,9 @@ export class DiarizationHost {
    * ready, so the Offline Promise holds for the WHOLE app, not just
    * transcription — without this, the first "detect speakers" press after
    * going offline would hit a raw network error.
+   *
+   * The prefetch deliberately does not gate readiness: `Engine.load()` fires it
+   * only after the load has published `ready`.
    *
    * A failure is swallowed with a journal entry (SD-3 — an optional feature
    * must never keep the app from starting). The lazy path in
