@@ -6,7 +6,7 @@
 // interface pattern one layer up.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createDiagnosticsJournal, type DiagnosticsJournal } from "../diagnostics/journal";
-import type { TranscriptMessage } from "../worker/transcription.worker";
+import type { TranscriptMessage } from "../worker/model/transcriptionWorkerApi";
 import { Engine, type EngineDeps, type WorkerLike } from "./engine";
 
 /** A fake `WorkerLike` that captures its `message`/`error` listeners so a test can drive them directly (simulating the worker's raw `postMessage`, resp. a worker crash). */

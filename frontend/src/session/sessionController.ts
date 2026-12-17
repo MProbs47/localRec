@@ -25,7 +25,7 @@ import type { SessionStore } from "../storage/sessionStore";
 // or bundle-graph dependency crosses here.
 import type { TranscriptionLanguage } from "../ui/LanguageSelect";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
-import type { TranscriptMessage } from "../worker/transcription.worker";
+import type { TranscriptMessage } from "../worker/model/transcriptionWorkerApi";
 import {
   type DiarizationRunResult,
   diarizationFallback,

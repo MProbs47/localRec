@@ -13,10 +13,10 @@
  */
 import * as Comlink from "comlink";
 import type { DiagnosticsJournal } from "../diagnostics/journal";
-import type { DiarizationWorkerApi } from "../diarization/diarization.worker";
+import type { DiarizationWorkerApi } from "../diarization/diarizationWorkerApi";
 import { t } from "../i18n";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
-import type { TranscriptMessage, WorkerApi } from "../worker/transcription.worker";
+import type { TranscriptMessage, WorkerApi } from "../worker/model/transcriptionWorkerApi";
 
 export type EngineStatus = "absent" | "downloading" | "ready" | "failed";
 

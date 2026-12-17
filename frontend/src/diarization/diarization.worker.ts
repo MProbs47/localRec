@@ -47,11 +47,8 @@ import * as ort from "onnxruntime-web/webgpu";
 import { buildHfResolveUrl } from "../storage/modelCache";
 import { fetchOrtModelCached } from "../storage/ortModelCache";
 import { pinOrtWasmToLocalAssets, resolveOrtNumThreads } from "../worker/model/ortWasmPaths";
-import {
-  createRangedDiarizer,
-  type FinishDiarizationOptions,
-  type RangedDiarizerOptions,
-} from "./diarize";
+import type { DiarizationWorkerApi } from "./diarizationWorkerApi";
+import { createRangedDiarizer } from "./diarize";
 import {
   type OrtSessionLike,
   type OrtTensorLike,
@@ -60,13 +57,12 @@ import {
   WeSpeakerEmbedder,
 } from "./embedding";
 import { PyannoteWeSpeakerEngine } from "./pyannoteWeSpeakerEngine";
-import { createRunTokenGate, type DiarizationRunToken } from "./runToken";
+import { createRunTokenGate } from "./runToken";
 import {
   PYANNOTE_SEGMENTATION_MODEL_ID,
   PYANNOTE_SEGMENTATION_MODEL_REVISION,
   type RawSpeechRegion,
 } from "./segmentation";
-import type { SpeakerTimeline } from "./types";
 
 // Privacy fix (see `ortWasmPaths.ts`'s header): the import above uses
 // transformers.js' own specifier, so `ort.env.wasm` here IS the object its
@@ -163,24 +159,6 @@ const engine = new PyannoteWeSpeakerEngine({
     return new WeSpeakerEmbedder(session as unknown as OrtSessionLike, createTensor);
   },
 });
-
-export interface DiarizationWorkerApi {
-  /** Loads both diarization models (reports combined 0..1 progress). Idempotent-ish: safe to call once before the first range. */
-  initialize(onProgress: (fraction: number) => void): Promise<void>;
-  /** Starts a ranged run, discarding whatever a previous run left behind, and returns that run's token. */
-  beginRangedDiarization(options?: RangedDiarizerOptions): Promise<DiarizationRunToken>;
-  /** Segments and embeds one range of the run `token` names, offsetting its segments by `rangeStartMs` onto the recording's clock. */
-  segmentAndEmbedRange(
-    token: DiarizationRunToken,
-    pcm: Float32Array,
-    rangeStartMs: number,
-  ): Promise<void>;
-  /** Clusters every range accumulated for the run `token` names and returns the speaker timeline (KTD6). */
-  finishDiarization(
-    token: DiarizationRunToken,
-    options: FinishDiarizationOptions,
-  ): Promise<SpeakerTimeline>;
-}
 
 /**
  * Enriches a caught error with the stage + the original name/message/stack, so

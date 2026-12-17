@@ -37,7 +37,7 @@ import type { Diarizer } from "../engine/engine";
 import type { FileSink } from "../output/fileSink";
 import { SessionStore } from "../storage/sessionStore";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
-import type { TranscriptMessage } from "../worker/transcription.worker";
+import type { TranscriptMessage } from "../worker/model/transcriptionWorkerApi";
 import type { PostHocRunDeps, PostHocRunResult } from "./postHocRun";
 import type {
   FinalSegment,

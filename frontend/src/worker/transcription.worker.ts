@@ -22,11 +22,8 @@ import { env } from "@huggingface/transformers";
 import * as Comlink from "comlink";
 import { LiveBlockDriver } from "../session/liveBlockDriver";
 import { pinOrtWasmToLocalAssets } from "./model/ortWasmPaths";
-import type {
-  LoadProgressCallback,
-  TranscriptionEngine,
-  TranscriptSegment,
-} from "./model/transcriptionEngine";
+import type { TranscriptionEngine } from "./model/transcriptionEngine";
+import type { TranscriptMessage, WorkerApi } from "./model/transcriptionWorkerApi";
 import { WhisperEngine } from "./model/whisperEngine";
 
 // S1 privacy fix: transformers.js' onnx.js backend defaults `wasmPaths` to a
@@ -49,52 +46,11 @@ pinOrtWasmToLocalAssets(env.backends.onnx.wasm!);
 // keeps this worker's behavior unchanged; raising it is a separate decision.
 env.backends.onnx.wasm!.numThreads = 1;
 
-/**
- * The one message shape this worker posts to the main thread: a finalized
- * transcript block with its global `[startMs, endMs)` range. There is no
- * `interim` variant (KTD-W2); every block the live
- * driver or file import produces is already final.
- */
-export type TranscriptMessage = { type: "final"; text: string; startMs: number; endMs: number };
-
 interface WorkerScope {
   postMessage(message: TranscriptMessage): void;
 }
 
 const workerScope = self as unknown as WorkerScope;
-
-export interface WorkerApi {
-  /** Loads the model and runs warm-up. Rejects if either step fails. */
-  initialize(onProgress: LoadProgressCallback): Promise<void>;
-  /** Begins a new live pseudo-live block session (`LiveBlockDriver`). No-op if one is already running. `language` is a Whisper code (see `TranscribeOptions.language` for the legacy `'auto'` caveat); omitted → the engine's default. */
-  start(language?: string): void;
-  /**
-   * Pushes one windowed chunk of 16 kHz mono PCM audio (from the main
-   * thread's ring-buffer read loop, see `App.tsx`) into the active live
-   * driver. Silently dropped if no session is running (e.g. a late chunk
-   * arriving just after `stop()`).
-   */
-  feedAudio(chunk: Float32Array): void;
-  /**
-   * Ends the current live session: stops the driver's tick scheduler and
-   * runs its final flush (see the ordering note on `stop` in the `api`
-   * object below). No-op if none is running.
-   */
-  stop(): Promise<void>;
-  /**
-   * Whole-file batch transcription for the import path (KTD-W3) — runs the
-   * engine directly on the ENTIRE decoded file in one call (NOT through the
-   * live driver's rolling window), relying on transformers.js' own built-in
-   * long-form chunking. Returns every segment (global timestamps) to the
-   * main thread, where `importPipeline.ts` routes each one to the
-   * `RecordingCoordinator`/on-screen store (KTD16, shared output pipeline).
-   */
-  transcribeFile(
-    pcm: Float32Array,
-    onProgress?: (fraction: number) => void,
-    language?: string,
-  ): Promise<TranscriptSegment[]>;
-}
 
 // dtype is the engine's default (fp16 encoder + q4f16 decoder — see
 // `DTYPE_CONFIG` in whisperEngine.ts).
