@@ -1,4 +1,8 @@
 /**
+ * Lives in `worker/model` because both worker entries and the engine may import this block, while
+ * none of them may import `diagnostics` from a worker (see `docs/architecture.toml`). The closed
+ * code list is enforced on receipt by the journal.
+ *
  * The one message both workers post to the main thread for the Diagnostics
  * Journal: a code and a structured-clone-safe string detail. No timestamp —
  * the main thread stamps on receipt (each worker has its own time origin).

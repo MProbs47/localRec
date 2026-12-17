@@ -224,7 +224,7 @@ const api: DiarizationWorkerApi = {
 // of a silent stall — each API method already wraps its own failures into a
 // rejected RPC via stageError; these catch anything outside that path.
 self.addEventListener("error", (event) => {
-  self.postMessage(diagnosticMessage("DIARIZATION_WORKER_ERROR", event.message ?? event));
+  self.postMessage(diagnosticMessage("DIARIZATION_WORKER_ERROR", event.message));
 });
 self.addEventListener("unhandledrejection", (event) => {
   self.postMessage(diagnosticMessage("DIARIZATION_WORKER_REJECTION", event.reason));

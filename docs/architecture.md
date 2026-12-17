@@ -91,7 +91,7 @@ Static files on Cloudflare Pages, built by the frontend build; security headers 
 - **Diagnostics Journal**: bounded (200), in-memory, appears only in the copied report, never holds transcript text, audio or file names. See [ADR-0002](adr/0002-diagnostics-journal.md).
 - **Privacy of the report**: the report is copied by the user, who decides whether to share it; it carries counts and codes, not content.
 - **i18n boundary**: user-facing text comes from the i18n block; the trust block guards the boundary.
-- **Worker boundary**: Comlink for calls, plus one raw message type for transcription results; worker-side journal messages are planned ([ADR-0002](adr/0002-diagnostics-journal.md)). Code in the session block that runs inside a worker stays DOM-free; today that is a convention, not a check.
+- **Worker boundary**: Comlink for calls, plus raw messages: transcription results, and `diagnostic`, which each worker posts and `Engine` and `DiarizationHost` receive and append to the Diagnostics Journal; no `console` call remains ([ADR-0002](adr/0002-diagnostics-journal.md)). Code in the session block that runs inside a worker stays DOM-free; today that is a convention, not a check.
 - **Graceful degradation**: a failing optional feature, such as speaker identification, falls back to the plain transcript (SD-3).
 - **Test strategy**: Vitest tests sit beside their code and count toward the architecture check. Browser APIs are wrapped behind narrow injectable interfaces and tested against fakes; WebGPU, microphone and OPFS remain hand tests (Reality boundary).
 
@@ -110,7 +110,7 @@ Not needed; the quality goals are in section 1.
 
 ## 11. Risks and technical debt
 
-- `just check` is not yet green. Known kinds of finding: the architecture violations above, lint findings (the `noConsole` rule until the journal work is finished), and shape limits. The count is not measured here.
+- `just check` is not yet green. Known kinds of finding: the architecture violations above, lint findings, and shape limits. The count is not measured here.
 - Hotspot files: two diarization files carry a recorded exception for exceeding the line limit, and the comment share of some files is above the limit.
 - Mutation testing is configured (`scripts/mutation.py`, run with `just check-mutation <base>`) but is not part of `just check` yet.
 - The worker-side DOM-free rule is not enforced by any check.

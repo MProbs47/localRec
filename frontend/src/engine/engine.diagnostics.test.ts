@@ -78,3 +78,30 @@ describe("Engine: diagnostic messages from the diarization worker", () => {
     ]);
   });
 });
+
+describe("Engine: raw messages the diarization worker channel must not journal", () => {
+  it("ignores a message that is not a diagnostic", () => {
+    const { engine, journal, diarizationWorker } = buildEngine();
+    engine.diarizer();
+
+    // Carries a valid code and string detail so only the `type` check can reject it.
+    diarizationWorker.post({
+      id: "1",
+      type: "RETURN",
+      value: 1,
+      code: "SPEAKER_PASS_STATS",
+      detail: "x",
+    });
+
+    expect(journal.entries()).toEqual([]);
+  });
+
+  it("ignores a diagnostic whose detail is not a string", () => {
+    const { engine, journal, diarizationWorker } = buildEngine();
+    engine.diarizer();
+
+    diarizationWorker.post({ type: "diagnostic", code: "SPEAKER_PASS_STATS", detail: 42 });
+
+    expect(journal.entries()).toEqual([]);
+  });
+});

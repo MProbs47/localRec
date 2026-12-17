@@ -14,8 +14,8 @@
  *
  * A caching failure must never fail the load: every cache interaction is
  * best-effort and falls through to a plain fetch. Only a failed download
- * propagates. A refused `put` is reported through the warning port, not swallowed — silent
- * non-persistence would quietly break the offline guarantee.
+ * propagates. A refused `put` is reported through the injected warning port, not swallowed (the caller must inject one; the
+ * default is a no-op) — silent non-persistence would quietly break the offline guarantee.
  */
 
 /**
@@ -123,8 +123,9 @@ async function storeInCache(
   try {
     await cache.put(url, response);
   } catch (error) {
-    // The model works this run; only the offline guarantee is lost. Loud on
-    // purpose — this is the exact silent failure this module was written for.
+    // The model works this run; only the offline guarantee is lost. Reported
+    // through the injected port, which the caller must supply: silence here is the
+    // exact failure this module was written for.
     warn(
       `[ortModelCache] could not store ${url} — it will be downloaded again next time:`,
       error,

@@ -21,7 +21,7 @@
 import { env } from "@huggingface/transformers";
 import * as Comlink from "comlink";
 import { LiveBlockDriver } from "../session/liveBlockDriver";
-import { diagnosticMessage } from "./model/diagnosticMessage";
+import { type DiagnosticMessage, diagnosticMessage } from "./model/diagnosticMessage";
 import { pinOrtWasmToLocalAssets } from "./model/ortWasmPaths";
 import type { TranscriptionEngine } from "./model/transcriptionEngine";
 import type { TranscriptMessage, WorkerApi } from "./model/transcriptionWorkerApi";
@@ -48,7 +48,7 @@ pinOrtWasmToLocalAssets(env.backends.onnx.wasm!);
 env.backends.onnx.wasm!.numThreads = 1;
 
 interface WorkerScope {
-  postMessage(message: TranscriptMessage): void;
+  postMessage(message: TranscriptMessage | DiagnosticMessage): void;
 }
 
 const workerScope = self as unknown as WorkerScope;
@@ -79,7 +79,7 @@ const api: WorkerApi = {
       // A live transcribe failure is surfaced here instead of vanishing as an
       // unhandled rejection. The driver keeps ticking (next window retries).
       onError: (error) => {
-        self.postMessage(diagnosticMessage("LIVE_WINDOW_SKIPPED", error));
+        workerScope.postMessage(diagnosticMessage("LIVE_WINDOW_SKIPPED", error));
       },
     });
     liveDriver.start();
@@ -124,7 +124,7 @@ const api: WorkerApi = {
 // Comlink RPC timeout: `initialize`/`transcribeFile` are legitimately long,
 // so a blanket timeout would abort valid work.
 self.addEventListener("error", (event) => {
-  self.postMessage(diagnosticMessage("TRANSCRIPTION_WORKER_ERROR", event.message ?? event));
+  self.postMessage(diagnosticMessage("TRANSCRIPTION_WORKER_ERROR", event.message));
 });
 self.addEventListener("unhandledrejection", (event) => {
   self.postMessage(diagnosticMessage("TRANSCRIPTION_WORKER_REJECTION", event.reason));
