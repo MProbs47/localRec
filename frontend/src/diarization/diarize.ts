@@ -138,7 +138,7 @@ export interface RangedDiarizer {
   accumulated(): readonly AccumulatedSegment[];
 }
 
-/** The per-range knobs `embedRange` needs, resolved from `RangedDiarizerOptions`. */
+/** The knobs `embedRange` needs, resolved once per diarizer from `RangedDiarizerOptions`. */
 interface EmbedSettings {
   sampleRate: number;
   batchSize: number;
@@ -272,7 +272,8 @@ export function createRangedDiarizer(
     },
 
     async segmentAndEmbedRange(pcm: Float32Array, rangeStartMs: number): Promise<void> {
-      accumulated.push(...(await embedRange(engine, pcm, rangeStartMs, settings)));
+      const segments = await embedRange(engine, pcm, rangeStartMs, settings);
+      for (const segment of segments) accumulated.push(segment);
     },
 
     finish(finishOptions: FinishDiarizationOptions): SpeakerTimeline {
