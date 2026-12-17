@@ -180,26 +180,21 @@ async function emitPending(deps: RangeTranscriberDeps, state: TranscriberState):
 
 /**
  * The lead-in `range` gets from the previous range's tail (empty unless the two
- * are contiguous). With a lead-in the withheld segments are discarded here;
- * without one the caller must emit them (see `transcribeRange`).
+ * are contiguous). Pure: what happens to the withheld segments is decided by
+ * the caller (see `transcribeRange`). With a lead-in, the lead-in IS the
+ * withheld segment's audio, so that range's own transcription hears it again
+ * — whole this time — and emits it via the ordinary commit; the withheld copy
+ * is discarded rather than emitted twice.
  */
 function takeLeadIn(state: TranscriberState, range: PcmRange): Float32Array {
-  const leadIn: Float32Array =
-    Math.abs(range.startMs - state.tailEndMs) < CONTIGUOUS_TOLERANCE_MS
-      ? state.tail
-      : new Float32Array(0);
-  // Contiguous WITH lead-in: the lead-in IS the withheld segment's
-  // audio, so this range's own transcription hears it again — whole
-  // this time — and emits it itself via the ordinary commit below.
-  // Discard the withheld copy rather than emit it twice.
-  if (leadIn.length > 0) state.pending = [];
-  return leadIn;
+  return Math.abs(range.startMs - state.tailEndMs) < CONTIGUOUS_TOLERANCE_MS
+    ? state.tail
+    : new Float32Array(0);
 }
 
 /**
- * Builds the per-range transcription step. The returned object carries the two
- * pieces of state a seam needs — the previous range's overlap tail and the
- * monotonic committed boundary — and nothing else.
+ * Builds the per-range transcription step. The returned object carries the
+ * state a seam needs (see `TranscriberState`) and nothing else.
  */
 export function createRangeTranscriber(deps: RangeTranscriberDeps): RangeTranscriber {
   const overlapMs = deps.overlapMs ?? DEFAULT_OVERLAP_MS;
@@ -226,8 +221,9 @@ export function createRangeTranscriber(deps: RangeTranscriberDeps): RangeTranscr
       }
 
       const leadIn = takeLeadIn(state, range);
-      // No range will re-hear the withheld audio: emit it now, in time order.
-      if (leadIn.length === 0) await emitPending(deps, state);
+      // Lead-in: re-heard whole below, discard the copy. None: emit it now.
+      if (leadIn.length > 0) state.pending = [];
+      else await emitPending(deps, state);
 
       const buffer = withLeadIn(leadIn, range.pcm);
       const bufferStartMs = range.startMs - (leadIn.length / sampleRate) * 1000;
