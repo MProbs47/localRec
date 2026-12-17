@@ -9,3 +9,15 @@
 #   ticket = 42
 #
 # An entry the file no longer needs fails the check, so it gets removed.
+
+[[exception]]
+path = "frontend/src/diarization/audioDiagnostics.ts"
+max_lines = 610
+reason = "One self-contained diagnostic report for a failed decode; stable, and split it would no longer read as one report"
+ticket = 8
+
+[[exception]]
+path = "frontend/src/diarization/clustering.ts"
+max_lines = 590
+reason = "The pure, model-free core of speaker grouping; stable, and its steps share one distance matrix"
+ticket = 8
