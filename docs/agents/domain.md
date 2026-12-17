@@ -8,17 +8,19 @@ codebase. **Layout: single-context.**
 - **`CONTEXT.md`** at the repo root — present, and the primary source. It is the ubiquitous language
   (Recording, Run, Range, Seam, Gap, Speaker Timeline, Annotation, Export …) plus the decision codes
   the code comments cite.
-- **`docs/adr/`** — an empty skeleton (`docs/adr/template.md` only). See "ADRs" below before
-  concluding anything from that.
+- **`docs/adr/`** — `template.md` and the first ADR, `0002-diagnostics-journal.md`. Older cited
+  codes are not there yet; see "ADRs" below before concluding anything from that.
 
 There is no `CONTEXT-MAP.md` and no per-context `CONTEXT.md`; this is a single-package repo
 (`frontend/package.json`, no workspaces).
 
-## ADRs: cited in the code, not yet written
+## ADRs: the first exists, older cited codes do not
 
 **Read this before searching for `docs/adr/`.** `ADR-0001` ("App projiziert Zustand") is still cited in
 `frontend/src/` — `session/recordingCoordinator.ts` and `App.test.tsx`. `docs/adr/` holds
-only `template.md`; ADRs will be written there later and the codes migrated then. Until that
+`template.md` and ADR-0002 (the Diagnostics Journal); 0001 is skipped on purpose, because that code is
+cited in the code with the other meaning above. Older cited codes are still explained in `CONTEXT.md`,
+and ADRs for them will be written later and the codes migrated then. Until that
 happens the absence of ADR content is **not** an oversight to be silently worked around:
 
 - The cited decisions come from planning documents that are not part of this repository.

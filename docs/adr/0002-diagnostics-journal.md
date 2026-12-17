@@ -18,6 +18,10 @@ on purpose: that number is already cited in the code with another meaning.)
 - **New Problem codes for each event** (#16): a Problem is shown to the user and must have a severity, copy
   in five languages and a surface; these events need none of that, and "every entry has a real call site
   that produces a user-visible outcome" would no longer hold.
+- **Per-case routing, the other two parts** (#16): a return channel for the speaker-pass numbers would
+  widen the worker RPC result for a diagnostic that no caller acts on, and a callback for the cache warning
+  would add a new parameter along every path to the cache; both would be two more features that carry one
+  fact each, where the journal carries all ten through one path.
 - **Deleting the calls** (#16): seven of the ten are LOST in the analysis (nothing else carries them); the
   "put refused" warning is the failure the model cache was written to make loud.
 - **Keeping `console` as is**: unreachable for users, and `noConsole` stays red.

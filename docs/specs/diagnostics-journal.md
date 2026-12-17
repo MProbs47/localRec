@@ -16,7 +16,7 @@ decided in #16 to keep them as a Diagnostics Journal (term in `CONTEXT.md`; reas
 
 Nothing new appears on screen. When a user copies the existing report from a Problem, it ends with an extra
 section: the last things the app noticed before the fault, in order, each with a code, a short technical
-note and how long after the app started it happened. A report without such entries looks exactly as today.
+note and how long after the journal was created (at app start-up) it happened. A report without such entries looks exactly as today.
 
 ## Acceptance criteria
 
@@ -72,21 +72,33 @@ functions are left to the implementing ticket.
 
 13. An entry never holds transcript text, audio, a file name or a path. Enforced at the single `append`
     (not at each caller, not trusted from a worker): `detail` is normalised before it is stored.
-14. Normalisation follows the crash report's rule for the component stack (`ErrorBoundary.tsx`:
-    `fileAndPosition`, `withoutPaths`): a location keeps at most `file:line:column`; fail closed, so a token
-    that still shows a directory or URL after shortening loses its location, or is dropped. Library error
-    messages (cache, fetch, ONNX, Whisper) pass this rule too. The rule is one shared implementation used by
-    both the crash report and the journal; extracting it from `ErrorBoundary.tsx` must not change the crash
-    report's output (its tests stay unchanged).
+14. Normalisation is applied per whitespace-separated token of `detail`. Each token goes through
+    `fileAndPosition` (`ErrorBoundary.tsx`), so a location keeps at most `file:line:column`; a token that
+    still shows a directory or URL after that (contains `/` or `\`) is dropped, and every other token stays.
+    Fail closed, but never wholesale: a detail is not emptied because one token was dropped. Library error
+    messages (cache, fetch, ONNX, Whisper) pass this rule too. What is shared with the crash report is
+    `fileAndPosition` plus the directory/URL check, extracted to one implementation. `withoutPaths` stays
+    as it is: it works on whole stack-frame lines (`at Name (loc)`, `Name@loc`) and returns an empty string
+    for free text, so it is not applied to `detail`. The crash report's output and its tests stay unchanged.
 15. `detail` is a single line (line breaks collapsed) and at most 200 characters; longer text is cut.
     (The number is a recommendation; #44 may adjust it with a reason. It is a bound, not a quality filter.)
 16. Tests (at `append` and in the report), each with its own input: a `detail` containing a POSIX path, a
     Windows path, an `https://` URL, an `http://localhost` URL, a `blob:` URL and `file:` URL leaves none of
-    `/`, `\`, `://` in the stored `detail` or in the report; `Name.tsx?v=1:19:17` becomes `Name.tsx:19:17`; a
-    string with a line break and more than 200 characters is stored as one line of at most 200 characters.
+    `/`, `\`, `://` in the stored `detail` or in the report; `Name.tsx?v=1:19:17` becomes `Name.tsx:19:17`; the free text
+    `Failed to fetch https://h/a.onnx` is stored as `Failed to fetch` (the URL token is dropped, the words
+    stay); a `detail` consisting of words plus one path token keeps the words and is not stored as an empty
+    string; a string with a line break and more than 200 characters is stored as one line of at most 200 characters.
 17. Producers pass only what the table below allows. In particular no producer passes the PCM chunk, a
     segment's `text`, a `File` name, or the model URL: the model-cache warnings carry a URL today, so their
     entries carry the code (which names the path) and the shortened error, never the warning's text.
+
+18. (Assigned to #46.) The five strings of the i18n key `stopped.detectionUnavailable`
+    (`frontend/src/i18n/strings.{en,de,fr,it,es}.ts`, shown by `StoppedScreen.tsx` when the speaker pass was
+    skipped) no longer say that details are in the browser console: after #46 the console holds nothing
+    about that failure. This edits the existing strings; it adds no key. Today the English text ends "Details
+    in the browser console." and the German text "Details in der Browser-Konsole."; the French, Italian and
+    Spanish texts say the same. A test asserts that none of the five contains the word console (or its
+    translation) any more.
 
 ## The closed list of codes
 
@@ -122,14 +134,15 @@ spec change. Codes live next to the journal and are not `ProblemCode`s; there is
 - **#45**: rows 1, 8, 9 on the main thread, with the two tests that assert on console output restated
   against the journal. Row 6: see the open points.
 - **#46**: the one worker message type for both workers, the receiving side in the Engine, rows 4, 5, 21,
-  22, 23, and the injected `warn` port for row 18 (three codes). After it, `noConsole` reports nothing.
+  22, 23, the injected `warn` port for row 18 (three codes), and criterion 18 (the five strings). After
+  it, `noConsole` reports nothing.
 
 ## Out of scope
 
 - An entry point to the report without a Problem: see open point 1.
 - Persisting the journal; sending it anywhere; showing it in the UI.
 - The other fourteen console calls of #10 and the Vite build line (rows 2, 3, 7, 10-17, 19, 20, 24).
-- New Problem codes, new i18n strings, changing any Problem's severity.
+- New Problem codes, new i18n keys (the edit of the five existing `stopped.detectionUnavailable` strings is criterion 18), changing any Problem's severity.
 - Deduplicating repeated entries.
 
 ## Open points
@@ -140,8 +153,14 @@ spec change. Codes live next to the journal and are not `ProblemCode`s; there is
    Problem, so they are recorded but unreachable until a Problem happens to occur. Owner decision
    (2026-12-17): a copy-report entry point without a Problem (for example the info view) is a separate
    follow-up ticket. Recommendation: open it once the journal is in; the entry point builds the report from
-   the journal alone, so it needs a Problem-less report head (build, browser, journal). Until then row 6 is
-   written but mostly unread, which is accepted.
+   the journal alone, so it needs a Problem-less report head (build, browser, journal). The same entry point must
+   also make the report reachable from the speaker-detection-unavailable case: `DIARIZATION_SKIPPED` is
+   shown only on the stopped screen (`StoppedScreen.tsx`, via the speaker-unavailable slot, excluded from
+   the `RunStatus` line in `session/problem.ts`), and there is no copy-report button there
+   (`formatProblemReport` is used only by `RunStatus` for degraded Problems, `FirstRunScreens` and
+   `ErrorBoundary`). Until the follow-up exists, the entries of row 6 and of that skipped speaker pass are
+   recorded but unreachable for the user, unless a reportable Problem happens to occur later; this is
+   accepted.
 2. **Row 6 carrier.** `finish()` returns only the timeline through the worker RPC, so the numbers reach the
    main thread only via the worker message of #46 or an extended return value. Recommendation: use the
    worker message (#46) and move row 6 there; #45 then holds rows 1, 8, 9. #45's text allows this move.

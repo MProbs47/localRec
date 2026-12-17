@@ -180,7 +180,7 @@ A run- or app-scoped fault, reported through exactly one channel instead of an a
 _Avoid_: error, exception (a Problem is a recorded outcome with a code, not a thrown value)
 
 **Diagnostics Journal**:
-A bounded, in-memory list of field facts that are not Problems — a skipped live window, a refused cache write, an escaped worker error, the speaker-pass numbers. Each entry is a code from a closed list, a short technical detail and the time since the app started; at most 200 are kept, the oldest drop first. It differs from a Problem in who sees it: a Problem is shown to the user and carries a severity, while a journal entry is shown nowhere and is only ever read in the copy-paste report. It never holds transcript text, audio, a file name or a path. Contract: `docs/specs/diagnostics-journal.md`.
+A bounded, in-memory list of field facts that are not Problems — a skipped live window, a refused cache write, an escaped worker error, the speaker-pass numbers. Each entry is a code from a closed list, a short technical detail and the time since the journal was created (at app start-up); at most 200 are kept, the oldest drop first. It differs from a Problem in who sees it: a Problem is shown to the user and carries a severity, while a journal entry is shown nowhere and is only ever read in the copy-paste report. It never holds transcript text, audio, a file name or a path. Contract: `docs/specs/diagnostics-journal.md`.
 _Avoid_: log, console (the point is that a user can reach it), Problem (a journal entry has no severity and no screen)
 
 ### Transcript & persistence
