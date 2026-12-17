@@ -10,14 +10,14 @@
  * `RecoveryScreen.tsx`, `StoppedScreen.tsx`), never recomputed from the moved
  * `DeviceScreen` body itself.
  */
-import { cleanup, render, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { EngineSnapshot } from "../engine/engine";
+import { problemOf } from "../session/problem";
+import type { AnnotationState, SessionSnapshot } from "../session/sessionController";
+import type { SessionRecord } from "../storage/sessionStore";
 import { DeviceScreen, type DeviceScreenProps } from "./DeviceScreen";
 import { TranscriptStore } from "./transcriptStore";
-import type { EngineSnapshot } from "../engine/engine";
-import type { SessionRecord } from "../storage/sessionStore";
-import type { AnnotationState, SessionSnapshot } from "../session/sessionController";
-import { problemOf } from "../session/problem";
 
 afterEach(() => {
   cleanup();

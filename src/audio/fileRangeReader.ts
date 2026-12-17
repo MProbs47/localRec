@@ -14,28 +14,28 @@
  * — there is no WebCodecs under Vitest — so only `openMediabunnyInput` at the
  * bottom is the documented reality boundary.
  */
-import { AudioSampleSink, ALL_FORMATS, BlobSource, Input } from "mediabunny";
+import { ALL_FORMATS, AudioSampleSink, BlobSource, Input } from "mediabunny";
 import {
-  AudioDecodeError,
   type AudioDecodeDiagnose,
+  AudioDecodeError,
   type AudioDecodeErrorCode,
 } from "../diarization/audioDecode";
 import {
+  type ContainerInfo,
   collectAudioDecodeDiagnostics,
   describeThrown,
   sniffContainer,
-  type ContainerInfo,
 } from "../diarization/audioDiagnostics";
 import {
   DEFAULT_RANGE_LENGTH_SEC,
+  type DecodedSampleLike,
+  type PcmRange,
   PcmRangeReadError,
+  type PcmRangeSource,
+  type RangeSampleReader,
   rangeCountFor,
   readPcmRanges,
   roundToSegmentationWindow,
-  type DecodedSampleLike,
-  type PcmRange,
-  type PcmRangeSource,
-  type RangeSampleReader,
 } from "./pcmRangeSource";
 
 /**

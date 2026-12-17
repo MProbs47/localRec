@@ -2,18 +2,17 @@ import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
+import { KEPT_CACHE_NAMES } from "./src/storage/appShellCache";
+import { CSP_HEADER_STRING } from "./src/trust/csp";
+import resolveViteConfig, {
+  type BuiltFile,
   CLOUDFLARE_PAGES_MAX_FILE_BYTES,
-  DEV_PARITY_HEADERS,
-  PREVIEW_HEADERS,
   checkBuildOutput,
   computeBuildStamp,
+  DEV_PARITY_HEADERS,
+  PREVIEW_HEADERS,
   pwaOptions,
-  type BuiltFile,
 } from "./vite.config";
-import resolveViteConfig from "./vite.config";
-import { CSP_HEADER_STRING } from "./src/trust/csp";
-import { KEPT_CACHE_NAMES } from "./src/storage/appShellCache";
 
 // The config is a function of `command` now (KTD-E5: the build stamp's
 // `define` must differ between `vite build` and `vite`/`vite preview`), so

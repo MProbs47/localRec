@@ -1,23 +1,23 @@
-import type { DeviceState } from "./deviceState";
-import type { Mode } from "./ModeToggle";
-import { LanguageSelect, type TranscriptionLanguage } from "./LanguageSelect";
-import type { TranscriptStore } from "./transcriptStore";
-import type { SessionRecord } from "../storage/sessionStore";
-import type { PickedAudioFile } from "../input/audioFileSource";
 import type { EngineSnapshot } from "../engine/engine";
+import { t } from "../i18n";
+import type { PickedAudioFile } from "../input/audioFileSource";
 import type { Problem } from "../session/problem";
 import type { SessionSnapshot } from "../session/sessionController";
-import { IdleScreen, DownloadingScreen, ImportingScreen, ErrorScreen } from "./FirstRunScreens";
+import type { SessionRecord } from "../storage/sessionStore";
+import { DemoLoop } from "./DemoLoop";
+import type { DeviceState } from "./deviceState";
+import { DownloadingScreen, ErrorScreen, IdleScreen, ImportingScreen } from "./FirstRunScreens";
+import { ImportView } from "./ImportView";
+import { LanguageSelect, type TranscriptionLanguage } from "./LanguageSelect";
+import { LiveTranscript } from "./LiveTranscript";
+import { MeetingRecordingView } from "./MeetingRecordingView";
+import { MeetingView } from "./MeetingView";
 import { MicDeniedScreen } from "./MicDeniedScreen";
+import type { Mode } from "./ModeToggle";
+import { RecordSetupView } from "./RecordSetupView";
 import { RecoveryScreen } from "./RecoveryScreen";
 import { StoppedScreen } from "./StoppedScreen";
-import { MeetingView } from "./MeetingView";
-import { MeetingRecordingView } from "./MeetingRecordingView";
-import { DemoLoop } from "./DemoLoop";
-import { ImportView } from "./ImportView";
-import { RecordSetupView } from "./RecordSetupView";
-import { LiveTranscript } from "./LiveTranscript";
-import { t } from "../i18n";
+import type { TranscriptStore } from "./transcriptStore";
 
 export interface DeviceScreenProps {
   /** App's device-state machine (`DeviceState`, `App.tsx`) — selects which screen below is shown. */

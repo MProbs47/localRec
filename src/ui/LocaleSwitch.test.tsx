@@ -12,12 +12,12 @@
  * NEXT test file (or `main.tsx` in a real browser) start from the wrong
  * locale.
  */
-import { cleanup, render, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LocaleSwitch } from "./LocaleSwitch";
 import { t } from "../i18n";
 import { setLocale } from "../i18n/locale";
 import { readStoredLocale } from "../i18n/localeStorage";
+import { LocaleSwitch } from "./LocaleSwitch";
 
 // Kept in sync by hand with the private constant in `localeStorage.ts` — a
 // direct `localStorage.getItem` assertion is the only way to prove the

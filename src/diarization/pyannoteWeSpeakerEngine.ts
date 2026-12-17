@@ -8,8 +8,8 @@
  * labels, transcription untouched (SD-3).
  */
 import type { DiarizationEngine, LocalSpeechSegment } from "./DiarizationEngine";
-import { PyannoteSegmenter, type RunSegmentation } from "./segmentation";
 import type { EmbedderLike } from "./embedding";
+import { PyannoteSegmenter, type RunSegmentation } from "./segmentation";
 
 export interface DiarizationModelLoaders {
   /** Loads pyannote-segmentation-3.0 and returns the run function; reports its own 0..1 download fraction. */

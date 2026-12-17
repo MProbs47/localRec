@@ -12,13 +12,13 @@
  * that every created object URL is revoked (`URL.revokeObjectURL`, spied)
  * once superseded or on unmount — nothing leaked.
  */
-import { act, cleanup, render, fireEvent, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AlignedSegment } from "../diarization/align";
+import { problemOf } from "../session/problem";
+import type { AnnotationState, SessionSnapshot } from "../session/sessionController";
 import { StoppedScreen } from "./StoppedScreen";
 import { TranscriptStore } from "./transcriptStore";
-import type { AlignedSegment } from "../diarization/align";
-import type { AnnotationState, SessionSnapshot } from "../session/sessionController";
-import { problemOf } from "../session/problem";
 
 afterEach(() => {
   cleanup();

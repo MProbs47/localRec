@@ -8,8 +8,9 @@
  * bug report, deliberately English no matter the UI locale, enforced by
  * `../trust/i18nBoundary.ts`.
  */
-import { formatAudioFacts, type DiagnosticsInput } from "../diarization/audioDiagnostics";
+
 import type { AudioDecodeErrorCode } from "../diarization/audioDecode";
+import { type DiagnosticsInput, formatAudioFacts } from "../diarization/audioDiagnostics";
 import type { Problem, ProblemCode } from "../session/problem";
 
 export interface ReportEnv {

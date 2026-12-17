@@ -1,5 +1,5 @@
-import type { SessionRecord } from "../storage/sessionStore";
 import { t } from "../i18n";
+import type { SessionRecord } from "../storage/sessionStore";
 import { formatRecoveryDuration } from "./format";
 
 export interface RecoveryScreenProps {

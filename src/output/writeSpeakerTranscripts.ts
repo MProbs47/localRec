@@ -13,12 +13,12 @@
  * document.
  */
 import type { AlignedSegment } from "../diarization/align";
+import type { FileSink } from "./fileSink";
 import {
   formatSrtWithSpeakers,
   formatTranscriptTextWithSpeakers,
   type SpeakerNameResolver,
 } from "./speakerTranscript";
-import type { FileSink } from "./fileSink";
 
 /** Same default as `RecordingCoordinator`'s `DEFAULT_BASE_NAME` (`session/recordingCoordinator.ts`) — kept independently here since exporting that private constant would introduce a cross-module coupling this module doesn't otherwise need. */
 const DEFAULT_BASE_NAME = "transkript";

@@ -1,11 +1,11 @@
+import { buildStamp } from "../diagnostics/build";
+import { formatProblemReport } from "../diagnostics/report";
+import { t } from "../i18n";
 import type { ImportPhase } from "../session/importPipeline";
 import type { Problem } from "../session/problem";
-import { formatProblemReport } from "../diagnostics/report";
-import { buildStamp } from "../diagnostics/build";
-import { t } from "../i18n";
+import { CopyReportButton } from "./CopyReportButton";
 import { formatElapsedShort } from "./format";
 import { RecordingDots } from "./RecordingDots";
-import { CopyReportButton } from "./CopyReportButton";
 
 /** The four `idle`/`downloading`/`importing`/`error` screens, sharing the `first-run` CSS wrapper. */
 

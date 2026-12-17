@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { createRangedDiarizer, mergeAdjacentSameSpeaker } from "./diarize";
-import type { FinishDiarizationOptions, RangedDiarizerOptions } from "./diarize";
 import type { DiarizationEngine, LocalSpeechSegment } from "./DiarizationEngine";
+import type { FinishDiarizationOptions, RangedDiarizerOptions } from "./diarize";
+import { createRangedDiarizer, mergeAdjacentSameSpeaker } from "./diarize";
 import type { SpeakerTurn } from "./types";
 
 const SAMPLE_RATE = 16000;

@@ -6,8 +6,9 @@
  * requestAnimationFrame to fire its callback exactly once, so the discrete
  * fill can be asserted without a real animation frame or a runaway loop.
  */
-import { act } from "react";
+
 import { cleanup, render } from "@testing-library/react";
+import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { VuMeter } from "./VuMeter";
 

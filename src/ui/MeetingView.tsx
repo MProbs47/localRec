@@ -8,8 +8,9 @@
  * and the RecordButton (App's `startMeeting`) does the capture. `hint`
  * surfaces a recoverable retry message without ever becoming an error screen.
  */
-import type { SessionSnapshot } from "../session/sessionController";
+
 import { t } from "../i18n";
+import type { SessionSnapshot } from "../session/sessionController";
 
 export function MeetingView({
   output,

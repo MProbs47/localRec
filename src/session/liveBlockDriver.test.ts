@@ -10,14 +10,14 @@
  * header comment for the reality boundary).
  */
 import { describe, expect, it } from "vitest";
-import {
-  LiveBlockDriver,
-  offsetSegments,
-  commitSegments,
-  pruneBuffer,
-  type LiveBlockDriverDeps,
-} from "./liveBlockDriver";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import {
+  commitSegments,
+  LiveBlockDriver,
+  type LiveBlockDriverDeps,
+  offsetSegments,
+  pruneBuffer,
+} from "./liveBlockDriver";
 import type { FinalSegment } from "./recordingCoordinator";
 
 // --- Shared fakes/helpers ----------------------------------------------------

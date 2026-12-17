@@ -5,46 +5,46 @@
  * window, the timers, the recovery offer) and renders the device chrome.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { TranscriptStore } from "./ui/transcriptStore";
-import { RecordButton } from "./ui/RecordButton";
-import { VuMeter } from "./ui/VuMeter";
-import { SessionController } from "./session/sessionController";
-import { SessionStore, type SessionRecord } from "./storage/sessionStore";
-import { findCrashCandidates, recoverSession } from "./storage/recovery";
-import { clearAppShellCache } from "./storage/appShellCache";
-import { WakeLockController, getBrowserWakeLockProvider } from "./runtime/wakeLock";
-import { systemClock, type Clock } from "./runtime/clock";
-import { deleteFallbackArtifacts } from "./output/fileSink";
-import { ModeToggle, type Mode } from "./ui/ModeToggle";
-import { type TranscriptionLanguage } from "./ui/LanguageSelect";
 import { canCaptureSystemAudio } from "./audio/systemAudio";
-import type { PickedAudioFile } from "./input/audioFileSource";
 import { Engine } from "./engine/engine";
-import { RunStatus } from "./ui/RunStatus";
+import { t } from "./i18n";
+import { useLocale } from "./i18n/useLocale";
+import type { PickedAudioFile } from "./input/audioFileSource";
+import { deleteFallbackArtifacts } from "./output/fileSink";
+import { type Clock, systemClock } from "./runtime/clock";
+import { getBrowserWakeLockProvider, WakeLockController } from "./runtime/wakeLock";
 import {
   diarizationProblemOf,
   fatalProblemOf,
   insertProblem,
   lineProblemOf,
+  type Problem,
+  type ProblemCode,
   problemOf,
   withoutCode,
   withoutProblem,
-  type Problem,
-  type ProblemCode,
 } from "./session/problem";
-import { InfoView } from "./ui/InfoView";
-import { LineInJack } from "./ui/LineInJack";
-import { Steps } from "./ui/Steps";
-import { formatTimer } from "./ui/format";
-import { t } from "./i18n";
-import { useLocale } from "./i18n/useLocale";
-import { LocaleSwitch } from "./ui/LocaleSwitch";
+import { SessionController } from "./session/sessionController";
+import { clearAppShellCache } from "./storage/appShellCache";
+import { findCrashCandidates, recoverSession } from "./storage/recovery";
+import { type SessionRecord, SessionStore } from "./storage/sessionStore";
 import { DeviceScreen } from "./ui/DeviceScreen";
 import {
   canRecord as projectCanRecord,
   projectDeviceState,
   showsRestControls,
 } from "./ui/deviceState";
+import { formatTimer } from "./ui/format";
+import { InfoView } from "./ui/InfoView";
+import { type TranscriptionLanguage } from "./ui/LanguageSelect";
+import { LineInJack } from "./ui/LineInJack";
+import { LocaleSwitch } from "./ui/LocaleSwitch";
+import { type Mode, ModeToggle } from "./ui/ModeToggle";
+import { RecordButton } from "./ui/RecordButton";
+import { RunStatus } from "./ui/RunStatus";
+import { Steps } from "./ui/Steps";
+import { TranscriptStore } from "./ui/transcriptStore";
+import { VuMeter } from "./ui/VuMeter";
 import "./ui/theme.css";
 
 // `App.problems.test.tsx` imports `reportPassGaps` through this path.

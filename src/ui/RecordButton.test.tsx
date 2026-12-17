@@ -6,7 +6,7 @@
  * layout); what matters is that the right symbol and the right a11y state
  * render for each mode, and that clicks fire while enabled/disabled.
  */
-import { cleanup, render, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { RecordButton } from "./RecordButton";
 

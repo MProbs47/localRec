@@ -6,10 +6,11 @@
  * surface" the extraction is meant to buy (the recording-session aggregate
  * refactor's brief).
  */
-import { cleanup, render, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { IdleScreen, DownloadingScreen, ImportingScreen, ErrorScreen } from "./FirstRunScreens";
 import { problemOf } from "../session/problem";
+import { DownloadingScreen, ErrorScreen, IdleScreen, ImportingScreen } from "./FirstRunScreens";
+
 afterEach(() => {
   cleanup();
 });

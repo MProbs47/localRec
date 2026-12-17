@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  type OrtWasmEnvLike,
   ortMjsUrl,
   ortWasmUrl,
   pinOrtWasmToLocalAssets,
   resolveOrtNumThreads,
-  type OrtWasmEnvLike,
 } from "./ortWasmPaths";
 
 describe("ortWasmPaths", () => {

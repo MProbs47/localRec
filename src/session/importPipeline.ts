@@ -16,11 +16,12 @@
  * has no mid-call cancellation hook, so it is honoured once per range,
  * before the call starts.
  */
+
+import type { PcmRange } from "../audio/pcmRangeSource";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 import { DEFAULT_OVERLAP_MS, DEFAULT_SAMPLE_RATE } from "./liveBlockDriver";
 import { commitSegments, offsetSegments, overlapTail, withLeadIn } from "./rangeWindowing";
 import type { FinalSegment } from "./recordingCoordinator";
-import type { PcmRange } from "../audio/pcmRangeSource";
-import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 
 /**
  * C2: how close `range.startMs` must land to `tailEndMs` to count as

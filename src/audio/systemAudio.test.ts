@@ -8,11 +8,11 @@ import { describe, expect, it } from "vitest";
 import {
   canCaptureSystemAudio,
   captureSystemAudio,
-  SystemAudioError,
   type DisplayMediaConstraintsLike,
   type MediaStreamLike,
   type MediaStreamTrackLike,
   type SystemAudioDeps,
+  SystemAudioError,
 } from "./systemAudio";
 
 class FakeTrack implements MediaStreamTrackLike {

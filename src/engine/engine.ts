@@ -12,10 +12,10 @@
  * so `EngineDeps` injects the worker factory and Comlink-wrap step.
  */
 import * as Comlink from "comlink";
-import type { WorkerApi, TranscriptMessage } from "../worker/transcription.worker";
-import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 import type { DiarizationWorkerApi } from "../diarization/diarization.worker";
 import { t } from "../i18n";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { TranscriptMessage, WorkerApi } from "../worker/transcription.worker";
 
 export type EngineStatus = "absent" | "downloading" | "ready" | "failed";
 

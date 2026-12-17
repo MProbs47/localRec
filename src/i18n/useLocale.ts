@@ -6,8 +6,8 @@
  * their doc comments).
  */
 import { useSyncExternalStore } from "react";
-import { getLocale, subscribeLocale } from "./locale";
 import type { Locale } from "./locale";
+import { getLocale, subscribeLocale } from "./locale";
 
 /** Reactive read of the active UI locale; re-renders the calling component on every real `setLocale` change. */
 export function useLocale(): Locale {

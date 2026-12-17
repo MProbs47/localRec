@@ -20,19 +20,20 @@
  * DOM at all, so a screen reader only ever hears segments that scrolled
  * through the live region while attached.
  */
+
+import { useVirtualizer } from "@tanstack/react-virtual";
 import {
+  type CSSProperties,
   memo,
   useCallback,
   useEffect,
   useRef,
   useState,
   useSyncExternalStore,
-  type CSSProperties,
 } from "react";
-import { useVirtualizer } from "@tanstack/react-virtual";
 import { t } from "../i18n";
-import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 import type { TranscriptSegment, TranscriptStore } from "./transcriptStore";
+import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
 export interface LiveTranscriptProps {
   /** Store holding the finalized log (R14) — lives outside this component's render path; see `transcriptStore.ts`. */

@@ -8,8 +8,8 @@
  */
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { MeetingRecordingView } from "./MeetingRecordingView";
 import { setLocale } from "../i18n/locale";
+import { MeetingRecordingView } from "./MeetingRecordingView";
 
 afterEach(() => {
   cleanup();

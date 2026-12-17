@@ -12,12 +12,12 @@
  */
 import { describe, expect, it } from "vitest";
 import {
+  type ContainerInfo,
   describeThrown,
   fileExtensionOf,
   formatDiagnosticsReport,
   probeCodecSupport,
   sniffContainer,
-  type ContainerInfo,
 } from "./audioDiagnostics";
 
 // --- byte builders --------------------------------------------------------

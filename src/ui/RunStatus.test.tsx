@@ -15,8 +15,8 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
-import { RunStatus } from "./RunStatus";
 import { problemOf } from "../session/problem";
+import { RunStatus } from "./RunStatus";
 
 afterEach(cleanup);
 

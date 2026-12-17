@@ -8,10 +8,10 @@
  * have no hook equivalent, which is why this is the one class in the tree.
  */
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { buildStamp } from "../diagnostics/build";
+import { formatProblemReport } from "../diagnostics/report";
 import { t } from "../i18n";
 import { problemOf } from "../session/problem";
-import { formatProblemReport } from "../diagnostics/report";
-import { buildStamp } from "../diagnostics/build";
 
 interface ErrorBoundaryProps {
   children: ReactNode;

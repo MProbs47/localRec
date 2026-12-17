@@ -10,12 +10,13 @@
  * Vitest — they are injected, so lifecycle logic is tested with fakes while
  * the hardware edges stay a manual milestone.
  */
-import type { FileSink } from "../output/fileSink";
-import { TxtWriter } from "../output/txtWriter";
-import { SrtWriter } from "../output/srtWriter";
+
 import { AudioWriter } from "../output/audioWriter";
-import type { SessionStore } from "../storage/sessionStore";
+import type { FileSink } from "../output/fileSink";
+import { SrtWriter } from "../output/srtWriter";
+import { TxtWriter } from "../output/txtWriter";
 import type { WakeLockController } from "../runtime/wakeLock";
+import type { SessionStore } from "../storage/sessionStore";
 
 /** One finalized transcript segment (the worker's `final` message) — matches `SegmentRecord` minus the store-owned `sessionId`/`seq`. */
 export interface FinalSegment {

@@ -17,8 +17,8 @@
 // carries the whole derivation; it is not quietly reclassified.
 
 import { describe, expect, it } from "vitest";
-import { canRecord, projectDeviceState, showsRestControls, type DeviceState } from "./deviceState";
 import type { EngineStatus } from "../engine/engine";
+import { canRecord, type DeviceState, projectDeviceState, showsRestControls } from "./deviceState";
 
 type Phase = "idle" | "recording" | "processing" | "finished" | "failed";
 

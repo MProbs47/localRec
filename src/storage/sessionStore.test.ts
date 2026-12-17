@@ -4,7 +4,7 @@
 // against a real IndexedDB implementation, nothing mocked away.
 import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SessionStore, type SegmentRecord } from "./sessionStore";
+import { type SegmentRecord, SessionStore } from "./sessionStore";
 
 // Each test gets its own DB name — fake-indexeddb's registry is shared
 // per-process (module-level, like a real browser profile), so reusing one

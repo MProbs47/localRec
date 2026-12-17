@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it as vitestIt } from "vitest";
 import type { StringKey } from "./index";
-import { de } from "./strings.de";
-import { en } from "./strings.en";
-import { it } from "./strings.it";
-import { fr } from "./strings.fr";
-import { es } from "./strings.es";
 import { t } from "./index";
 import { setLocale } from "./locale";
+import { de } from "./strings.de";
+import { en } from "./strings.en";
+import { es } from "./strings.es";
+import { fr } from "./strings.fr";
+import { it } from "./strings.it";
 
 /**
  * The length guard (KTD13, U4 approach step 5/plan R4): a deterministic test

@@ -1,4 +1,4 @@
-import { SUPPORTED, type Locale } from "./locale";
+import { type Locale, SUPPORTED } from "./locale";
 
 /**
  * `localStorage` persistence for the UI-locale switcher (KTD17, U4 part b).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeFbank, hammingWindow, melFilterbank, applyCmn, WESPEAKER_FBANK } from "./features";
+import { applyCmn, computeFbank, hammingWindow, melFilterbank, WESPEAKER_FBANK } from "./features";
 
 describe("hammingWindow", () => {
   it("matches the symmetric (periodic=false) Hamming both reference implementations use", () => {

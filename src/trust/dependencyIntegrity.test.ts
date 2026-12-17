@@ -8,21 +8,21 @@
  * silently skips when there is none would be worse than no test. See
  * `vite.config.ts`'s `checkReaderIntegrity`.
  */
-import { readdirSync, readFileSync, existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
-  FORBIDDEN_NETWORK_APIS,
-  MODULES_THAT_MENTION_FETCH,
-  MODULES_THAT_SPAWN_WORKERS,
-  READER_PACKAGE,
-  URL_SOURCE_LITERALS,
   checkEmittedReaderChunk,
   checkReaderIsPrecached,
   checkReaderPackage,
+  FORBIDDEN_NETWORK_APIS,
+  MODULES_THAT_MENTION_FETCH,
+  MODULES_THAT_SPAWN_WORKERS,
   moduleName,
+  READER_PACKAGE,
   type ScannedFile,
+  URL_SOURCE_LITERALS,
 } from "./dependencyIntegrity";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");

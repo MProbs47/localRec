@@ -12,10 +12,10 @@
  * (`charCount = totalChars`) with no `setInterval` ticking — the simplest way
  * to assert on the rendered text without fighting real timers.
  */
-import { cleanup, render, act } from "@testing-library/react";
+import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { DemoLoop } from "./DemoLoop";
 import { setLocale } from "../i18n/locale";
+import { DemoLoop } from "./DemoLoop";
 
 function stubMatchMedia(matches: boolean) {
   Object.defineProperty(window, "matchMedia", {

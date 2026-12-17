@@ -9,10 +9,10 @@
  * with no speaker labels at all, same as a plain transcript; and an empty
  * fixture renders without crashing.
  */
-import { cleanup, render, fireEvent, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SpeakerView } from "./SpeakerView";
 import type { AlignedSegment } from "../diarization/align";
+import { SpeakerView } from "./SpeakerView";
 
 afterEach(() => {
   cleanup();

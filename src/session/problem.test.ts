@@ -15,12 +15,12 @@ import {
   insertProblem,
   lineProblemOf,
   PROBLEM_CODES,
+  type Problem,
   problemOf,
   severityFor,
   supersedes,
   withoutCode,
   withoutProblem,
-  type Problem,
 } from "./problem";
 
 function problem(severity: Problem["severity"]): Problem {

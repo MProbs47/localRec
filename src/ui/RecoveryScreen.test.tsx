@@ -3,10 +3,10 @@
  * U8: light smoke test for `RecoveryScreen`, extracted out of the deleted
  * `App.tsx`'s `ScreenContent` `'recovery'` branch.
  */
-import { cleanup, render, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RecoveryScreen } from "./RecoveryScreen";
 import type { SessionRecord } from "../storage/sessionStore";
+import { RecoveryScreen } from "./RecoveryScreen";
 
 afterEach(() => {
   cleanup();

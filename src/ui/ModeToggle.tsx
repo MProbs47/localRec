@@ -15,7 +15,7 @@
  * across the currently-offered options, the conventional roving behavior.
  */
 import type { KeyboardEvent } from "react";
-import { t, type StringKey } from "../i18n";
+import { type StringKey, t } from "../i18n";
 
 export type Mode = "record" | "import" | "meeting";
 

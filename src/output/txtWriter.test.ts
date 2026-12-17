@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { AppendableFile } from "./fileSink";
-import { formatTranscriptText, formatTxtAppend, TxtWriter, type TxtSegment } from "./txtWriter";
+import { formatTranscriptText, formatTxtAppend, type TxtSegment, TxtWriter } from "./txtWriter";
 
 const decoder = new TextDecoder();
 

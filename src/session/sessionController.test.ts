@@ -26,30 +26,30 @@
  * computes it.
  */
 import { describe, expect, it, vi } from "vitest";
-import {
-  SessionController,
-  type SessionControllerDeps,
-  type EngineLike,
-  type TranscriptStoreLike,
-  type CoordinatorLike,
-  type CaptureLike,
-} from "./sessionController";
+import type { LiveCaptureStartOptions } from "../audio/liveCapture";
+import { SystemAudioError } from "../audio/systemAudio";
+import type { FinishDiarizationOptions } from "../diarization/diarize";
+import type { SpeakerTimeline } from "../diarization/types";
+import type { Diarizer } from "../engine/engine";
+import type { FileSink } from "../output/fileSink";
+import { SessionStore } from "../storage/sessionStore";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { TranscriptMessage } from "../worker/transcription.worker";
+import type { PostHocRunDeps, PostHocRunResult } from "./postHocRun";
+import { problemOf } from "./problem";
 import type {
   FinalSegment,
   RecorderStarter,
   RecordingCoordinatorDeps,
 } from "./recordingCoordinator";
-import type { LiveCaptureStartOptions } from "../audio/liveCapture";
-import type { TranscriptMessage } from "../worker/transcription.worker";
-import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
-import type { FileSink } from "../output/fileSink";
-import { SessionStore } from "../storage/sessionStore";
-import { problemOf } from "./problem";
-import type { PostHocRunDeps, PostHocRunResult } from "./postHocRun";
-import { SystemAudioError } from "../audio/systemAudio";
-import type { Diarizer } from "../engine/engine";
-import type { FinishDiarizationOptions } from "../diarization/diarize";
-import type { SpeakerTimeline } from "../diarization/types";
+import {
+  type CaptureLike,
+  type CoordinatorLike,
+  type EngineLike,
+  SessionController,
+  type SessionControllerDeps,
+  type TranscriptStoreLike,
+} from "./sessionController";
 
 // --- A deferred promise, resolved/rejected by hand — the only way to hold a
 // window open (a race, an ordering) with no DOM to drive a second user

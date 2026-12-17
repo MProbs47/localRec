@@ -8,8 +8,8 @@
  * covers how `createRangeTranscriber` actually resolves a deferred segment.
  */
 import { describe, expect, it } from "vitest";
-import { commitSegments, offsetSegments, overlapTail, withLeadIn } from "./rangeWindowing";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import { commitSegments, offsetSegments, overlapTail, withLeadIn } from "./rangeWindowing";
 
 describe("offsetSegments", () => {
   it("turns window-local timestamps into global ones", () => {

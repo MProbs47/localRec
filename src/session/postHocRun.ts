@@ -10,13 +10,13 @@
 import type { PcmRangeSource } from "../audio/pcmRangeSource";
 import type { SpeakerTimeline } from "../diarization/types";
 import { t } from "../i18n";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 import {
   createRangeTranscriber,
   type ImportPhase,
   type ImportPipelineCoordinator,
 } from "./importPipeline";
 import type { FinalSegment } from "./recordingCoordinator";
-import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 
 /**
  * The speaker half of a pass, as this module drives it — the worker's

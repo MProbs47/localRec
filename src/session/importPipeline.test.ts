@@ -7,11 +7,11 @@
  * the ranging changed something it had no business changing.
  */
 import { describe, expect, it, vi } from "vitest";
+import type { PcmRange } from "../audio/pcmRangeSource";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 import { createRangeTranscriber, type ImportPipelineCoordinator } from "./importPipeline";
 import { DEFAULT_SAMPLE_RATE } from "./liveBlockDriver";
-import type { PcmRange } from "../audio/pcmRangeSource";
 import type { FinalSegment } from "./recordingCoordinator";
-import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 
 const RATE = DEFAULT_SAMPLE_RATE;
 

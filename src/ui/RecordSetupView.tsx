@@ -9,8 +9,9 @@
  * and `ImportView`; reuses their `.meeting-view` styling so all three
  * landings read as one device.
  */
-import type { SessionSnapshot } from "../session/sessionController";
+
 import { t } from "../i18n";
+import type { SessionSnapshot } from "../session/sessionController";
 
 export function RecordSetupView({
   output,

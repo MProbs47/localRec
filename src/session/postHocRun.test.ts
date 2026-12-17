@@ -5,11 +5,11 @@
  * that survives any failure.
  */
 import { describe, expect, it, vi } from "vitest";
-import { postHocRun } from "./postHocRun";
-import type { ImportPhase, ImportPipelineCoordinator } from "./importPipeline";
-import { PcmRangeReadError, type PcmRange, type PcmRangeSource } from "../audio/pcmRangeSource";
-import type { FinalSegment } from "./recordingCoordinator";
+import { type PcmRange, PcmRangeReadError, type PcmRangeSource } from "../audio/pcmRangeSource";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { ImportPhase, ImportPipelineCoordinator } from "./importPipeline";
+import { postHocRun } from "./postHocRun";
+import type { FinalSegment } from "./recordingCoordinator";
 
 const RATE = 16_000;
 const FILE = new Blob(["x"]);

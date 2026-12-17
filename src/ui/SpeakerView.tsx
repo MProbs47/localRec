@@ -12,10 +12,10 @@
  * SD-3 fallback: a `speaker === null` turn renders with no name label at
  * all, so an all-`null` transcript reads like a plain, speaker-unaware one.
  */
-import { useState, type ChangeEvent } from "react";
+import { type ChangeEvent, useState } from "react";
 import type { AlignedSegment } from "../diarization/align";
-import { speakerLabel } from "../i18n/speakerLabel";
 import { t } from "../i18n";
+import { speakerLabel } from "../i18n/speakerLabel";
 
 export interface SpeakerViewProps {
   /** The aligned diarization result, already ordered by time (see `align.ts`). */

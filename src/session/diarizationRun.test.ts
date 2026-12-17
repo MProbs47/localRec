@@ -1,4 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
+import type { TimedTextSegment } from "../diarization/align";
+import type { FinishDiarizationOptions } from "../diarization/diarize";
+import type { SpeakerTimeline } from "../diarization/types";
 import {
   DEFAULT_CLUSTER_THRESHOLD,
   diarizationFallback,
@@ -6,9 +9,6 @@ import {
   resolveFinishOptions,
   runDiarization,
 } from "./diarizationRun";
-import type { FinishDiarizationOptions } from "../diarization/diarize";
-import type { TimedTextSegment } from "../diarization/align";
-import type { SpeakerTimeline } from "../diarization/types";
 
 const segments: TimedTextSegment[] = [
   { text: "hallo", startMs: 0, endMs: 1000 },

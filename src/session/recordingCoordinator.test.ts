@@ -6,15 +6,15 @@
  */
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { RecordingCoordinator, type RecorderHandle } from "./recordingCoordinator";
-import { SessionStore } from "../storage/sessionStore";
-import { findCrashCandidates } from "../storage/recovery";
+import type { AppendableFile, FileSink } from "../output/fileSink";
 import {
   WakeLockController,
   type WakeLockProviderLike,
   type WakeLockSentinelLike,
 } from "../runtime/wakeLock";
-import type { AppendableFile, FileSink } from "../output/fileSink";
+import { findCrashCandidates } from "../storage/recovery";
+import { SessionStore } from "../storage/sessionStore";
+import { type RecorderHandle, RecordingCoordinator } from "./recordingCoordinator";
 
 // --- Fakes -----------------------------------------------------------------
 

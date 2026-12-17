@@ -9,8 +9,9 @@
  * run, since `Engine`'s handle is a single long-lived object shared by both
  * paths and a token stored there would be overwritten by the newer run.
  */
-import type { Diarizer } from "../engine/engine";
+
 import type { FinishDiarizationOptions } from "../diarization/diarize";
+import type { Diarizer } from "../engine/engine";
 import type { RangeDiarizationConsumer } from "./postHocRun";
 
 export interface RangeDiarizationConsumerOptions {

@@ -1,16 +1,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { AudioDecodeError } from "../diarization/audioDecode";
 import {
+  type AudioTrackLike,
   createScanProgressListener,
   DIAGNOSTIC_HEAD_BYTES,
   MAX_DURATION_SEC,
-  openFileRangeSource,
-  sniffContainerHead,
-  type AudioTrackLike,
   type MediaInputLike,
   type OpenFileRangeSourceOptions,
+  openFileRangeSource,
+  sniffContainerHead,
 } from "./fileRangeReader";
-import { TARGET_SAMPLE_RATE, type DecodedSampleLike, type PcmRange } from "./pcmRangeSource";
+import { type DecodedSampleLike, type PcmRange, TARGET_SAMPLE_RATE } from "./pcmRangeSource";
 
 /** An mp4 head: `....ftypisom`, enough for the sniffer to name the container. */
 function mp4Head(totalBytes: number): Uint8Array {

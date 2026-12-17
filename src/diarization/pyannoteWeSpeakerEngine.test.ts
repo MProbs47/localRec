@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { PyannoteWeSpeakerEngine, type DiarizationModelLoaders } from "./pyannoteWeSpeakerEngine";
 import type { EmbedderLike } from "./embedding";
+import { type DiarizationModelLoaders, PyannoteWeSpeakerEngine } from "./pyannoteWeSpeakerEngine";
 
 const fakeEmbedder: EmbedderLike = {
   async embed() {

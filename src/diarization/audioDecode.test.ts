@@ -8,10 +8,10 @@
  */
 import { describe, expect, it } from "vitest";
 import {
-  AudioDecodeError,
   AUDIO_DECODE_CODE_DESCRIPTIONS,
-  TARGET_SAMPLE_RATE,
+  AudioDecodeError,
   type AudioDecodeErrorCode,
+  TARGET_SAMPLE_RATE,
 } from "./audioDecode";
 
 const ALL_CODES: AudioDecodeErrorCode[] = [

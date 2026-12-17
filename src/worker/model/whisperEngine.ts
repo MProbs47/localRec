@@ -23,18 +23,18 @@
  * on target hardware.
  */
 import {
-  pipeline,
+  type AutomaticSpeechRecognitionOutput,
   type DataType,
   type ProgressCallback,
-  type AutomaticSpeechRecognitionOutput,
+  pipeline,
 } from "@huggingface/transformers";
+import { createProgressAggregator } from "./progress";
 import type {
   LoadProgressCallback,
   TranscribeOptions,
   TranscriptionEngine,
   TranscriptSegment,
 } from "./transcriptionEngine";
-import { createProgressAggregator } from "./progress";
 
 export const MODEL_ID = "onnx-community/whisper-large-v3-turbo";
 

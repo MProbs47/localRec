@@ -34,15 +34,16 @@
  * classes, same shape) — this file needs its own harness because it drives
  * its own `Clock`, not the shared `silentClock`.
  */
+
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import App, { type AppProps } from "./App";
-import type { Clock } from "./runtime/clock";
 import { Engine } from "./engine/engine";
-import { runDiarization } from "./session/diarizationRun";
+import type { Clock } from "./runtime/clock";
 import type { DiarizationRunResult } from "./session/diarizationRun";
+import { runDiarization } from "./session/diarizationRun";
 
 vi.mock("./engine/engine", () => {
   class Engine {

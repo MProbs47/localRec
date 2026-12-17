@@ -4,9 +4,9 @@
 // and its never-throws contract run for real against them.
 import { describe, expect, it } from "vitest";
 import {
+  type CacheStorageLike,
   clearAppShellCache,
   KEPT_CACHE_NAMES,
-  type CacheStorageLike,
   type ServiceWorkerContainerLike,
 } from "./appShellCache";
 

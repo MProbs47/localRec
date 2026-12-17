@@ -5,8 +5,8 @@
 // and a fake diarization api. Mirrors `liveCapture.test.ts`'s fake-structural-
 // interface pattern one layer up.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { Engine, type EngineDeps, type WorkerLike } from "./engine";
 import type { TranscriptMessage } from "../worker/transcription.worker";
+import { Engine, type EngineDeps, type WorkerLike } from "./engine";
 
 /** A fake `WorkerLike` that captures its `message`/`error` listeners so a test can drive them directly (simulating the worker's raw `postMessage`, resp. a worker crash). */
 function fakeWorker(): WorkerLike & {

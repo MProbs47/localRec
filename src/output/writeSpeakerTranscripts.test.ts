@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { writeSpeakerTranscripts } from "./writeSpeakerTranscripts";
-import { formatTranscriptTextWithSpeakers, formatSrtWithSpeakers } from "./speakerTranscript";
 import type { AlignedSegment } from "../diarization/align";
 import type { AppendableFile, FileSink } from "./fileSink";
+import { formatSrtWithSpeakers, formatTranscriptTextWithSpeakers } from "./speakerTranscript";
+import { writeSpeakerTranscripts } from "./writeSpeakerTranscripts";
 
 // --- Fakes -------------------------------------------------------------
 // In-memory FileSink: openFile() records the requested name and returns an

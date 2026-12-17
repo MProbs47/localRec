@@ -14,10 +14,11 @@
 // `onnxruntime-web`'s `package.json` "exports" map only publishes these two
 // files at top-level subpaths (no `dist/` prefix) — a `dist/...` specifier
 // 404s under Node's exports resolution (which Vite/Vitest enforce).
-import ortWasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
-import ortMjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
 
-export { ortWasmUrl, ortMjsUrl };
+import ortMjsUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url";
+import ortWasmUrl from "onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url";
+
+export { ortMjsUrl, ortWasmUrl };
 
 /**
  * The exact shape this file needs to write to — narrower than ort's own

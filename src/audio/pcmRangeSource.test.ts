@@ -1,13 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_RANGE_LENGTH_SEC,
+  type DecodedSampleLike,
+  type PcmRange,
   PcmRangeReadError,
   rangeCountFor,
   readPcmRanges,
   roundToSegmentationWindow,
   TARGET_SAMPLE_RATE,
-  type DecodedSampleLike,
-  type PcmRange,
 } from "./pcmRangeSource";
 
 /**

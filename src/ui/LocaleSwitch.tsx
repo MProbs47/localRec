@@ -12,10 +12,10 @@
  * `en`'s flag is England's St George's Cross, not the Union Jack: the label
  * is "English" (a language), not "United Kingdom" (a state).
  */
-import { setLocale, t, type Locale } from "../i18n";
-import { useLocale } from "../i18n/useLocale";
+import { type Locale, setLocale, t } from "../i18n";
 import { SUPPORTED } from "../i18n/locale";
 import { writeStoredLocale } from "../i18n/localeStorage";
+import { useLocale } from "../i18n/useLocale";
 
 /**
  * One shared `viewBox` (3∶2, matching every other flag) so no case needs

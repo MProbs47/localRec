@@ -21,9 +21,9 @@
  */
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { MobileView } from "./MobileView";
-import { de } from "../i18n/strings.de";
 import { setLocale } from "../i18n/locale";
+import { de } from "../i18n/strings.de";
+import { MobileView } from "./MobileView";
 
 function stubMatchMedia(matches: boolean) {
   Object.defineProperty(window, "matchMedia", {

@@ -1,15 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
-import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
+import { defineConfig, type Plugin } from "vite";
 import { VitePWA, type VitePWAOptions } from "vite-plugin-pwa";
 import { CSP_HEADER_STRING } from "./src/trust/csp";
 import {
-  READER_PACKAGE,
   checkEmittedReaderChunk,
   checkReaderIsPrecached,
   checkReaderPackage,
+  READER_PACKAGE,
   type ScannedFile,
 } from "./src/trust/dependencyIntegrity";
 

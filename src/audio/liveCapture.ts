@@ -12,8 +12,9 @@
  * Vitest, so the real Web Audio graph stays a manual milestone and this
  * module's wiring/feed/teardown ordering is exercised against fakes.
  */
+
+import { type AudioContextLike, type AudioNodeLike, connectMixedSources } from "./mixStreams";
 import { RingBuffer } from "./ringBuffer";
-import { connectMixedSources, type AudioContextLike, type AudioNodeLike } from "./mixStreams";
 
 /** 5s of backpressure margin (R14) — a stalled read loop loses old audio, not memory. */
 export const RING_BUFFER_CAPACITY_SAMPLES = 16_000 * 5;

@@ -12,10 +12,10 @@
  * `DEFAULT_BASE_NAME` and `src/output/fileSink.ts`'s `DEFAULT_BASE_NAME`,
  * not guessed.
  */
-import { cleanup, render, fireEvent, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { InfoView } from "./InfoView";
 import { setLocale } from "../i18n/locale";
+import { InfoView } from "./InfoView";
 
 // The suite is pinned to German by default (`vitest.setup.ts`); any test here
 // that moves the locale must restore it, or state leaks into the NEXT test

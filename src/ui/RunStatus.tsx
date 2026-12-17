@@ -15,10 +15,11 @@
  * decided upstream by `App.tsx`'s `insertProblem` — `RunStatus` itself has no
  * precedence logic, only rendering.
  */
-import type { Problem } from "../session/problem";
-import { formatProblemReport } from "../diagnostics/report";
+
 import { buildStamp } from "../diagnostics/build";
-import { t, type StringKey } from "../i18n";
+import { formatProblemReport } from "../diagnostics/report";
+import { type StringKey, t } from "../i18n";
+import type { Problem } from "../session/problem";
 import { CopyReportButton } from "./CopyReportButton";
 
 export function RunStatus({

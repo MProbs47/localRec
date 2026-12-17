@@ -4,8 +4,8 @@ import {
   formatSrt,
   formatSrtCue,
   formatSrtTimestamp,
-  SrtWriter,
   type SrtSegment,
+  SrtWriter,
 } from "./srtWriter";
 
 const decoder = new TextDecoder();

@@ -11,8 +11,9 @@
  * smoothness — that is the plan's declared manual milestone, not something
  * jsdom can prove.
  */
-import { act } from "react";
+
 import { cleanup, render } from "@testing-library/react";
+import { act } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { LiveTranscript } from "./LiveTranscript";
 import { TranscriptStore } from "./transcriptStore";

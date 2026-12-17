@@ -19,10 +19,10 @@ import "@fontsource/jetbrains-mono/latin-ext-400.css";
 import "@fontsource/jetbrains-mono/latin-500.css";
 import "@fontsource/jetbrains-mono/latin-ext-500.css";
 import App from "./App";
-import { ErrorBoundary } from "./ui/ErrorBoundary";
-import { MobileView } from "./ui/MobileView";
 import { getLocale, resolveLocale, setLocale, subscribeLocale } from "./i18n";
 import { readStoredLocale } from "./i18n/localeStorage";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { MobileView } from "./ui/MobileView";
 
 // U3/KTD15 + U4/KTD17: resolve the UI locale once at startup — a stored
 // choice from an earlier `LocaleSwitch` click wins first (R2's override),

@@ -9,7 +9,7 @@
  * SD-3: any failure resolves to `diarized: false` with every segment's
  * speaker `null` (the plain transcript, unchanged), never a throw.
  */
-import { alignTranscript, type AlignedSegment, type TimedTextSegment } from "../diarization/align";
+import { type AlignedSegment, alignTranscript, type TimedTextSegment } from "../diarization/align";
 import type { ClusterOptions } from "../diarization/clustering";
 import type { FinishDiarizationOptions } from "../diarization/diarize";
 import type { SpeakerTimeline } from "../diarization/types";

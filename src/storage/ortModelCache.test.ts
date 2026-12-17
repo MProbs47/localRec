@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   fetchOrtModelCached,
-  ORT_MODEL_CACHE_NAME,
   type ModelCacheLike,
   type ModelCacheStorageLike,
   type ModelFetchLike,
   type ModelResponseLike,
+  ORT_MODEL_CACHE_NAME,
 } from "./ortModelCache";
 
 // --- Fakes -----------------------------------------------------------------

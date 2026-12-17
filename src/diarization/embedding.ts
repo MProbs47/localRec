@@ -9,7 +9,7 @@
  * not the classic WeSpeaker `feats`/`embs` — hardcoding either would produce
  * a runtime "missing in feeds" error that SD-3-skips diarization silently.
  */
-import { computeFbank, WESPEAKER_FBANK, type FbankConfig } from "./features";
+import { computeFbank, type FbankConfig, WESPEAKER_FBANK } from "./features";
 
 /** onnx-community mirror of the WeSpeaker r-vector model (CC-BY-4.0, non-gated). */
 export const WESPEAKER_MODEL_ID = "onnx-community/wespeaker-voxceleb-resnet34-LM";

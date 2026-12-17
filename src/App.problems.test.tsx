@@ -16,20 +16,21 @@
  * suite, so every expected string below is the German `problem.*`/`error.*`/
  * `runStatus.*` table entry, read as an independent oracle.
  */
+
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import App, { type AppProps, reportPassGaps } from "./App";
-import type { Clock } from "./runtime/clock";
-import { Engine } from "./engine/engine";
 import { LiveCapture } from "./audio/liveCapture";
+import { AudioDecodeError } from "./diarization/audioDecode";
+import { Engine } from "./engine/engine";
+import type { Clock } from "./runtime/clock";
+import { runDiarization } from "./session/diarizationRun";
+import { postHocRun } from "./session/postHocRun";
+import type { Problem } from "./session/problem";
 import { RecordingCoordinator } from "./session/recordingCoordinator";
 import { findCrashCandidates } from "./storage/recovery";
-import { postHocRun } from "./session/postHocRun";
-import { runDiarization } from "./session/diarizationRun";
-import { AudioDecodeError } from "./diarization/audioDecode";
-import type { Problem } from "./session/problem";
 
 // ---------------------------------------------------------------------------
 // Mocks — same shape as App.test.tsx's, trimmed to what these scenarios need.

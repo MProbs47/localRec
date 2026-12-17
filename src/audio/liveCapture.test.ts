@@ -9,10 +9,10 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   LiveCapture,
-  RING_BUFFER_CAPACITY_SAMPLES,
   type LiveCaptureAudioContextLike,
   type LiveCaptureDeps,
   type MicMonitorNodeLike,
+  RING_BUFFER_CAPACITY_SAMPLES,
   type WorkletMessage,
   type WorkletNodeLike,
 } from "./liveCapture";

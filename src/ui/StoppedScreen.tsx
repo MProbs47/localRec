@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
+import { t } from "../i18n";
 import type { Problem } from "../session/problem";
 import type { SessionSnapshot } from "../session/sessionController";
-import { t } from "../i18n";
-import { LiveTranscript } from "./LiveTranscript";
 import { formatElapsedShort } from "./format";
+import { LiveTranscript } from "./LiveTranscript";
 import { RecordingDots } from "./RecordingDots";
 import { SpeakerView } from "./SpeakerView";
 import type { TranscriptStore } from "./transcriptStore";

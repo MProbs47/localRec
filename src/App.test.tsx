@@ -43,8 +43,9 @@
  * `unhandledRejection`-listener swap this requires, which touches nothing in
  * `src/`.
  */
+
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act, StrictMode } from "react";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // `vitest.setup.ts` already imports this at runtime for every test file, but
 // `tsconfig.test.json` isn't aware of that side-loaded setup file (it isn't
@@ -52,19 +53,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // (`toBeDisabled`, ...) needs its own explicit import here for `tsc` to see it.
 import "@testing-library/jest-dom/vitest";
 import App, { type AppProps } from "./App";
-import type { Clock } from "./runtime/clock";
-import { Engine } from "./engine/engine";
 import { LiveCapture } from "./audio/liveCapture";
+import { Engine } from "./engine/engine";
+import { setLocale } from "./i18n/locale";
+import { createFileSink, deleteFallbackArtifacts } from "./output/fileSink";
+import { writeSpeakerTranscripts } from "./output/writeSpeakerTranscripts";
+import type { Clock } from "./runtime/clock";
+import type { DiarizationRunResult } from "./session/diarizationRun";
+import { runDiarization } from "./session/diarizationRun";
+import { postHocRun } from "./session/postHocRun";
 import { RecordingCoordinator } from "./session/recordingCoordinator";
 import { findCrashCandidates, recoverSession } from "./storage/recovery";
-import { SessionStore, type SessionRecord } from "./storage/sessionStore";
-import { postHocRun } from "./session/postHocRun";
-import { runDiarization } from "./session/diarizationRun";
-import type { DiarizationRunResult } from "./session/diarizationRun";
-import { writeSpeakerTranscripts } from "./output/writeSpeakerTranscripts";
-import { createFileSink, deleteFallbackArtifacts } from "./output/fileSink";
+import { type SessionRecord, SessionStore } from "./storage/sessionStore";
 import { TranscriptStore } from "./ui/transcriptStore";
-import { setLocale } from "./i18n/locale";
 
 // ---------------------------------------------------------------------------
 // Mocks. App does `new Engine()` / `new LiveCapture()` / `new

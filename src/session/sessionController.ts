@@ -6,47 +6,48 @@
  * rejected rather than counted into the current one. Only a `Problem` and a
  * `SessionSnapshot` cross out to the UI; nothing is ever written back in.
  */
-import type { FallbackSink, FileSink, FileSystemAccessSink } from "../output/fileSink";
-import { createFileSink } from "../output/fileSink";
-import {
-  RecordingCoordinator,
-  type FinalSegment,
-  type RecorderHandle,
-  type RecorderStarter,
-  type RecordingCoordinatorDeps,
-} from "./recordingCoordinator";
+
+import { openProductionRangeSource } from "../audio/fileRangeReader";
 import { LiveCapture, type LiveCaptureStartOptions } from "../audio/liveCapture";
+import type { PcmRangeSource } from "../audio/pcmRangeSource";
 import { startOpusRecorder } from "../audio/recorder";
 import { captureSystemAudio, SystemAudioError } from "../audio/systemAudio";
-import { openProductionRangeSource } from "../audio/fileRangeReader";
-import type { PcmRangeSource } from "../audio/pcmRangeSource";
-import { AudioDecodeError } from "../diarization/audioDecode";
 import type { AlignedSegment, TimedTextSegment } from "../diarization/align";
+import { AudioDecodeError } from "../diarization/audioDecode";
 import type { Diarizer } from "../engine/engine";
+import type { FallbackSink, FileSink, FileSystemAccessSink } from "../output/fileSink";
+import { createFileSink } from "../output/fileSink";
 import { writeSpeakerTranscripts } from "../output/writeSpeakerTranscripts";
+import type { WakeLockController } from "../runtime/wakeLock";
+import type { SessionStore } from "../storage/sessionStore";
+// Type-only: the language is only passed through to `Engine`, so no UI value
+// or bundle-graph dependency crosses here.
+import type { TranscriptionLanguage } from "../ui/LanguageSelect";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { TranscriptMessage } from "../worker/transcription.worker";
 import {
-  postHocRun,
-  type PostHocRunDeps,
-  type PostHocRunResult,
-  type RangeDiarizationConsumer,
-} from "./postHocRun";
-import { createRangeDiarizationConsumer } from "./rangeDiarizationConsumer";
-import {
+  type DiarizationRunResult,
   diarizationFallback,
   diarizationResult,
   resolveFinishOptions,
   runDiarization,
-  type DiarizationRunResult,
 } from "./diarizationRun";
 import type { ImportPhase } from "./importPipeline";
-import type { TranscriptMessage } from "../worker/transcription.worker";
-import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
-import type { SessionStore } from "../storage/sessionStore";
-import type { WakeLockController } from "../runtime/wakeLock";
-// Type-only: the language is only passed through to `Engine`, so no UI value
-// or bundle-graph dependency crosses here.
-import type { TranscriptionLanguage } from "../ui/LanguageSelect";
-import { problemOf, type Problem, type ProblemCode } from "./problem";
+import {
+  type PostHocRunDeps,
+  type PostHocRunResult,
+  postHocRun,
+  type RangeDiarizationConsumer,
+} from "./postHocRun";
+import { type Problem, type ProblemCode, problemOf } from "./problem";
+import { createRangeDiarizationConsumer } from "./rangeDiarizationConsumer";
+import {
+  type FinalSegment,
+  type RecorderHandle,
+  type RecorderStarter,
+  RecordingCoordinator,
+  type RecordingCoordinatorDeps,
+} from "./recordingCoordinator";
 
 /** Says a pass's coverage gaps out loud once, at the end. Shared by both post-hoc passes; a failed range is reported last, winning the one-message channel. */
 export function reportPassGaps(

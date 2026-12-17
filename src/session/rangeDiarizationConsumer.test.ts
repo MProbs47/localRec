@@ -7,8 +7,8 @@
  * stop.
  */
 import { describe, expect, it, vi } from "vitest";
-import { createRangeDiarizationConsumer } from "./rangeDiarizationConsumer";
 import type { Diarizer } from "../engine/engine";
+import { createRangeDiarizationConsumer } from "./rangeDiarizationConsumer";
 
 const FINISH_OPTIONS = { clustering: { mode: "auto" as const, distanceThreshold: 0.5 } };
 

@@ -26,6 +26,12 @@
  *  3. WeSpeaker runs on the WASM EP (WebGPU op coverage for ResNet34
  *     conv/bn is weaker — matches the app's WASM-fallback posture).
  */
+
+import {
+  AutoModelForAudioFrameClassification,
+  AutoProcessor,
+  type ProgressCallback,
+} from "@huggingface/transformers";
 import * as Comlink from "comlink";
 // MUST stay `onnxruntime-web/webgpu` — the exact specifier transformers.js'
 // `backends/onnx.js` imports. A bare `onnxruntime-web` resolves to a DIFFERENT
@@ -38,34 +44,29 @@ import * as Comlink from "comlink";
 // surface (`InferenceSession`, `Tensor`, `env`) and register the identical
 // backends (cpu/wasm/webgpu/webnn), so this costs nothing here.
 import * as ort from "onnxruntime-web/webgpu";
-import {
-  AutoModelForAudioFrameClassification,
-  AutoProcessor,
-  type ProgressCallback,
-} from "@huggingface/transformers";
-import { PyannoteWeSpeakerEngine } from "./pyannoteWeSpeakerEngine";
-import {
-  PYANNOTE_SEGMENTATION_MODEL_ID,
-  PYANNOTE_SEGMENTATION_MODEL_REVISION,
-  type RawSpeechRegion,
-} from "./segmentation";
-import {
-  WeSpeakerEmbedder,
-  WESPEAKER_MODEL_ID,
-  WESPEAKER_MODEL_REVISION,
-  type OrtSessionLike,
-  type OrtTensorLike,
-} from "./embedding";
+import { buildHfResolveUrl } from "../storage/modelCache";
+import { fetchOrtModelCached } from "../storage/ortModelCache";
+import { pinOrtWasmToLocalAssets, resolveOrtNumThreads } from "../worker/model/ortWasmPaths";
 import {
   createRangedDiarizer,
   type FinishDiarizationOptions,
   type RangedDiarizerOptions,
 } from "./diarize";
+import {
+  type OrtSessionLike,
+  type OrtTensorLike,
+  WESPEAKER_MODEL_ID,
+  WESPEAKER_MODEL_REVISION,
+  WeSpeakerEmbedder,
+} from "./embedding";
+import { PyannoteWeSpeakerEngine } from "./pyannoteWeSpeakerEngine";
 import { createRunTokenGate, type DiarizationRunToken } from "./runToken";
+import {
+  PYANNOTE_SEGMENTATION_MODEL_ID,
+  PYANNOTE_SEGMENTATION_MODEL_REVISION,
+  type RawSpeechRegion,
+} from "./segmentation";
 import type { SpeakerTimeline } from "./types";
-import { buildHfResolveUrl } from "../storage/modelCache";
-import { fetchOrtModelCached } from "../storage/ortModelCache";
-import { pinOrtWasmToLocalAssets, resolveOrtNumThreads } from "../worker/model/ortWasmPaths";
 
 // Privacy fix (see `ortWasmPaths.ts`'s header): the import above uses
 // transformers.js' own specifier, so `ort.env.wasm` here IS the object its

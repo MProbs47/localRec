@@ -21,13 +21,14 @@
  * `findCrashCandidates`, so the lookup can be made to resolve at a chosen
  * moment instead of during mount.
  */
+
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
-import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import App, { type AppProps } from "./App";
-import type { Clock } from "./runtime/clock";
 import { Engine } from "./engine/engine";
+import type { Clock } from "./runtime/clock";
 import { findCrashCandidates } from "./storage/recovery";
 import type { SessionRecord } from "./storage/sessionStore";
 

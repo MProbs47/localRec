@@ -13,7 +13,7 @@
  * no whole-recording entry point — a whole file is simply a run with one
  * range, which is what keeps the two from drifting.
  */
-import { clusterWithDurationGuard, type ClusterOptions } from "./clustering";
+import { type ClusterOptions, clusterWithDurationGuard } from "./clustering";
 import type { DiarizationEngine } from "./DiarizationEngine";
 import type { SpeakerTimeline, SpeakerTurn } from "./types";
 

@@ -7,9 +7,9 @@
 // documented manual milestone.
 import { describe, expect, it } from "vitest";
 import {
-  connectMixedSources,
   type AudioContextLike,
   type AudioNodeLike,
+  connectMixedSources,
   type MediaStreamAudioDestinationNodeLike,
   type MediaStreamAudioSourceNodeLike,
 } from "./mixStreams";

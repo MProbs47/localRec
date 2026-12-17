@@ -12,13 +12,13 @@
  * folder is already set, the file click alone starts the run.
  */
 import { useCallback, useState } from "react";
+import { t } from "../i18n";
 import {
-  pickAudioFile,
   type AudioFileSourceDeps,
   type PickedAudioFile,
+  pickAudioFile,
 } from "../input/audioFileSource";
 import type { SessionSnapshot } from "../session/sessionController";
-import { t } from "../i18n";
 
 export interface ImportViewProps {
   /** Called once a file is actually picked (never on cancel) — hands the Blob to `App`. */

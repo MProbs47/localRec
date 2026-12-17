@@ -6,13 +6,13 @@
 // real against these fakes — nothing about *that* logic is mocked away.
 import { describe, expect, it } from "vitest";
 import {
-  hasShowOpenFilePicker,
-  IMPORT_ACCEPT,
-  pickAudioFile,
   type AudioFileSourceEnvLike,
   type FileInputLike,
   type FileSystemFileHandleLike,
+  hasShowOpenFilePicker,
+  IMPORT_ACCEPT,
   type PickedFileLike,
+  pickAudioFile,
 } from "./audioFileSource";
 
 function makeFile(name: string, contents = "audio-bytes", type = "audio/wav"): PickedFileLike {

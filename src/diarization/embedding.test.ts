@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  WeSpeakerEmbedder,
-  WESPEAKER_EMBEDDING_DIM,
   type OrtSessionLike,
   type OrtTensorLike,
+  WESPEAKER_EMBEDDING_DIM,
+  WeSpeakerEmbedder,
 } from "./embedding";
 
 const tensor = (data: Float32Array, dims: number[]): OrtTensorLike => ({ data, dims });

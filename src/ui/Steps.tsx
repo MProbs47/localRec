@@ -1,7 +1,7 @@
-import type { DeviceState } from "./deviceState";
 import { t } from "../i18n";
-import type { Mode } from "./ModeToggle";
 import type { SessionSnapshot } from "../session/sessionController";
+import type { DeviceState } from "./deviceState";
+import type { Mode } from "./ModeToggle";
 
 interface StepsProps {
   deviceState: DeviceState;

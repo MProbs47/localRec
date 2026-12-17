@@ -13,8 +13,8 @@
 // hand-rolled mock of `SessionStore`.
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { SessionStore, type SegmentRecord } from "./sessionStore";
 import { findCrashCandidates, recoverSession } from "./recovery";
+import { type SegmentRecord, SessionStore } from "./sessionStore";
 
 let dbCounter = 0;
 function freshStore() {

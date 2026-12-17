@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { formatTranscriptTextWithSpeakers, formatSrtWithSpeakers } from "./speakerTranscript";
-import { formatTranscriptText } from "./txtWriter";
-import { formatSrt } from "./srtWriter";
 import type { AlignedSegment } from "../diarization/align";
+import { formatSrtWithSpeakers, formatTranscriptTextWithSpeakers } from "./speakerTranscript";
+import { formatSrt } from "./srtWriter";
+import { formatTranscriptText } from "./txtWriter";
 
 const seg = (
   text: string,

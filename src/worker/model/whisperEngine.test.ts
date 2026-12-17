@@ -1,12 +1,12 @@
-import { describe, expect, it } from "vitest";
 import type { AutomaticSpeechRecognitionOutput } from "@huggingface/transformers";
+import { describe, expect, it } from "vitest";
 import {
+  type AsrPipelineLike,
+  type CreateAsrPipeline,
   DTYPE_CONFIG,
   MAX_CHUNK_LENGTH_S,
   WHISPER_MODEL_REVISION,
   WhisperEngine,
-  type AsrPipelineLike,
-  type CreateAsrPipeline,
 } from "./whisperEngine";
 
 // Manual milestone (per plan U1/U8): real WebGPU model load, warm-up, and

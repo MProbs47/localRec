@@ -4,7 +4,7 @@
  * presentational component — no worker/audio — so this is a plain render
  * test in the same style as `RecordButton.test.tsx`.
  */
-import { cleanup, render, fireEvent } from "@testing-library/react";
+import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ModeToggle } from "./ModeToggle";
 

@@ -12,7 +12,7 @@
  * One shared value lives in App (session-wide, deliberately NOT reset per
  * recording).
  */
-import { t, type StringKey } from "../i18n";
+import { type StringKey, t } from "../i18n";
 
 export type TranscriptionLanguage = "de" | "en" | "it" | "fr" | "es";
 

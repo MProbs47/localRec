@@ -17,16 +17,17 @@
  * cast once; `Comlink.expose()` gets its own separate cast to
  * `Comlink.Endpoint` so the two `postMessage` shapes never fight each other.
  */
-import * as Comlink from "comlink";
+
 import { env } from "@huggingface/transformers";
-import { WhisperEngine } from "./model/whisperEngine";
+import * as Comlink from "comlink";
+import { LiveBlockDriver } from "../session/liveBlockDriver";
+import { pinOrtWasmToLocalAssets } from "./model/ortWasmPaths";
 import type {
   LoadProgressCallback,
   TranscriptionEngine,
   TranscriptSegment,
 } from "./model/transcriptionEngine";
-import { LiveBlockDriver } from "../session/liveBlockDriver";
-import { pinOrtWasmToLocalAssets } from "./model/ortWasmPaths";
+import { WhisperEngine } from "./model/whisperEngine";
 
 // S1 privacy fix: transformers.js' onnx.js backend defaults `wasmPaths` to a
 // cdn.jsdelivr.net URL at import time (see `ortWasmPaths.ts`'s header). Pin it

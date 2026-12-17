@@ -9,9 +9,9 @@
  */
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { RecordSetupView } from "./RecordSetupView";
 import { setLocale } from "../i18n/locale";
 import type { SessionSnapshot } from "../session/sessionController";
+import { RecordSetupView } from "./RecordSetupView";
 
 afterEach(() => {
   cleanup();
