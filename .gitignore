@@ -29,8 +29,7 @@ logs/
 *.log
 
 # Local agent tooling stays out; only shared settings and agent definitions are versioned.
-# `.claude/*` rather than `.claude/`: git does not descend into an excluded directory,
-# so the exceptions below would never apply.
+# `.claude/*`, not `.claude/`: git skips excluded directories, so the exceptions would not apply.
 .claude/*
 !.claude/settings.json
 !.claude/agents/
