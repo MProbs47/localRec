@@ -13,7 +13,7 @@
 # are free, and so are files that belong to no block, such as tests.
 
 [blocks]
-app           = ["frontend/src/App.tsx", "frontend/src/main.tsx"]
+app           = ["frontend/src/App.tsx", "frontend/src/main.tsx", "frontend/src/App.clock.test.tsx", "frontend/src/App.problems.test.tsx", "frontend/src/App.recovery.test.tsx", "frontend/src/App.test.tsx"]
 ui            = ["frontend/src/ui"]
 entry         = ["frontend/src/worker/transcription.worker.ts", "frontend/src/diarization/diarization.worker.ts"]
 session       = ["frontend/src/session"]

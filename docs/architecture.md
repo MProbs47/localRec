@@ -74,7 +74,7 @@ Fifteen blocks, one per folder of the frontend source, except where noted. Which
 
 **Layering.** Main thread: app, then ui, then session, then engine, output, audio and the leaves. Worker threads: entry, then session, diarization, transcription and storage. Leaves (audio, i18n, storage, runtime, input, transcription) import nothing; nothing imports entry, ui or app, except app importing ui.
 
-**Known departures.** The architecture check reports 23 violations today (12 in production code, 11 in tests), found by running it against this table. The owner decided not to allow any of them: each of nine moves is a ticket that removes it, and until those are done the check is expected to fail. No shared "domain" block exists; a type lives with its owner.
+**Known departures.** The architecture check reports 25 violations today (14 in production code, 11 in tests), found by running it against this table. The owner decided not to allow any of them: each group of violations is a ticket that removes it, and until those are done the check is expected to fail. No shared "domain" block exists; a type lives with its owner.
 
 ## 6. Runtime view
 
@@ -88,10 +88,10 @@ Static files on Cloudflare Pages, built by the frontend build; security headers 
 
 - **Data model**: Recording Session, Segment, Transcript, Session Record, Speaker Timeline, Export; defined in `CONTEXT.md`.
 - **Problem channel**: every run- or app-scoped fault goes through one channel with a stable `code` and a severity. Fatal ends the Run; a failing Range becomes a Gap and the Run goes on (R19); persistence failures are `degraded` and never silent (R22).
-- **Diagnostics Journal**: bounded (200), in-memory, appears only in the copied report, never holds transcript text, audio or file names. See [ADR-0002](adr/0002-diagnostics-journal.md) and `docs/specs/diagnostics-journal.md`.
+- **Diagnostics Journal**: bounded (200), in-memory, appears only in the copied report, never holds transcript text, audio or file names. See [ADR-0002](adr/0002-diagnostics-journal.md).
 - **Privacy of the report**: the report is copied by the user, who decides whether to share it; it carries counts and codes, not content.
 - **i18n boundary**: user-facing text comes from the i18n block; the trust block guards the boundary.
-- **Worker boundary**: Comlink for calls, plus raw messages for transcription results and journal entries. Code in the session block that runs inside a worker stays DOM-free; today that is a convention, not a check.
+- **Worker boundary**: Comlink for calls, plus one raw message type for transcription results; worker-side journal messages are planned ([ADR-0002](adr/0002-diagnostics-journal.md)). Code in the session block that runs inside a worker stays DOM-free; today that is a convention, not a check.
 - **Graceful degradation**: a failing optional feature, such as speaker identification, falls back to the plain transcript (SD-3).
 - **Test strategy**: Vitest tests sit beside their code and count toward the architecture check. Browser APIs are wrapped behind narrow injectable interfaces and tested against fakes; WebGPU, microphone and OPFS remain hand tests (Reality boundary).
 
@@ -109,7 +109,7 @@ Not needed; the quality goals are in section 1.
 
 - `just check` is not yet green. Known kinds of finding: the architecture violations above, lint findings (the `noConsole` rule until the journal work is finished), and shape limits. The count is not measured here.
 - Hotspot files: two diarization files carry a recorded exception for exceeding the line limit, and the comment share of some files is above the limit.
-- Mutation testing is blocked by the incompatibility between TypeScript 7 and Stryker.
+- Mutation testing is configured (`scripts/mutation.py`, run with `just check-mutation <base>`) but is not part of `just check` yet.
 - The worker-side DOM-free rule is not enforced by any check.
 - The model store is evictable: the app never requests persistent storage, so a model can vanish under storage pressure and be downloaded again.
 
