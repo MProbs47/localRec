@@ -1,12 +1,4 @@
-/**
- * The i18n core's public surface: `t()` plus re-exports of the locale
- * store (KTD1). Deliberately React-free and DOM-free — `useLocale()` lives
- * in its own file (`useLocale.ts`) purely because it needs to import
- * React; keeping that import out of this file matters because
- * `vitest.setup.ts` imports the locale pieces transitively and is
- * typechecked under `tsconfig.node.json` (no `lib: DOM`, see
- * `locale.ts`'s doc comment).
- */
+// React-free and DOM-free (KTD1): `vitest.setup.ts` imports this transitively and is typechecked without `lib: DOM`; `useLocale` lives apart for that reason.
 
 import type { Locale } from "./locale";
 import { getLocale, resolveLocale, setLocale, subscribeLocale } from "./locale";
@@ -19,15 +11,12 @@ import { it } from "./strings.it";
 export type { Locale };
 export { getLocale, resolveLocale, setLocale, subscribeLocale };
 
-/** Every valid lookup key, derived from the canonical `en` table (KTD2) — `de`/`it`/`fr`/`es` are checked against this by their own `Record<StringKey, string>` annotation. */
+// Derived from the canonical `en` table (KTD2); the other tables are checked against it by their `Record<StringKey, string>` type.
 export type StringKey = keyof typeof en;
 
 type StringTable = Record<StringKey, string>;
 
-// All five real tables (no lazy-loading, no code-splitting: the whole
-// bundle carries every locale). Each is `Record<StringKey, string>`,
-// so a missing/extra key in any of them is a compile error (KTD2) — this
-// registry itself has nothing left to enforce completeness.
+// Every locale ships in the bundle (no lazy loading); a missing or extra key is a compile error (KTD2).
 const TABLES: Record<Locale, StringTable> = {
   de,
   en,
@@ -36,13 +25,7 @@ const TABLES: Record<Locale, StringTable> = {
   es,
 };
 
-/**
- * Replaces every `{name}` occurrence in `template` for which `params`
- * supplies a value. A placeholder with no matching param is left exactly
- * as-is — never throws. Split out from `t()` so the "replace every
- * occurrence" contract can be tested directly, independent of the string
- * tables.
- */
+// An unmatched placeholder stays as-is and never throws; every occurrence of a matched one is replaced.
 export function interpolate(template: string, params?: Record<string, string | number>): string {
   if (!params) return template;
   let result = template;
@@ -52,7 +35,7 @@ export function interpolate(template: string, params?: Record<string, string | n
   return result;
 }
 
-/** Looks `key` up in the active locale's table (KTD3) and interpolates `params`, if any. No ICU, no plurals, no nested keys — see KTD1. */
+// No ICU, no plurals, no nested keys (KTD1, KTD3).
 export function t(key: StringKey, params?: Record<string, string | number>): string {
   return interpolate(TABLES[getLocale()][key], params);
 }

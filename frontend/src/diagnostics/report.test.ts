@@ -1,9 +1,5 @@
-/**
- * `formatProblemReport`'s expected lines are written out by hand from the
- * ticket's KTD-E4 head shape — never computed by calling the function under
- * test, so a bug that reproduces itself in both places cannot hide (same
- * discipline as `audioDiagnostics.test.ts`'s hand-built byte trees).
- */
+// Expected lines are written by hand from KTD-E4's head shape, never computed by the function under test,
+// so a bug that reproduces itself in both places cannot hide.
 import { describe, expect, it } from "vitest";
 import { type DiagnosticsInput, fileExtensionOf } from "../audio/audioDiagnostics";
 import type { Problem } from "./problem";
@@ -119,24 +115,10 @@ describe("formatProblemReport", () => {
 });
 
 describe("formatProblemReport", () => {
-  // The privacy invariant (AC): the report is pasted into a PUBLIC issue, so
-  // it must never carry transcript content, a file name, an absolute path, or
-  // a recording timestamp.
-  //
-  // `detail` and `context` are NOT exercised here with hostile values: both
-  // are caller CONTRACTS (see their doc comments on `Problem` — "never
-  // transcript content, never a file name" / "never user data"), rendered
-  // verbatim on purpose (a `RANGE_FAILED` count, an `Error.message`) and not
-  // scanned or filtered by this builder — the same posture the ticket names
-  // explicitly for `detail`. What the builder DOES guarantee structurally,
-  // and what this test proves: `DiagnosticsInput.cause` is never rendered at
-  // all (only `formatAudioFacts`'s fixed field set is — see
-  // `audioDiagnostics.ts`), and `fileExtension` is produced by the REAL
-  // `fileExtensionOf` helper below, not a hand-rolled copy of the derivation
-  // — that helper checks a CLOSED allowlist (see its own comment), so its
-  // result can only ever be one of finitely many known extensions or
-  // `undefined`, never free text. This test exercises it with a full,
-  // multi-word, non-ASCII person's name to prove that directly.
+  // Privacy invariant: the report goes into a PUBLIC issue. `detail`/`context` are caller contracts (never
+  // transcript content, file names or user data), rendered verbatim and not exercised here. What is proved:
+  // `DiagnosticsInput.cause` is never rendered, and `fileExtensionOf` (a closed allowlist) yields only a known
+  // extension or `undefined`, even for a full multi-word, non-ASCII person's name.
   it("privacy invariant: transcript text, a full file name, an absolute path, and a recording timestamp never reach the output via the audio channel", () => {
     const transcriptText = "Ich kündige hiermit meinen Vertrag, sagte Herr Meier um 14:32 Uhr.";
     const fileNameWithPersonName = "Kündigungsgespräch Meier.mp4";
@@ -145,14 +127,9 @@ describe("formatProblemReport", () => {
 
     const audio: DiagnosticsInput = {
       code: "AUDIO_DECODE_REJECTED",
-      // A real risk, not a contrived one: a thrown Error's message routinely
-      // embeds exactly this kind of detail (a failed read naming its path, a
-      // decode failure quoting a timestamp). `cause` is accepted by the type
-      // but never read by `formatAudioFacts`, so none of this may surface.
+      // Real risk: a thrown Error's message routinely embeds a path or timestamp; `cause` is never read.
       cause: new Error(`${transcriptText} ${absolutePath} ${recordingTimestamp}`),
-      // The REAL seam, not this test's own copy of the derivation:
-      // `collectAudioDecodeDiagnostics` in production calls exactly this
-      // helper on the blob's name.
+      // The production helper itself, not a copy of the derivation.
       fileExtension: fileExtensionOf(fileNameWithPersonName),
     };
     const problem: Problem = { code: "AUDIO_DECODE_REJECTED", severity: "fatal" };

@@ -8,47 +8,20 @@ import { es } from "./strings.es";
 import { fr } from "./strings.fr";
 import { it } from "./strings.it";
 
-/**
- * The length guard (KTD13, U4 approach step 5/plan R4): a deterministic test
- * standing in for a screenshot suite. It catches "French blows the layout"
- * (R4) without any screenshot infrastructure.
- *
- * NOT tested here: table completeness. `Record<StringKey, string>` on every
- * `strings.*.ts` module makes a missing/extra key a TypeScript error (KTD2)
- * — that IS the completeness proof. A runtime sync test on top of the type
- * would be redundant; don't add one later.
- */
+// KTD13/R4: a deterministic stand-in for a screenshot suite. Completeness is NOT tested here: the
+// `Record<StringKey, string>` type is the proof (KTD2); do not add a runtime sync test on top.
 
-// ---------------------------------------------------------------------------
-// Layout-critical keys — pulled from the real layout in `src/ui/theme.css`,
-// not guessed from the key names. Each group below names the CSS rule that
-// makes it tight:
-//   - `.step` (theme.css ~L644): `grid-template-columns: 1.4em 1fr auto`,
-//     `font-size: clamp(11px, 1vw, 14px)` — a label long enough to wrap
-//     breaks the "three lines fit under the display" contract the file's
-//     own comment states (padding is tuned to exactly three single lines).
-//   - `.mode-toggle__option` (theme.css ~L882): fixed `padding: 8px 18px`
-//     row of three adjacent buttons — no `white-space: nowrap`, but three
-//     of them side by side is the row the design renders as one continuous
-//     switcher.
-//   - `.recovery__option`, `.annotation-action`: the app's small
-//     "Knopfbeschriftung" button language (screen buttons), same shape as
-//     `.import-view__action`/`.setup-view__action`.
-//   - `.panel__engraving` (theme.css ~L520): the two engravings under the
-//     display's bottom edge, `white-space: nowrap` and pinned to opposite
-//     corners of `.panel-wrap` — a long enough pair collides in the middle.
-//   - `demo.line*`: `DemoLoop.tsx`'s typewriter slices these
-//     character-by-character — a much longer line changes the loop's own
-//     timing, not just its width.
+// Keys from tight rules in `src/ui/theme.css`: `.step` (exactly three single lines under the display),
+// `.mode-toggle__option`, `.recovery__option`/`.annotation-action` buttons, `.panel__engraving` (nowrap, pinned to
+// opposite corners, collide if long) and `demo.line*` (typewriter timing).
 const LAYOUT_CRITICAL_KEYS: readonly StringKey[] = [
-  // Knopfbeschriftungen (general button labels)
+  // Button labels
   "record.startLabel",
   "record.stopLabel",
   "firstRun.startDownload",
   "import.pickFile",
   "common.retry",
-  // `Steps.tsx` status labels (`.step`, three-lines-under-the-display
-  // constraint above)
+  // `.step` labels
   "steps.transcriptionDone",
   "steps.recordingStopped",
   "steps.savedIn",
@@ -65,59 +38,34 @@ const LAYOUT_CRITICAL_KEYS: readonly StringKey[] = [
   "steps.meetingTranscribing",
   "steps.recordMeeting",
   "steps.recording",
-  // Firefox/Safari fallback-honesty fix — same `.step` row, same constraint.
   "steps.locationFallback",
   "steps.savedFallback",
-  // `ModeToggle.tsx` options (`.mode-toggle__option`)
   "mode.record",
   "mode.import",
   "mode.meeting",
-  // `DemoLoop.tsx` typewriter lines
   "demo.line1",
   "demo.line2",
   "demo.line3",
   "demo.line4",
-  // `StoppedScreen.tsx` action buttons (`.annotation-action`) — NOT the
-  // numeric speaker-count chips (`.annotation-count__chip`), which sit in a
-  // `flex-wrap: wrap` row with no nowrap/fixed width and so carry no layout
-  // risk of this kind.
+  // Action buttons only; the numeric speaker-count chips wrap freely and carry no such risk.
   "stopped.retryDetection",
   "stopped.reDetect",
   "stopped.detectSpeakers",
-  // `RecordSetupView.tsx`/`MeetingView.tsx`/`ImportView.tsx` folder-first
-  // gate buttons (`.setup-view__action`)
   "setup.chooseLocation",
   "setup.chooseFolder",
-  // `RecoveryScreen.tsx` (`.recovery__option`)
   "recovery.resume",
   "recovery.discard",
-  // The two `.panel__engraving` labels under the display (`App.tsx`)
   "clear.withRefresh",
   "info.buttonLabel",
 ];
 
-// Measured (not guessed) after the first translation pass across it/fr/es
-// over the list above: the real maximum is factor 1.75 — `steps.recording`
-// ("Aufnahme" → fr "Enregistrement"), a case where the German source is an
-// unusually short bare noun and French/Italian have no shorter honest
-// synonym for "recording" as a noun (checked; not fixable by rewording). The
-// runner-up cluster sits at 1.5–1.65 (`record.startLabel`, `record.stopLabel`,
-// `mode.import`, `setup.chooseFolder`, all fr). 1.8 sits just
-// above the real 1.75 max — enough headroom for the measured data, not a
-// pre-guessed round number. If a future translation trips this, shorten the
-// wording first (approach step 6); only touch `theme.css` if no shorter
-// phrasing carries the meaning, and never raise this number to make a
-// specific overlong string pass.
+// Measured max is 1.75 (`steps.recording`, fr); 1.8 sits just above it. If a translation trips this, shorten the
+// wording first and touch `theme.css` only if no shorter phrasing carries the meaning; never raise the number
+// to make a specific overlong string pass.
 const MAX_LENGTH_FACTOR = 1.8;
 
 describe("length guard (KTD13) — layout-critical keys stay within reach of the German length", () => {
-  // Code-review finding 6: `en` joined it/fr/es here. R2 makes English the
-  // FALLBACK for every unsupported browser language — so it's not just one
-  // more locale among five, it's the one every visitor whose browser isn't
-  // de/it/fr/es actually sees, which makes it the most-served table with no
-  // layout check at all before this. The measured en/de max is ~1.13× (well
-  // under the existing 1.8 limit, which stays exactly as calibrated above —
-  // this only adds a table to the existing check, it doesn't move the bar).
+  // `en` is the fallback for every unsupported browser language, so it is the most-served table; measured en/de max ~1.13x.
   const tables: Record<"en" | "it" | "fr" | "es", Record<StringKey, string>> = { en, it, fr, es };
 
   for (const key of LAYOUT_CRITICAL_KEYS) {
@@ -137,10 +85,7 @@ describe("length guard (KTD13) — layout-critical keys stay within reach of the
 });
 
 describe("no forgotten copy-paste rows — it/fr/es differ from German, nothing is empty", () => {
-  // Keys that are deliberately BYTE-IDENTICAL across all five tables —
-  // device labels/brand, not language (see the matching comments in
-  // `strings.en.ts`) — plus one numeric progress format with no
-  // natural-language content at all (only a placeholder and units).
+  // Byte-identical across all five tables on purpose: device labels/brand, plus one numeric progress format.
   const UNTRANSLATED_KEYS: ReadonlySet<StringKey> = new Set<StringKey>([
     "header.brandLocal",
     "header.brandRec",
@@ -156,15 +101,8 @@ describe("no forgotten copy-paste rows — it/fr/es differ from German, nothing 
     "language.it",
     "language.fr",
     "language.es",
-    // '{mb} MB / ~1500 MB · {pct}%' — placeholders + units only, nothing to
-    // translate; already identical between `en.ts` and `de.ts` since U3.
     "firstRun.downloadProgress",
-    // "Auto" — the first chip in `StoppedScreen`'s speaker-count row, whose
-    // other members are bare numerals (1, 2, 3, …) in the same mono chip
-    // style. The abbreviation reads in all five languages; spelling it out
-    // ("Automatico"/"Automatique") would make one chip ~2.5x its numeric
-    // neighbours and break the row. The exception belongs here, in the test
-    // — never widen a UI string to satisfy this heuristic.
+    // "Auto" sits beside bare-numeral chips; spelling it out would break the row. Never widen a UI string to satisfy this test.
     "stopped.autoChip",
   ]);
 
@@ -188,9 +126,7 @@ describe("no forgotten copy-paste rows — it/fr/es differ from German, nothing 
 });
 
 describe("setLocale switches t() output (spot check)", () => {
-  // The suite-wide German-locale pin lives in `vitest.setup.ts`; any test here
-  // that moves the locale restores it, so state doesn't leak into other test
-  // files.
+  // `vitest.setup.ts` pins German; restore it so locale state does not leak into other files.
   afterEach(() => {
     setLocale("de");
   });

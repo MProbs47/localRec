@@ -1,18 +1,5 @@
-/**
- * The i18n half of KTD-E3's completeness guard: every `ProblemCode` from
- * `problem.ts` needs a `problem.<CODE>` key in all five locales. TypeScript
- * already enforces that the five string tables carry the SAME key set
- * (`StringKey = keyof typeof en`, `Record<StringKey, string>` on the rest) —
- * but that alone would let a new `ProblemCode` go untranslated forever, since
- * nothing forces a `problem.*` key to exist for it in the first place. This
- * test is what turns that gap into a red suite instead of a silent
- * production fallback.
- *
- * The second half — the deliberate word-identical reuse pairs the ticket
- * names (e.g. `problem.APP_CRASHED` === `errorBoundary.headline`) — is
- * table-driven so a later drive-by edit of either side fails loud, per
- * locale.
- */
+// KTD-E3 completeness guard: TypeScript keeps the five tables' key sets equal, but nothing else forces
+// a `problem.<CODE>` key to exist for a new `ProblemCode`; without this it would silently fall back.
 import { describe, expect, it } from "vitest";
 import { PROBLEM_CODES } from "../diagnostics/problem";
 import type { StringKey } from "../i18n/index";
@@ -36,13 +23,7 @@ describe("problem.<CODE> exists and is non-empty, for every code and every local
   }
 });
 
-/**
- * The reuse mappings KTD-E2/the ticket brief name explicitly: word-identical
- * to today's text, copied from each locale's own existing key. Most of the
- * original pairs reused now-deleted `error.*`/`meeting.*`/`runStatus.*` keys
- * (dead i18n keys removed once their only callers went away) and were
- * removed along with them; `problem.APP_CRASHED` is the one still standing.
- */
+// Word-identical reuse of an existing key per locale (KTD-E2); `APP_CRASHED` is the one pair still standing.
 const REUSE_PAIRS: ReadonlyArray<{ problemKey: StringKey; sourceKey: StringKey }> = [
   { problemKey: "problem.APP_CRASHED" as StringKey, sourceKey: "errorBoundary.headline" },
 ];

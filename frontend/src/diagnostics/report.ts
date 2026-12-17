@@ -1,13 +1,4 @@
-/**
- * The generalized copy-paste report — every `Problem` gets one, not just an
- * audio decode failure. Generalizes `audioDiagnostics.ts`'s report HEAD
- * shape (title/build/code/severity/context/browser/detail) and reuses
- * `formatAudioFacts` as an appendix for the three `AUDIO_*` codes.
- *
- * No i18n import — same boundary as `problem.ts`: this is support text for a
- * bug report, deliberately English no matter the UI locale, enforced by
- * `../trust/i18nBoundary.ts`.
- */
+// No i18n import (`../trust/i18nBoundary.ts`): this is support text, English whatever the UI locale (KTD-E3).
 
 import type { AudioDecodeErrorCode } from "../audio/audioDecode";
 import { type DiagnosticsInput, formatAudioFacts } from "../audio/audioDiagnostics";
@@ -15,25 +6,12 @@ import type { JournalEntry } from "./journal";
 import type { Problem, ProblemCode } from "./problem";
 
 export interface ReportEnv {
-  /** `src/diagnostics/build.ts`'s `buildStamp`. */
   build: string;
   userAgent: string;
 }
 
-/**
- * Exactly the three `AudioDecodeErrorCode` values that ARE a `ProblemCode`
- * (`../audio/audioDecode.ts`) — `AUDIO_RANGE_READ_FAILED` is
- * deliberately excluded, see `problem.ts`'s `ProblemCode` doc comment.
- *
- * Derived from `AudioDecodeErrorCode` itself (not from a `ProblemCode`
- * string-prefix filter like `` `AUDIO_${string}` `` — that would also match
- * `AUDIO_WRITE_FAILED`, a persistence failure with no audio facts to show),
- * so the `Record` is a BIDIRECTIONAL completeness proof: a 5th
- * `AudioDecodeErrorCode` value missing here is a "property missing" type
- * error, and a stale entry no longer in `AudioDecodeErrorCode` is a "not
- * assignable" type error. Neither direction — silently gaining a code with no
- * appendix, or keeping one that no longer exists — can go unnoticed.
- */
+// The `AudioDecodeErrorCode` values that are a `ProblemCode` (not `AUDIO_RANGE_READ_FAILED`). Derived from that
+// type, not an `AUDIO_${string}` prefix (which would match `AUDIO_WRITE_FAILED`), so the Record proves completeness both ways.
 type AudioProblemCode = Exclude<AudioDecodeErrorCode, "AUDIO_RANGE_READ_FAILED">;
 
 const AUDIO_PROBLEM_CODES: Record<AudioProblemCode, true> = {
@@ -46,26 +24,9 @@ function isAudioProblemCode(code: ProblemCode): code is keyof typeof AUDIO_PROBL
   return code in AUDIO_PROBLEM_CODES;
 }
 
-/**
- * Assembles the report a user copies into a public issue. Pure — every fact
- * is passed in — and English-only regardless of the active UI locale (KTD-E3:
- * translation happens only in the UI, keyed off `problem.code`; this is
- * support text, meant to be compared and pasted across users the same way).
- *
- * Head: title, build, code, severity, then `context` as generic `key: value`
- * lines in the object's own insertion order (never run-specific phrasing
- * baked in here — that belongs to whichever caller built the `Problem`),
- * then browser, then `detail` only when present.
- *
- * `audio` is rendered as a `--- audio ---` appendix ONLY for the three
- * `AUDIO_*` codes (KTD-E4 — `AUDIO_RANGE_READ_FAILED`
- * is not a `ProblemCode` at all, see `problem.ts`); for any other code it is
- * accepted but ignored, so a caller that always has a `DiagnosticsInput`
- * handy doesn't need to guard the call site itself.
- *
- * `journal` entries end the report as a `--- diagnostics journal ---` section
- * (`docs/specs/diagnostics-journal.md`, criteria 7-8); none, no section.
- */
+// Pure and English-only (KTD-E3); `context` renders as generic `key: value` lines in insertion order.
+// The `--- audio ---` appendix is only for the three AUDIO_* codes (KTD-E4) and ignored otherwise, so callers
+// need not guard. Journal entries end the report; none, no section.
 export function formatProblemReport(
   problem: Problem,
   env: ReportEnv,

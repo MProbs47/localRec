@@ -1,8 +1,4 @@
-/**
- * The Diagnostics Journal (`docs/specs/diagnostics-journal.md`): a bounded,
- * in-memory list of faults that are not Problems. An instance is created and
- * injected, never a module-level singleton.
- */
+// Spec: `docs/specs/diagnostics-journal.md`. An injected instance, never a module-level singleton.
 import { fileAndPosition, isBareFileName, showsPathOrUrl } from "./location";
 
 const JOURNAL_LIMIT = 200;

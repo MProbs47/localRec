@@ -1,13 +1,5 @@
-/**
- * Characterizes `supersedes` against the pre-U3 sticky rule in `App.tsx`'s
- * now-deleted `reportRunProblem` (see `problem.ts`'s own comment on
- * `supersedes` for the provenance) — these five cases are the old rule's
- * truth table, restated over `severity` instead of a `sticky` boolean.
- * `App.tsx`'s `reportProblem` delegates to `supersedes`/`insertProblem` here
- * directly now (plan 009b, U3 second half). Plus the two completeness
- * properties `PROBLEM_CODES` exists for: every code has a severity, and the
- * list has no duplicates.
- */
+// Pins `supersedes` to the pre-U3 sticky rule's truth table (restated over `severity`), plus the two
+// `PROBLEM_CODES` completeness properties: every code has a severity, and no duplicates.
 import { describe, expect, it } from "vitest";
 import {
   diarizationProblemOf,
@@ -70,13 +62,7 @@ describe("PROBLEM_CODES", () => {
     expect(PROBLEM_CODES).not.toContain("AUDIO_RANGE_READ_FAILED");
   });
 
-  // 19 = 3 audio (AUDIO_EMPTY_FILE/AUDIO_DECODE_REJECTED/AUDIO_NO_AUDIO_TRACK)
-  // + 16 non-audio. The code count and KTD-E2's inventory table's row count
-  // were never the same number to begin with: the table's first row names
-  // all three audio codes at once, so it has two fewer rows than there are
-  // codes purely from that grouping. On top of that, the table predates
-  // UNEXPECTED_ERROR (ticket 14's global `window.addEventListener('error',
-  // ...)` backstop), which widens the gap further.
+  // 19 = 3 audio + 16 non-audio; not the row count of KTD-E2's table, which groups the three audio codes.
   it("has exactly 19 codes", () => {
     expect(PROBLEM_CODES.length).toBe(19);
   });
