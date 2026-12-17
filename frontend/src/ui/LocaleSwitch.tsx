@@ -27,13 +27,12 @@ function Flag({ locale }: { locale: Locale }) {
     viewBox: "0 0 30 18",
     width: 20,
     height: 12,
-    "aria-hidden": true,
     focusable: false,
   } as const;
   switch (locale) {
     case "de":
       return (
-        <svg {...svgProps}>
+        <svg {...svgProps} aria-hidden="true">
           <rect width="30" height="6" fill="#000000" />
           <rect y="6" width="30" height="6" fill="#DD0000" />
           <rect y="12" width="30" height="6" fill="#FFCE00" />
@@ -41,7 +40,7 @@ function Flag({ locale }: { locale: Locale }) {
       );
     case "en":
       return (
-        <svg {...svgProps}>
+        <svg {...svgProps} aria-hidden="true">
           <rect width="30" height="18" fill="#FFFFFF" />
           <rect x="12" width="6" height="18" fill="#CE1124" />
           <rect y="6" width="30" height="6" fill="#CE1124" />
@@ -49,7 +48,7 @@ function Flag({ locale }: { locale: Locale }) {
       );
     case "it":
       return (
-        <svg {...svgProps}>
+        <svg {...svgProps} aria-hidden="true">
           <rect width="10" height="18" fill="#009246" />
           <rect x="10" width="10" height="18" fill="#FFFFFF" />
           <rect x="20" width="10" height="18" fill="#CE2B37" />
@@ -57,7 +56,7 @@ function Flag({ locale }: { locale: Locale }) {
       );
     case "fr":
       return (
-        <svg {...svgProps}>
+        <svg {...svgProps} aria-hidden="true">
           <rect width="10" height="18" fill="#0055A4" />
           <rect x="10" width="10" height="18" fill="#FFFFFF" />
           <rect x="20" width="10" height="18" fill="#EF4135" />
@@ -65,7 +64,7 @@ function Flag({ locale }: { locale: Locale }) {
       );
     case "es":
       return (
-        <svg {...svgProps}>
+        <svg {...svgProps} aria-hidden="true">
           <rect width="30" height="4.5" fill="#AA151B" />
           <rect y="4.5" width="30" height="9" fill="#F1BF00" />
           <rect y="13.5" width="30" height="4.5" fill="#AA151B" />

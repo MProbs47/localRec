@@ -95,11 +95,7 @@ export function StoppedScreen({
           to re-run with a stated count (import auto-runs land here too). */}
       {status !== "running" && canRun && (
         <div className="annotation-controls">
-          <div
-            className="annotation-count"
-            role="group"
-            aria-label={t("stopped.speakerCountAriaLabel")}
-          >
+          <fieldset className="annotation-count" aria-label={t("stopped.speakerCountAriaLabel")}>
             <span className="annotation-count__label">
               {status === "done"
                 ? t("stopped.correctSpeakerCount")
@@ -124,7 +120,7 @@ export function StoppedScreen({
                 {n}
               </button>
             ))}
-          </div>
+          </fieldset>
           <button type="button" className="annotation-action" onClick={onAnnotate}>
             {actionLabel}
           </button>
@@ -224,7 +220,7 @@ function DownloadSection({
   if (entries.length === 0) return null;
 
   return (
-    <div className="download-section" role="group" aria-label={t("stopped.downloadsHeading")}>
+    <fieldset className="download-section" aria-label={t("stopped.downloadsHeading")}>
       <p className="download-section__note">{t("stopped.downloadsNote")}</p>
       <div className="download-section__list">
         {entries.map((entry) => (
@@ -238,6 +234,6 @@ function DownloadSection({
           </a>
         ))}
       </div>
-    </div>
+    </fieldset>
   );
 }

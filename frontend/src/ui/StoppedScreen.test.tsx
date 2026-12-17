@@ -89,7 +89,9 @@ describe("StoppedScreen", () => {
     expect(onRenameSpeaker).toHaveBeenCalledTimes(1);
     expect(onRenameSpeaker).toHaveBeenCalledWith(0, "Anna");
   });
+});
 
+describe("StoppedScreen", () => {
   it("shows the plain LiveTranscript (not SpeakerView) when aligned is null", () => {
     // LiveTranscript is virtualized (@tanstack/react-virtual) and jsdom has no
     // real layout engine, so its rows don't measure/render without the size
@@ -135,7 +137,9 @@ describe("StoppedScreen", () => {
     fireEvent.click(button!);
     expect(onAnnotate).toHaveBeenCalledTimes(1);
   });
+});
 
+describe("StoppedScreen", () => {
   it("shows the retry label when annotation was skipped, and the running status while running", () => {
     const { getByRole, rerender, container } = render(
       <StoppedScreen
@@ -160,7 +164,9 @@ describe("StoppedScreen", () => {
     expect(container.querySelector(".annotation-status")).not.toBeNull();
     expect(container.textContent).toContain("Sprecher werden erkannt");
   });
+});
 
+describe("StoppedScreen", () => {
   it("shows the annotation error line only when skipped with a non-null problem", () => {
     const { container } = render(
       <StoppedScreen
@@ -252,7 +258,9 @@ describe("StoppedScreen — Firefox/Safari fallback-honesty fix (download sectio
     expect(txtLink.href).toMatch(/^blob:/);
     expect(srtLink.href).toMatch(/^blob:/);
   });
+});
 
+describe("StoppedScreen — Firefox/Safari fallback-honesty fix (download section)", () => {
   it("re-collects when `annotation` changes — picks up the post-hoc `-sprecher.*` files written after the first render", async () => {
     // Mirrors `runAnnotation`'s real timing (App.tsx): `writeSpeakerTranscripts`
     // adds `-sprecher.txt`/`.srt` to the SAME sink only once diarization is
@@ -282,7 +290,9 @@ describe("StoppedScreen — Firefox/Safari fallback-honesty fix (download sectio
     );
     expect(collectDownloads).toHaveBeenCalledTimes(2);
   });
+});
 
+describe("StoppedScreen — Firefox/Safari fallback-honesty fix (download section)", () => {
   it("revokes every created object URL once superseded by a re-collect, and again on unmount", async () => {
     const revokeSpy = vi.spyOn(URL, "revokeObjectURL");
     const collectDownloads = vi
@@ -358,5 +368,22 @@ describe("StoppedScreen — the speaker step is legible over a long run (R20)", 
       />,
     );
     expect(container.querySelector(".annotation-status")).toBeNull();
+  });
+});
+
+/** Grouped controls are native `<fieldset>`s, so the group role needs no ARIA override. */
+describe("StoppedScreen — grouped controls are native fieldsets", () => {
+  it("the speaker-count choice is a fieldset named by its label", () => {
+    const { getByRole } = render(
+      <StoppedScreen {...baseProps({ annotation: { status: "idle", canRun: true } })} />,
+    );
+    expect(getByRole("group", { name: "Anzahl Sprecher" }).tagName).toBe("FIELDSET");
+  });
+
+  it("the download section is a fieldset named by its heading", async () => {
+    const collectDownloads = vi.fn(async () => new Map([["transkript.txt", new Blob(["x"])]]));
+    const { findByRole } = render(<StoppedScreen {...baseProps({ collectDownloads })} />);
+    const section = await findByRole("group", { name: "Dateien herunterladen" });
+    expect(section.tagName).toBe("FIELDSET");
   });
 });

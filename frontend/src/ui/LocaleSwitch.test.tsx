@@ -38,6 +38,11 @@ describe("LocaleSwitch", () => {
     expect(container.querySelector("svg")).not.toBeNull();
   });
 
+  it("the flag is decorative — hidden from assistive technology, the dropdown carries the name", () => {
+    const { container } = render(<LocaleSwitch />);
+    expect(container.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  });
+
   it("offers all five languages as two-letter codes in one open list", () => {
     const { getAllByRole } = render(<LocaleSwitch />);
     expect(getAllByRole("option").map((option) => (option as HTMLOptionElement).value)).toEqual([
@@ -57,7 +62,9 @@ describe("LocaleSwitch", () => {
       "ES",
     ]);
   });
+});
 
+describe("LocaleSwitch", () => {
   it("any language is ONE selection away — no cycling through the ones in between", () => {
     const { getByRole } = render(<LocaleSwitch />);
     // de → es directly: the whole point of the dropdown (owner feedback).
@@ -91,7 +98,9 @@ describe("LocaleSwitch", () => {
     expect(readStoredLocale()).toBeNull();
     spy.mockRestore();
   });
+});
 
+describe("LocaleSwitch", () => {
   it("a thrown localStorage write never blocks a selection — the locale still switches", () => {
     const spy = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
       throw new Error("blocked (private mode)");

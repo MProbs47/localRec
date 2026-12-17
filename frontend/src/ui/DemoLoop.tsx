@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { t } from "../i18n";
 import { useLocale } from "../i18n/useLocale";
 import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
+
+const DEMO_LINE_KEYS = ["demo.line1", "demo.line2", "demo.line3", "demo.line4"] as const;
 
 /**
  * Types the four demo lines character by character, then holds and loops.
@@ -9,27 +11,17 @@ import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
  * block cursor. Under prefers-reduced-motion the whole block is shown at once
  * with no typing and no blink.
  *
- * `demoLines` is resolved via `t()` at render time, not module scope, so it
- * re-derives on every `setLocale()` call. It must stay a `useMemo` keyed on
- * `[locale]`, not a plain recompute: the effect below keys its interval
- * reset on `totalChars`'s identity (derived from `demoLines`), so
- * recomputing it inline every render would restart the typewriter on every
- * unrelated re-render.
+ * `demoLines` is resolved via `t()` at render time; the bare `useLocale()`
+ * call re-renders on `setLocale()`. The effect keys on `totalChars`, a
+ * number, so recomputing it every render does not restart the typewriter.
  */
 export function DemoLoop() {
   const reduced = usePrefersReducedMotion();
-  const locale = useLocale();
+  useLocale();
   const [charCount, setCharCount] = useState(0);
 
-  const demoLines = useMemo(
-    () => [t("demo.line1"), t("demo.line2"), t("demo.line3"), t("demo.line4")],
-    [locale],
-  );
-
-  const totalChars = useMemo(
-    () => demoLines.reduce((n, line) => n + line.length + 1, 0),
-    [demoLines],
-  );
+  const demoLines = DEMO_LINE_KEYS.map((key) => t(key));
+  const totalChars = demoLines.reduce((n, line) => n + line.length + 1, 0);
 
   useEffect(() => {
     if (reduced) {
@@ -62,7 +54,7 @@ export function DemoLoop() {
     <p className="screen__lines" aria-hidden="true">
       {shown.map((text, i) => (
         <span
-          key={i}
+          key={DEMO_LINE_KEYS[i]}
           className={i === demoLines.length - 1 ? "screen__line screen__line--dim" : "screen__line"}
         >
           {text}

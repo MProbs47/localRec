@@ -77,7 +77,7 @@ export function VuMeter({
   const segIndices = Array.from({ length: segments }, (_, s) => s);
 
   return (
-    <div className="vu" role="meter" aria-hidden="true">
+    <div className="vu" aria-hidden="true">
       {columnIndices.map((c) => (
         <div className="vu__col" key={c}>
           {segIndices.map((s) => {

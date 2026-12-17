@@ -27,6 +27,7 @@ export interface SpeakerViewProps {
 
 interface Turn {
   speaker: number | null;
+  startMs: number;
   text: string;
 }
 
@@ -45,7 +46,7 @@ function groupTurns(segments: readonly AlignedSegment[]): Turn[] {
     if (current && segment.speaker === current.speaker) {
       current.text += ` ${text}`;
     } else {
-      current = { speaker: segment.speaker, text };
+      current = { speaker: segment.speaker, startMs: segment.startMs, text };
       turns.push(current);
     }
   }
@@ -105,8 +106,8 @@ export function SpeakerView({ segments, onRenameSpeaker, className }: SpeakerVie
       )}
 
       <div className="speaker-view__turns">
-        {turns.map((turn, index) => (
-          <p key={index} className="speaker-view__turn">
+        {turns.map((turn) => (
+          <p key={turn.startMs} className="speaker-view__turn">
             {turn.speaker !== null && (
               <strong className="speaker-view__turn-name">{displayName(turn.speaker)}</strong>
             )}

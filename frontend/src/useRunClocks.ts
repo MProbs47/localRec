@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Clock } from "./runtime/clock";
 import type { SessionSnapshot } from "./session/sessionController";
 
@@ -21,6 +21,8 @@ export function useRunClocks({
   const [elapsedMs, setElapsedMs] = useState(0);
   const [importElapsedMs, setImportElapsedMs] = useState(0);
   const [annotationElapsedMs, setAnnotationElapsedMs] = useState(0);
+  const elapsedRef = useRef(elapsedMs);
+  elapsedRef.current = elapsedMs;
 
   // Must happen the instant `phase` flips to `'recording'`: the
   // recording-clock effect below computes `startedAt` from `elapsedMs` at
@@ -33,11 +35,9 @@ export function useRunClocks({
 
   useEffect(() => {
     if (!recording) return;
-    const startedAt = clock.now() - elapsedMs;
+    const startedAt = clock.now() - elapsedRef.current;
     const id = clock.setInterval(() => setElapsedMs(clock.now() - startedAt), 250);
     return () => clock.clearInterval(id);
-    // elapsedMs intentionally excluded: it is the running value we set here.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recording, clock]);
 
   useEffect(() => {

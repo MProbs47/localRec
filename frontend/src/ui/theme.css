@@ -1330,6 +1330,9 @@ body {
    `DownloadSection`. */
 .download-section {
   margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
   display: grid;
   gap: 8px;
 }
@@ -1512,6 +1515,10 @@ body {
   margin-bottom: 12px;
 }
 .annotation-count {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;

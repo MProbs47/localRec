@@ -62,3 +62,12 @@ describe("VuMeter", () => {
     expect(litCount(container)).toBe(4);
   });
 });
+
+/** The meter only mirrors the mic for sighted users; the recording state is announced elsewhere. */
+describe("VuMeter — decorative", () => {
+  it("is hidden from assistive technology and claims no meter role", () => {
+    const { container, queryByRole } = render(<VuMeter getLevel={() => 0} active={false} />);
+    expect(container.querySelector(".vu")?.getAttribute("aria-hidden")).toBe("true");
+    expect(queryByRole("meter", { hidden: true })).toBeNull();
+  });
+});
