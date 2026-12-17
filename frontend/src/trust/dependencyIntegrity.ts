@@ -124,6 +124,21 @@ export function moduleName(path: string): string {
   return base.replace(/\.(mjs|cjs|js)$/, "");
 }
 
+/** Compares the modules whose text matches `pattern` against the expected list, both sorted and de-duplicated by module name. */
+function compareModuleLists(
+  files: readonly ScannedFile[],
+  pattern: RegExp,
+  expectedModules: readonly string[],
+): { expected: string[]; found: string[]; matches: boolean } {
+  const found = [
+    ...new Set(
+      files.filter((file) => pattern.test(file.text)).map((file) => moduleName(file.path)),
+    ),
+  ].sort();
+  const expected = [...expectedModules].sort();
+  return { expected, found, matches: found.join(",") === expected.join(",") };
+}
+
 /**
  * Checks the reader package as installed. `files` should be the package's
  * executable modules — the ESM under `dist/modules`, which is what the bundler
@@ -165,30 +180,20 @@ export function checkReaderPackage(
     }
   }
 
-  const mentioningFetch = [
-    ...new Set(
-      files.filter((file) => /\bfetch\b/.test(file.text)).map((file) => moduleName(file.path)),
-    ),
-  ].sort();
-  const expected = [...MODULES_THAT_MENTION_FETCH].sort();
-  if (mentioningFetch.join(",") !== expected.join(",")) {
+  const fetchModules = compareModuleLists(files, /\bfetch\b/, MODULES_THAT_MENTION_FETCH);
+  if (!fetchModules.matches) {
     problems.push(
-      `${READER_PACKAGE}'s modules mentioning \`fetch\` changed: expected [${expected.join(", ")}], ` +
-        `found [${mentioningFetch.join(", ")}]. Read what changed before updating this list — R12 rests on ` +
+      `${READER_PACKAGE}'s modules mentioning \`fetch\` changed: expected [${fetchModules.expected.join(", ")}], ` +
+        `found [${fetchModules.found.join(", ")}]. Read what changed before updating this list — R12 rests on ` +
         "the shipped reader making no network call, and this set is what notices a version bump that starts making one.",
     );
   }
 
-  const spawningWorkers = [
-    ...new Set(
-      files.filter((file) => /\bnew Worker\b/.test(file.text)).map((file) => moduleName(file.path)),
-    ),
-  ].sort();
-  const expectedWorkers = [...MODULES_THAT_SPAWN_WORKERS].sort();
-  if (spawningWorkers.join(",") !== expectedWorkers.join(",")) {
+  const workerModules = compareModuleLists(files, /\bnew Worker\b/, MODULES_THAT_SPAWN_WORKERS);
+  if (!workerModules.matches) {
     problems.push(
-      `${READER_PACKAGE}'s modules constructing a \`Worker\` changed: expected [${expectedWorkers.join(", ")}], ` +
-        `found [${spawningWorkers.join(", ")}]. Read what changed before updating this list — the modules ` +
+      `${READER_PACKAGE}'s modules constructing a \`Worker\` changed: expected [${workerModules.expected.join(", ")}], ` +
+        `found [${workerModules.found.join(", ")}]. Read what changed before updating this list — the modules ` +
         "reachable from this app's audio read path are supposed to spawn no worker at all, and this set is " +
         "what notices a version bump that adds one where the read path could reach it.",
     );
