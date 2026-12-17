@@ -110,7 +110,7 @@ describe('formatProblemReport', () => {
   it('privacy invariant: transcript text, a full file name, an absolute path, and a recording timestamp never reach the output via the audio channel', () => {
     const transcriptText = 'Ich kündige hiermit meinen Vertrag, sagte Herr Meier um 14:32 Uhr.';
     const fileNameWithPersonName = 'Kündigungsgespräch Meier.mp4';
-    const absolutePath = '/Users/meier/Desktop/Aufnahmen/2026-08-11';
+    const absolutePath = '/Users/example/Desktop/Aufnahmen/2026-08-11';
     const recordingTimestamp = '2026-08-11T14:32:07.000Z';
 
     const audio: DiagnosticsInput = {
