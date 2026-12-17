@@ -21,10 +21,10 @@ import { createFileSink } from "../output/fileSink";
 import { writeSpeakerTranscripts } from "../output/writeSpeakerTranscripts";
 import type { WakeLockController } from "../runtime/wakeLock";
 import type { SessionStore } from "../storage/sessionStore";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 // Type-only: the language is only passed through to `Engine`, so no UI value
 // or bundle-graph dependency crosses here.
-import type { TranscriptionLanguage } from "../ui/LanguageSelect";
-import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { TranscriptionLanguage } from "../worker/model/transcriptionLanguage";
 import type { TranscriptMessage } from "../worker/model/transcriptionWorkerApi";
 import {
   type DiarizationRunResult,

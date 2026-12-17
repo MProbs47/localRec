@@ -13,8 +13,7 @@
  * recording).
  */
 import { type StringKey, t } from "../i18n";
-
-export type TranscriptionLanguage = "de" | "en" | "it" | "fr" | "es";
+import type { TranscriptionLanguage } from "../worker/model/transcriptionLanguage";
 
 /**
  * What the selector offers, paired with the i18n key for its label — the

@@ -38,7 +38,6 @@ import {
 } from "./ui/deviceState";
 import { formatTimer } from "./ui/format";
 import { InfoView } from "./ui/InfoView";
-import type { TranscriptionLanguage } from "./ui/LanguageSelect";
 import { LineInJack } from "./ui/LineInJack";
 import { LocaleSwitch } from "./ui/LocaleSwitch";
 import { type Mode, ModeToggle } from "./ui/ModeToggle";
@@ -46,6 +45,7 @@ import { RecordButton } from "./ui/RecordButton";
 import { RunStatus } from "./ui/RunStatus";
 import { Steps } from "./ui/Steps";
 import { VuMeter } from "./ui/VuMeter";
+import type { TranscriptionLanguage } from "./worker/model/transcriptionLanguage";
 import "./ui/theme.css";
 
 // `App.problems.test.tsx` imports `reportPassGaps` through this path.
