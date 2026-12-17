@@ -10,8 +10,9 @@
  * recomputes them. Cue numbering (1, 2, 3, ...) is this writer's own
  * concern, independent of any store-assigned `seq`.
  */
-import type { TranscriptSegment } from "../ui/transcriptStore";
+
 import type { AppendableFile } from "./fileSink";
+import type { TranscriptSegment } from "./transcriptStore";
 
 /** Everything `srtWriter.ts` needs from a finalized segment. */
 export type SrtSegment = Pick<TranscriptSegment, "text" | "startMs" | "endMs">;

@@ -37,7 +37,7 @@ export function resolveLocale(langs: readonly string[] | null | undefined): Loca
 type Listener = () => void;
 
 // Module-level singleton store — same subscribe/getSnapshot idiom as
-// `TranscriptStore` (`src/ui/transcriptStore.ts`) and `Engine`
+// `TranscriptStore` (`src/output/transcriptStore.ts`) and `Engine`
 // (`src/engine/engine.ts`), just without a class: there's only ever one
 // active locale for the whole app, so a class instance would add ceremony
 // with no second caller to justify it (YAGNI).

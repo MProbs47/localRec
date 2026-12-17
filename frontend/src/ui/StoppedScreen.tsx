@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import type { Problem } from "../diagnostics/problem";
 import { t } from "../i18n";
+import type { TranscriptStore } from "../output/transcriptStore";
 import type { SessionSnapshot } from "../session/sessionController";
 import { formatElapsedShort } from "./format";
 import { LiveTranscript } from "./LiveTranscript";
 import { RecordingDots } from "./RecordingDots";
 import { SpeakerView } from "./SpeakerView";
-import type { TranscriptStore } from "./transcriptStore";
 
 /**
  * The selectable known-speaker-counts. Up to 8 because AUTO structurally cannot

@@ -57,6 +57,7 @@ import { LiveCapture } from "./audio/liveCapture";
 import { Engine } from "./engine/engine";
 import { setLocale } from "./i18n/locale";
 import { createFileSink, deleteFallbackArtifacts } from "./output/fileSink";
+import { TranscriptStore } from "./output/transcriptStore";
 import { writeSpeakerTranscripts } from "./output/writeSpeakerTranscripts";
 import type { Clock } from "./runtime/clock";
 import { getBrowserWakeLockProvider } from "./runtime/wakeLock";
@@ -66,7 +67,6 @@ import { postHocRun } from "./session/postHocRun";
 import { RecordingCoordinator } from "./session/recordingCoordinator";
 import { findCrashCandidates, recoverSession } from "./storage/recovery";
 import { type SessionRecord, SessionStore } from "./storage/sessionStore";
-import { TranscriptStore } from "./ui/transcriptStore";
 
 // ---------------------------------------------------------------------------
 // Mocks. App does `new Engine()` / `new LiveCapture()` / `new
@@ -242,8 +242,8 @@ vi.mock("./output/fileSink", () => ({
 // integration test can grab the instance App actually holds and assert it was
 // reset, without changing anything about how it behaves. Same
 // `static instances` pattern as every other fake class above.
-vi.mock("./ui/transcriptStore", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./ui/transcriptStore")>();
+vi.mock("./output/transcriptStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./output/transcriptStore")>();
   class TranscriptStore extends actual.TranscriptStore {
     static instances: TranscriptStore[] = [];
     constructor() {

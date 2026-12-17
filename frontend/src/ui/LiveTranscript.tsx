@@ -32,7 +32,7 @@ import {
   useSyncExternalStore,
 } from "react";
 import { t } from "../i18n";
-import type { TranscriptSegment, TranscriptStore } from "./transcriptStore";
+import type { TranscriptSegment, TranscriptStore } from "../output/transcriptStore";
 import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
 export interface LiveTranscriptProps {

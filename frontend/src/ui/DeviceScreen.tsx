@@ -3,6 +3,7 @@ import type { Problem } from "../diagnostics/problem";
 import type { EngineSnapshot } from "../engine/engine";
 import { t } from "../i18n";
 import type { PickedAudioFile } from "../input/audioFileSource";
+import type { TranscriptStore } from "../output/transcriptStore";
 import type { SessionSnapshot } from "../session/sessionController";
 import type { SessionRecord } from "../storage/sessionStore";
 import { DemoLoop } from "./DemoLoop";
@@ -18,7 +19,6 @@ import type { Mode } from "./ModeToggle";
 import { RecordSetupView } from "./RecordSetupView";
 import { RecoveryScreen } from "./RecoveryScreen";
 import { StoppedScreen } from "./StoppedScreen";
-import type { TranscriptStore } from "./transcriptStore";
 
 export interface DeviceScreenProps {
   /** App's device-state machine (`DeviceState`, `App.tsx`) — selects which screen below is shown. */

@@ -15,8 +15,8 @@
 import { cleanup, render } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { TranscriptStore } from "../output/transcriptStore";
 import { LiveTranscript } from "./LiveTranscript";
-import { TranscriptStore } from "./transcriptStore";
 
 const ROW_HEIGHT_PX = 20;
 const VIEWPORT_HEIGHT_PX = 200;

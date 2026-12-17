@@ -23,6 +23,7 @@ import { t } from "./i18n";
 import { useLocale } from "./i18n/useLocale";
 import type { PickedAudioFile } from "./input/audioFileSource";
 import { deleteFallbackArtifacts } from "./output/fileSink";
+import { TranscriptStore } from "./output/transcriptStore";
 import { type Clock, systemClock } from "./runtime/clock";
 import { getBrowserWakeLockProvider, WakeLockController } from "./runtime/wakeLock";
 import { SessionController } from "./session/sessionController";
@@ -44,7 +45,6 @@ import { type Mode, ModeToggle } from "./ui/ModeToggle";
 import { RecordButton } from "./ui/RecordButton";
 import { RunStatus } from "./ui/RunStatus";
 import { Steps } from "./ui/Steps";
-import { TranscriptStore } from "./ui/transcriptStore";
 import { VuMeter } from "./ui/VuMeter";
 import "./ui/theme.css";
 

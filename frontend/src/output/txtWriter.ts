@@ -12,8 +12,9 @@
  * is trimmed before joining so leading/trailing model whitespace can't
  * introduce doubled spaces.
  */
-import type { TranscriptSegment } from "../ui/transcriptStore";
+
 import type { AppendableFile } from "./fileSink";
+import type { TranscriptSegment } from "./transcriptStore";
 
 /** Everything `txtWriter.ts` needs from a finalized segment. */
 export type TxtSegment = Pick<TranscriptSegment, "text">;

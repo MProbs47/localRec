@@ -181,8 +181,8 @@ vi.mock("./output/fileSink", () => ({
   deleteFallbackArtifacts: vi.fn(async () => {}),
 }));
 
-vi.mock("./ui/transcriptStore", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("./ui/transcriptStore")>();
+vi.mock("./output/transcriptStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./output/transcriptStore")>();
   class TranscriptStore extends actual.TranscriptStore {
     static instances: TranscriptStore[] = [];
     constructor() {

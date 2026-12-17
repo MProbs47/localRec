@@ -16,9 +16,9 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { problemOf } from "../diagnostics/problem";
 import type { AlignedSegment } from "../diarization/align";
+import { TranscriptStore } from "../output/transcriptStore";
 import type { AnnotationState, SessionSnapshot } from "../session/sessionController";
 import { StoppedScreen } from "./StoppedScreen";
-import { TranscriptStore } from "./transcriptStore";
 
 afterEach(() => {
   cleanup();
