@@ -44,6 +44,8 @@ export const AUDIO_DECODE_CODE_DESCRIPTIONS: Record<AudioDecodeErrorCode, string
 export class AudioDecodeError extends Error {
   /** Which step failed — the discriminating fact, kept as data rather than only as prose in `message`. */
   readonly code: AudioDecodeErrorCode;
+  /** The message as passed to the constructor, without the `code: ` prefix that `message` carries. */
+  readonly reason: string;
   /**
    * The copy-paste support report (`audioDiagnostics.ts`), attached only when a
    * `diagnose` collector was supplied — absent in tests and in any caller that
@@ -59,6 +61,7 @@ export class AudioDecodeError extends Error {
     super(`${code}: ${message}`, { cause: options?.cause });
     this.name = "AudioDecodeError";
     this.code = code;
+    this.reason = message;
     this.details = options?.details;
   }
 }

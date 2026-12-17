@@ -212,11 +212,10 @@ export async function openFileRangeSource(
     // The demuxers are assertion-heavy: a malformed container escapes as an
     // untyped error unless the whole open sequence is wrapped. Every failure
     // here goes through `fail` once, so the input is disposed and the report
-    // attached. An already-coded error keeps its code and message (the
-    // constructor's `code: ` prefix is stripped so `fail` does not double it)
-    // and becomes the `cause`.
+    // attached. An already-coded error keeps its code and reason and becomes
+    // the `cause`.
     if (cause instanceof AudioDecodeError) {
-      return fail(cause.code, cause.message.slice(`${cause.code}: `.length), cause);
+      return fail(cause.code, cause.reason, cause);
     }
     return fail("AUDIO_DECODE_REJECTED", describeThrown(cause), cause);
   }
