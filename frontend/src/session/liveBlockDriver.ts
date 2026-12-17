@@ -8,11 +8,12 @@ import { commitSegments, offsetSegments } from "./rangeWindowing";
 import type { FinalSegment } from "./recordingCoordinator";
 
 export const DEFAULT_SAMPLE_RATE = 16_000;
+/** U4: minimum accumulated audio before a tick transcribes ("~10-15 s"), picked mid-range. */
 const DEFAULT_WINDOW_MS = 12_000;
 export const DEFAULT_OVERLAP_MS = 2_000;
-/** Much shorter than `windowMs` so a tick fires close to the moment enough audio is ready. */
 const DEFAULT_TICK_INTERVAL_MS = 1_000;
 
+/** Lives in `rangeWindowing.ts`; re-exported because the ranged post-hoc path is a second consumer (KTD7). */
 export { commitSegments, offsetSegments } from "./rangeWindowing";
 
 /**
@@ -39,6 +40,7 @@ export function pruneBuffer(
 }
 
 export interface LiveBlockDriverDeps {
+  /** KTD-W3: production binds `{ language: 'de', task: 'transcribe' }`, the same call the import driver makes. */
   transcribe: (pcm: Float32Array, opts?: TranscribeOptions) => Promise<TranscriptSegment[]>;
   emitBlock: (block: FinalSegment) => void;
   sampleRate?: number;
@@ -79,7 +81,7 @@ export class LiveBlockDriver {
     this.#overlapMs = deps.overlapMs ?? DEFAULT_OVERLAP_MS;
     this.#tickIntervalMs = deps.tickIntervalMs ?? DEFAULT_TICK_INTERVAL_MS;
     this.#maxBufferMs = deps.maxBufferMs ?? this.#windowMs * 3;
-    // `self.*`, not `window.*`: this runs in the worker, and bare `setInterval` flips to
+    // `self.*`, not `window.*`: this runs in the transcription worker (U5), and bare `setInterval` flips to
     // `NodeJS.Timeout` once `@types/node` is on the program (tsconfig.test.json).
     this.#setInterval = deps.setIntervalImpl ?? ((fn, ms) => self.setInterval(fn, ms));
     this.#clearInterval = deps.clearIntervalImpl ?? ((id) => self.clearInterval(id));
@@ -92,7 +94,6 @@ export class LiveBlockDriver {
     this.#transcribing = false;
     this.#inFlightTick = null;
     this.#stopped = false;
-    // Not `void`-wrapped: lets a test's fake `setIntervalImpl` await the SAME callback deterministically.
     this.#intervalId = this.#setInterval(() => this.#tick(), this.#tickIntervalMs);
   }
 
@@ -106,7 +107,7 @@ export class LiveBlockDriver {
     this.#capPendingBuffer();
   }
 
-  /** Keeps only the latest `#maxBufferMs` (a recorded gap) and advances the committed boundary past it, so the monotonic dedup invariant holds. */
+  /** Keeps only the latest `#maxBufferMs`: the oldest buffered audio is dropped (no Gap marker is written) and advances the committed boundary past it, so the monotonic dedup invariant holds. */
   #capPendingBuffer(): void {
     const pendingMs = (this.#pendingPcm.length / this.#sampleRate) * 1000;
     if (pendingMs <= this.#maxBufferMs) return;
@@ -142,7 +143,6 @@ export class LiveBlockDriver {
   /**
    * `final=true` (only from `stop()`) skips the `windowMs` minimum. A tick during an in-flight
    * transcribe returns at once (pile-skip under RTF > 1); audio accumulates, never dropped here.
-   *
    * No-audio-loss across the `await`: `window` is a SNAPSHOT of `#pendingPcm`; a concurrent `pushAudio`
    * reassigns `#pendingPcm` to a new array and never mutates it. Pruning must read the CURRENT
    * `#pendingPcm` and drop only samples before the new commit boundary, so appended audio survives.

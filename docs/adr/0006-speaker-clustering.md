@@ -25,7 +25,12 @@ state:
   segmentation (hundreds of regions); phase 1 here sees a few dozen segments, and the floor deleted real
   minority speakers on short recordings. `minSpeakerShare` is relative and weighted by speech time, since
   one 10 s turn is stronger evidence than three 1.6 s ones. The count-based `minClusterSize` (auto mode)
-  remains the pyannote cleanup: one pass against the original large centroids.
+  remains the pyannote cleanup: one pass against the original large centroids. The absolute value 12 made
+  a real 2-speaker interview come out as one speaker, because clustering here runs only on the reliable
+  subset (`clusterWithDurationGuard`), where the absolute floor absorbs a genuine minority speaker instead
+  of a noisy singleton; the duration guard is already the noise gate the absorb was for. `min_cluster_size`
+  is therefore deliberately not set by `session/diarizationRun.ts`; if calibration wants it back it must be
+  relative to the population, never an absolute count.
 - **A stated speaker count corrects the cut, it is not agglomerative-to-k.** Merging until k remain merges
   the closest pair, and two real voices are typically closer to each other than to a far-off artifact
   cluster, so fixed-k=2 would yield [both voices merged, artifact]. The natural threshold cut runs first.

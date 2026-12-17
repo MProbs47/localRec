@@ -1,6 +1,7 @@
 /**
  * One range in, its new segments routed out; `postHocRun.ts` drives it per range.
  * Seams (lead-in, dedup, defer window): `rangeWindowing.ts`, ADR-0009.
+ * Reuses `RecordingCoordinator` instead of a parallel writer path: ADR-0009.
  * `signal` is forwarded to `transcribeFile`, which has no mid-call cancellation,
  * so it is honoured once per range, before the call starts.
  */

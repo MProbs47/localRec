@@ -8,7 +8,7 @@ import type { FinishDiarizationOptions } from "../diarization/diarize";
 import { DEFAULT_CLUSTER_THRESHOLD } from "../diarization/diarize";
 import type { SpeakerTimeline } from "../diarization/types";
 
-/* `min_cluster_size` is deliberately NOT set: see ADR-0009. */
+/* `min_cluster_size` is deliberately NOT set: see ADR-0006. */
 
 export interface DiarizationRunDeps {
   /** Downloads/loads the diarization models, reporting 0..1. */

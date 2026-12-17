@@ -408,7 +408,7 @@ export class SessionController {
   #runImport(blob: Blob, autoAnnotate: boolean): Promise<void> {
     this.#deps.transcriptStore.reset();
     const token = this.#beginSession();
-    this.#publish({ phase: "processing", processing: { phase: "decoding" } });
+    this.#publish({ phase: "processing", processing: { phase: "decoding" } }); // synchronous, before the first await
 
     const diarization = this.#speakers.beginAnnotation(autoAnnotate, token);
 

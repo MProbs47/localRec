@@ -123,7 +123,7 @@ export class SpeakerStage {
     }
   }
 
-  /** `ANNOTATION_BUSY`: one ORT session cannot serve two passes. The run token, not the status flag, decides whose writes land. */
+  /** `ANNOTATION_BUSY`: one ORT session cannot serve two passes. `begin()` resets `annotation.status` per Run, so a replaced Run no longer blocks a new pass; the run token, not the flag, decides whose writes land. */
   async annotate(): Promise<void> {
     if (this.#host.annotation().status === "running") {
       this.#host.onProblem(problemOf("ANNOTATION_BUSY"));
@@ -170,6 +170,7 @@ export class SpeakerStage {
 
   async #rewriteSpeakerTranscripts(token: RunToken): Promise<void> {
     try {
+      // Guards the controller's own contract rather than a reachable UI state: `SpeakerView` mounts only once `aligned` is set.
       const aligned = this.#forCurrentRun(token, () => this.#host.annotation().aligned);
       if (!aligned) return;
       const sink = this.#host.sink();
@@ -211,6 +212,7 @@ export class SpeakerStage {
         runPass: async (finishOptions) => {
           const pass = await this.#host.runPass(audio, {
             openSource: (source, hooks) => this.#host.openSource(source, hooks),
+            // No `prepare`: `runDiarization` already loaded the models.
             diarization: createRangeDiarizationConsumer(diarizer, {
               finishOptions,
               onRangeDone: (done) => {
@@ -256,7 +258,8 @@ export class SpeakerStage {
       const sink = this.#host.sink();
       if (sink) {
         try {
-          // The resolver reads `#speakerNames`, the SAME source `renameSpeaker()` rewrites through, so a rename landing before this write is never lost (SD-2).
+          // The resolver reads `#speakerNames`, the SAME source `renameSpeaker()` rewrites through, so a rename landing before this write is never lost (SD-2);
+          // unreachable from the UI today (`SpeakerView` mounts only once `aligned` is set).
           await this.#forCurrentRun(token, () =>
             writeSpeakerTranscripts(sink, result.aligned, {
               speakerName: this.#speakerNameResolver,
@@ -290,6 +293,7 @@ export class SpeakerStage {
   /** A throw here must still reach the caller's catch (the controller's import run). */
   settleAnnotation(audio: Blob, pass: PostHocRunResult | null, token: RunToken): void {
     try {
+      // Reachable only through `#forCurrentRun`, so no `await` can sit between the check and the write.
       // Staleness BEFORE parking, or a superseded pass's audio lands under the new session's `canRun`.
       this.#setAnnotation(token, { canRun: true });
       this.#pendingAnnotation = audio;
