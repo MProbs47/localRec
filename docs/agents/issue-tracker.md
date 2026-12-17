@@ -16,8 +16,8 @@ on the default.
 A one-time alternative the owner may set (not assumed by these skills):
 `gh repo set-default MProbs47/localRec`.
 
-The private repository `MProbs47/recordz` is archived. It holds the old planning documents
-and the old issues; none of that is part of this repository.
+The private `MProbs47/recordz` repository holds the old planning documents and the old issues;
+it is not part of this repository.
 
 ## Privacy rule for every issue body
 

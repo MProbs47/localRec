@@ -43,7 +43,7 @@ happens the absence of ADR content is **not** an oversight to be silently worked
 Everything under `docs/` is versioned except `docs/debug/screenshots/` (a captured frame can hold
 transcript text or user paths) and the personal `docs/repo-erklaert.html`. The planning documents
 (`docs/plans/`, `docs/ui/`, `docs/test/`) and loose reports are not part of this repository; they
-live in the archived `MProbs47/recordz` repository. Do not copy their content into anything
+live in the private `MProbs47/recordz` repository. Do not copy their content into anything
 published (issues, README, commit messages).
 
 ## Use the glossary's vocabulary
@@ -69,8 +69,7 @@ project doesn't use (reconsider), or there's a real gap (note it for `/domain-mo
 
 **The codebase is English-only** (`AGENTS.md`): code, comments, identifiers, `CONTEXT.md`, `README.md`
 and these agent docs. German appears only where it points at the screen — user-facing UI strings live
-in `src/i18n/strings.de.ts`, and commit messages and local planning documents are German by the
-owner's preference. Do not "fix" either direction.
+in `src/i18n/strings.de.ts`; issues are the one other place (see `CODING_STANDARDS.md`). Do not "fix" either direction.
 
 ## Flag ADR conflicts
 
