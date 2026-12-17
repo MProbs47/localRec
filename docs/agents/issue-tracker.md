@@ -31,7 +31,7 @@ tracker is the one place where that promise can be broken by us rather than by t
 
 What belongs in a bug report instead: the problem **code**, the build stamp, browser + OS, and the
 copyable report block (which is built to contain none of the above — see
-`src/diagnostics/report.ts` and its privacy-invariant test). If a user pastes something from the
+`frontend/src/diagnostics/report.ts` and its privacy-invariant test). If a user pastes something from the
 list above, redact it when restating the issue.
 
 ## Conventions

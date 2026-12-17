@@ -55,7 +55,7 @@ without `credentialless` support simply get no isolation and keep today's
 single-threaded WASM behaviour (SD-3 — the download-fallback path must not
 break, only stay un-isolated), and the transcription hot path (WebGPU) never
 needed isolation to begin with. Consequence: `SharedArrayBuffer`/`Atomics` are
-now available when isolated, and `src/worker/model/ortWasmPaths.ts`'s
+now available when isolated, and `frontend/src/worker/model/ortWasmPaths.ts`'s
 `resolveOrtNumThreads` uses that to size the WASM thread pool
 (`ort.env.wasm.numThreads`) for the diarization worker only — the
 transcription worker stays WebGPU-only and is explicitly pinned to one thread,
@@ -71,7 +71,7 @@ at runtime into the browser's own Cache API, kept fully separate from the
 app-shell asset pipeline. Every model the app has ever kept lives in Cache
 Storage — Whisper and pyannote in transformers.js' own `transformers-cache`,
 the WeSpeaker embedder in this app's `ort-model-cache`
-(`src/storage/ortModelCache.ts`). `modelCache.ts` is only the HF-URL builder
+(`frontend/src/storage/ortModelCache.ts`). `modelCache.ts` is only the HF-URL builder
 now; the OPFS downloader it once held was never wired to a live download and
 left the tree — an earlier version of this entry claimed the diarization set
 used it, which cost a night of debugging in the wrong place. Two consequences
@@ -122,7 +122,7 @@ as `degraded`, and that problem is never displaced by something inconsequential.
 ### Engine
 
 **Engine**:
-The on-device model stack that turns audio into text and speakers (Whisper for transcription, pyannote + WeSpeaker for diarization). It is *absent*, *downloading*, *ready*, or *failed* — this readiness tracks the primary (transcription) stack that gates recording; the diarization stack loads on demand at annotation. Readiness is its own concern, independent of whether a recording is happening. (`class Engine` in `src/engine/` — the main-thread host over the two model workers, distinct from the per-model `WhisperEngine`/`DiarizationEngine`.)
+The on-device model stack that turns audio into text and speakers (Whisper for transcription, pyannote + WeSpeaker for diarization). It is *absent*, *downloading*, *ready*, or *failed* — this readiness tracks the primary (transcription) stack that gates recording; the diarization stack loads on demand at annotation. Readiness is its own concern, independent of whether a recording is happening. (`class Engine` in `frontend/src/engine/` — the main-thread host over the two model workers, distinct from the per-model `WhisperEngine`/`DiarizationEngine`.)
 _Avoid_: model, AI, "the whisper" (the Engine is more than one model)
 
 ### Recording
@@ -222,5 +222,5 @@ The documented line where automated tests stop and only real hardware can answer
 _Avoid_: "can't be tested" (it can — the boundary says by whom, not that it is impossible)
 
 **Offline Promise**:
-The commitment that after the first load the app works fully without a network — transcription *and* speaker identification. It is enforced rather than asserted: the build scans the produced artifact for any dependency that carries a network interface (`src/trust/dependencyIntegrity.ts`), and every model must load through the caching layer. A model loaded straight from a URL bypasses that layer and breaks the promise without anything failing at runtime.
+The commitment that after the first load the app works fully without a network — transcription *and* speaker identification. It is enforced rather than asserted: the build scans the produced artifact for any dependency that carries a network interface (`frontend/src/trust/dependencyIntegrity.ts`), and every model must load through the caching layer. A model loaded straight from a URL bypasses that layer and breaks the promise without anything failing at runtime.
 _Avoid_: "works offline" (understates that it is enforced, not hoped for)

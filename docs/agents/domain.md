@@ -12,12 +12,12 @@ codebase. **Layout: single-context.**
   concluding anything from that.
 
 There is no `CONTEXT-MAP.md` and no per-context `CONTEXT.md`; this is a single-package repo
-(`package.json`, no workspaces).
+(`frontend/package.json`, no workspaces).
 
 ## ADRs: cited in the code, not yet written
 
 **Read this before searching for `docs/adr/`.** `ADR-0001` ("App projiziert Zustand") is still cited in
-`src/` — `session/recordingCoordinator.ts` and `App.test.tsx`. `docs/adr/` holds
+`frontend/src/` — `session/recordingCoordinator.ts` and `App.test.tsx`. `docs/adr/` holds
 only `template.md`; ADRs will be written there later and the codes migrated then. Until that
 happens the absence of ADR content is **not** an oversight to be silently worked around:
 
@@ -69,7 +69,7 @@ project doesn't use (reconsider), or there's a real gap (note it for `/domain-mo
 
 **The codebase is English-only** (`AGENTS.md`): code, comments, identifiers, `CONTEXT.md`, `README.md`
 and these agent docs. German appears only where it points at the screen — user-facing UI strings live
-in `src/i18n/strings.de.ts`; issues are the one other place (see `CODING_STANDARDS.md`). Do not "fix" either direction.
+in `frontend/src/i18n/strings.de.ts`; issues are the one other place (see `CODING_STANDARDS.md`). Do not "fix" either direction.
 
 ## Flag ADR conflicts
 
@@ -83,6 +83,6 @@ Two principles are load-bearing and worth naming before you propose anything tha
 - **SD-3** — an optional feature failing must never take the app down with it. Any diarization
   failure resolves to the plain transcript, never to an app-level error.
 - **Offline Promise** — enforced, not asserted: the build scans the produced artifact for any
-  dependency carrying a network interface (`src/trust/dependencyIntegrity.ts`), and every model must
+  dependency carrying a network interface (`frontend/src/trust/dependencyIntegrity.ts`), and every model must
   load through the caching layer. A proposal that adds a runtime dependency or a direct model URL
   breaks it without anything failing at runtime.

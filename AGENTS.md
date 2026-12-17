@@ -1,6 +1,6 @@
 This is localRec, a free, open-source PWA that transcribes speech and identifies speakers entirely on-device, using Whisper Large v3 Turbo over WebGPU.
 
-Read a library's source, not its README: `mediabunny` ships its TypeScript sources in `node_modules/mediabunny/src/`, and `repos/` is an optional, usually-empty local scratch area. See docs/VENDORED.md.
+Read a library's source, not its README: `mediabunny` ships its TypeScript sources in `frontend/node_modules/mediabunny/src/`, and `repos/` is an optional, usually-empty local scratch area. See docs/VENDORED.md.
 
 CONTEXT.md — the ubiquitous language (Recording, Run, Range, Seam, Gap, Speaker Timeline …) plus the decision codes the code comments cite. Relevant when orienting to the codebase or discussing domain concepts. The codebase is English-only; keep it that way.
 

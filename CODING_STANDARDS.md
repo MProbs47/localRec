@@ -18,7 +18,7 @@ applies here.
   `docs/agents/issue-tracker.md`.
 - **Issues are German.** The tracker is the owner's conversation with the agents, and the owner writes
   German; agents answer in kind. Nothing from the tracker is quoted into code without translating it.
-- German also belongs in the user-facing strings in `src/i18n/strings.de.ts`.
+- German also belongs in the user-facing strings in `frontend/src/i18n/strings.de.ts`.
 
 ## Tests
 
@@ -38,6 +38,7 @@ applies here.
 Before a commit, in this order:
 
 ```bash
+cd frontend
 npm run typecheck
 npx vitest run
 npm run build

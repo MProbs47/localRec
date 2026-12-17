@@ -81,7 +81,7 @@ documented call order, or the comment that states the invariant instead.
 The last column is the one that bites: same colour, opposite instruction. Treat a move's late red as
 "write more code" and you bend the implementation onto a test that was never an oracle.
 
-The one case with no loop at all is the frozen suite. `src/App.test.tsx` is already green and is held
+The one case with no loop at all is the frozen suite. `frontend/src/App.test.tsx` is already green and is held
 content-identical by the empty-diff gate; the only way to make it red is to edit an assertion, which is
 the forbidden act itself.
 
@@ -89,12 +89,12 @@ Concretely for Plan 009b, where the units differ:
 
 - **U3 (error channel), U4's `C-7` notices** — genuinely new behaviour. Red before green. Every
   `ProblemCode` needs a test that provokes it.
-- **U2, U4, U5, U6** — moves. `src/App.test.tsx` stays content-identical (DoD 12) and there is an
+- **U2, U4, U5, U6** — moves. `frontend/src/App.test.tsx` stays content-identical (DoD 12) and there is an
   empty-diff gate from U2 on. New tests here are *additional* ones at the new module boundary (the
   DOM-free controller tests the plan requires), never edits to the existing suite. Write those
   test-first and let them go red — but take their expectations from today's behaviour, and read a red
   that survives the move as a stop, not as a work order.
-- **Stop condition, plan-wide:** a red `src/App.test.tsx` after a slice means stop — never "adjust the
+- **Stop condition, plan-wide:** a red `frontend/src/App.test.tsx` after a slice means stop — never "adjust the
   test". This outranks any instinct the `tdd` skill might suggest.
 
 ## "Seam" means two different things — do not mix them

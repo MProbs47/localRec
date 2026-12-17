@@ -129,7 +129,7 @@ What the diagram can't show but the architecture rests on:
 ## Where things live
 
 ```
-src/
+frontend/src/
 ├── App.tsx            The app's state machine: mode, recording, views
 ├── main.tsx           Entry point, fonts, locale bootstrap
 │
@@ -151,12 +151,12 @@ src/
 ├── engine/            Main-thread facade over the two model workers
 ├── runtime/           Wake lock, injectable clock
 ├── trust/             CSP as the single source of truth, kept in sync with
-│                      public/_headers by a test; and the build-time scan that
+│                      frontend/public/_headers by a test; and the build-time scan that
 │                      holds dependencies to the offline promise
 └── input/             File selection
 ```
 
-**Two good places to start reading:** [`src/App.tsx`](src/App.tsx) for the flow, and
+**Two good places to start reading:** [`frontend/src/App.tsx`](frontend/src/App.tsx) for the flow, and
 [`CONTEXT.md`](CONTEXT.md) for the vocabulary — it defines which word means the same thing in
 the code, in the UI and in conversation (Recording, Run, Range, Seam, Gap, Speaker Timeline),
 and resolves the decision codes the comments cite.
@@ -205,14 +205,15 @@ Install localRec via "Add to Home Screen" / "Install app". Two reasons:
   `X-Content-Type-Options: nosniff`.
 - The Hugging Face host is the **only** permitted third-party connection, and only for the
   one-time model downloads. After that: purely local.
-- The source of truth is [`src/trust/csp.ts`](src/trust/csp.ts); a test keeps
-  [`public/_headers`](public/_headers) and the `<meta>` fallback identical to it.
+- The source of truth is [`frontend/src/trust/csp.ts`](frontend/src/trust/csp.ts); a test keeps
+  [`frontend/public/_headers`](frontend/public/_headers) and the `<meta>` fallback identical to it.
 
 ---
 
 ## Development
 
 ```bash
+cd frontend
 npm install
 npm run dev        # local dev server
 npm run build      # production build into dist/
@@ -226,14 +227,14 @@ Stack: Vite 8 · React 19 · TypeScript · `@huggingface/transformers` (Whisper,
 
 The dev and preview servers send the same security headers as production (minus HSTS; the
 dev server also skips the CSP, the preview server sends it — see the comment in
-[`vite.config.ts`](vite.config.ts)), so local testing doesn't quietly diverge from the real thing.
+[`frontend/vite.config.ts`](frontend/vite.config.ts)), so local testing doesn't quietly diverge from the real thing.
 
 > **A note on offline operation:** the ONNX Runtime WASM backend is deliberately _not_
 > precached (it blows past Workbox's 2 MiB limit); it is cached on first load via
 > `runtimeCaching` (CacheFirst) instead. Without that rule the first offline reload would
 > break. The models themselves live in Cache Storage — Whisper and pyannote in
 > transformers.js' own bucket, the WeSpeaker embedder in the app's
-> [`ort-model-cache`](src/storage/ortModelCache.ts) — never in the service worker's
+> [`ort-model-cache`](frontend/src/storage/ortModelCache.ts) — never in the service worker's
 > precache. Anything that clears Cache Storage has to spare those buckets by name, or the
 > airplane-mode guarantee dies with the next click on «clear & reload».
 
@@ -242,7 +243,7 @@ dev server also skips the CSP, the preview server sends it — see the comment i
 ## Deployment (Cloudflare Pages)
 
 localRec is a static PWA. Cloudflare Pages is a deliberate choice over GitHub Pages: Pages
-serves **real** security headers via [`public/_headers`](public/_headers) (CSP, HSTS,
+serves **real** security headers via [`frontend/public/_headers`](frontend/public/_headers) (CSP, HSTS,
 Permissions-Policy), which GitHub Pages cannot. `Cross-Origin-Opener-Policy: same-origin` +
 `Cross-Origin-Embedder-Policy: credentialless` are also set (KTD4): `credentialless`, unlike
 `require-corp`, needs no `Cross-Origin-Resource-Policy` header from the Hugging Face model
@@ -253,14 +254,15 @@ speaker annotation, everything else unchanged).
 
 | Setting                | Value                              |
 | ---------------------- | ---------------------------------- |
+| Root directory         | `frontend`                         |
 | Build command          | `npm run build`                    |
 | Build output directory | `dist`                             |
 | `NODE_VERSION` (env)   | `20.19` or newer (Vite 8)          |
 
-Locally, [`.node-version`](.node-version) pins `22`; Pages only needs `20.19` or newer, so
+Locally, [`frontend/.node-version`](frontend/.node-version) pins `22`; Pages only needs `20.19` or newer, so
 the two don't have to match.
 
-`base: '/'` serves the domain root; `_headers` ends up in `dist/` after the build and Pages
+`base: '/'` serves the domain root; `_headers` ends up in the build output directory (`dist`, i.e. `frontend/dist/` from the repository root) after the build and Pages
 applies it automatically. After deploying, verify with a header check that CSP, HSTS and
 Permissions-Policy really do arrive as response headers.
 
@@ -283,7 +285,7 @@ just under it at ~23.5 MB.
   Used **unmodified**. MPL-2.0's copyleft is file-scoped, so using the library as published
   creates no obligation to publish anything of ours; if a patch ever becomes necessary,
   that patch is published. The library ships no WebAssembly and makes no network call — a
-  build-time scan (`src/trust/dependencyIntegrity.ts`) enforces both, so a version bump
+  build-time scan (`frontend/src/trust/dependencyIntegrity.ts`) enforces both, so a version bump
   cannot quietly break the offline promise.
 
 Greenfield implementation. The transcription engine is transformers.js' Whisper ASR

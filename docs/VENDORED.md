@@ -6,17 +6,17 @@ that source actually is for this project — so the pointer is a recipe, not a p
 ### The library that matters: read it from `node_modules`
 
 `mediabunny` ships its full, unminified TypeScript sources in the published package. No vendoring
-needed — after `npm install` they are on disk at exactly the pinned version:
+needed — after `npm install` in `frontend/` they are on disk at exactly the pinned version:
 
 | Read | For |
 |---|---|
-| `node_modules/mediabunny/src/source.ts` | `BlobSource`, lazy reads, the 8 MiB cache default |
-| `node_modules/mediabunny/src/media-sink.ts` | `AudioSampleSink.samples(start, end)` |
-| `node_modules/mediabunny/src/resample.ts` | `AudioResampler` |
+| `frontend/node_modules/mediabunny/src/source.ts` | `BlobSource`, lazy reads, the 8 MiB cache default |
+| `frontend/node_modules/mediabunny/src/media-sink.ts` | `AudioSampleSink.samples(start, end)` |
+| `frontend/node_modules/mediabunny/src/resample.ts` | `AudioResampler` |
 
 `mediabunny` is the TypeScript media library behind ranged audio reading. It demuxes containers
 itself and decodes through the browser's WebCodecs — no WebAssembly. Read those three files rather
-than the README. The version is pinned in `package.json` (`1.52.3`); `node_modules/mediabunny/package.json`
+than the README. The version is pinned in `frontend/package.json` (`1.52.3`); `frontend/node_modules/mediabunny/package.json`
 tells you what is actually installed if you need to check.
 
 The usual caveat about `node_modules` — that it holds compiled, flattened output — does not apply
