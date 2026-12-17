@@ -59,6 +59,7 @@ import { setLocale } from "./i18n/locale";
 import { createFileSink, deleteFallbackArtifacts } from "./output/fileSink";
 import { writeSpeakerTranscripts } from "./output/writeSpeakerTranscripts";
 import type { Clock } from "./runtime/clock";
+import { getBrowserWakeLockProvider } from "./runtime/wakeLock";
 import type { DiarizationRunResult } from "./session/diarizationRun";
 import { runDiarization } from "./session/diarizationRun";
 import { postHocRun } from "./session/postHocRun";
@@ -1612,5 +1613,290 @@ describe("owner feedback: the consent sentence sits ABOVE the language dropdown 
       screen.queryByText("Bereit. Mit dem roten Knopf in der Mitte die Aufnahme starten."),
     ).toBeNull();
     expect(consentPrecedesLanguageSelect()).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// App's own wiring: recovery resolution, cancelled pickers, the keyboard, the
+// wake lock and the Annotation controls — pinned through what a person sees
+// and through the calls the mocked ports receive.
+// ---------------------------------------------------------------------------
+
+const crashCandidateRecord: SessionRecord = {
+  id: "sess-crash-2",
+  status: "active",
+  heartbeatAt: 5_000,
+  lastSegmentSeq: 0,
+  createdAt: 1_000,
+};
+
+/** `FakeSessionStoreInstance` does not declare `closeSession`; the fake has it, so cast once here. */
+function closeSessionOfLatestStore(): ReturnType<typeof vi.fn> {
+  return (latestSessionStore() as unknown as { closeSession: ReturnType<typeof vi.fn> })
+    .closeSession;
+}
+
+describe("recovery resolution: what the store and the transcript are told", () => {
+  it('"Verwerfen" ("Discard") closes exactly the offered Session Record in the store', async () => {
+    findCrashCandidatesMock.mockResolvedValueOnce([crashCandidateRecord]);
+    renderApp();
+    await waitFor(() => expect(deviceState()).toBe("recovery"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
+
+    await waitFor(() => expect(closeSessionOfLatestStore()).toHaveBeenCalledTimes(1));
+    expect(closeSessionOfLatestStore()).toHaveBeenCalledWith(
+      crashCandidateRecord.id,
+      expect.any(Number),
+    );
+  });
+
+  it('"Fortsetzen" ("Resume") does not close the Session Record itself', async () => {
+    findCrashCandidatesMock.mockResolvedValueOnce([crashCandidateRecord]);
+    renderApp();
+    await waitFor(() => expect(deviceState()).toBe("recovery"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Fortsetzen" }));
+
+    await waitFor(() => expect(recoverSessionMock).toHaveBeenCalledTimes(1));
+    expect(closeSessionOfLatestStore()).not.toHaveBeenCalled();
+  });
+
+  it("a crash candidate that cannot be recovered leaves the offer without landing on the stopped screen", async () => {
+    findCrashCandidatesMock.mockResolvedValueOnce([crashCandidateRecord]);
+    recoverSessionMock.mockResolvedValueOnce(null);
+    renderApp();
+    await waitFor(() => expect(deviceState()).toBe("recovery"));
+    act(() => latestEngine().setStatus("ready", { progress: 1 }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Fortsetzen" }));
+
+    await waitFor(() => expect(deviceState()).not.toBe("recovery"));
+    expect(deviceState()).toBe("ready");
+    expect(screen.queryByRole("button", { name: "Fortsetzen" })).toBeNull();
+  });
+});
+
+describe("recovery resolution: which crash candidate is offered", () => {
+  it("with several crash candidates the first one is offered", async () => {
+    findCrashCandidatesMock.mockResolvedValueOnce([
+      crashCandidateRecord,
+      { ...crashCandidateRecord, id: "sess-crash-3" },
+    ]);
+    renderApp();
+    await waitFor(() => expect(deviceState()).toBe("recovery"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
+
+    await waitFor(() =>
+      expect(closeSessionOfLatestStore()).toHaveBeenCalledWith(
+        crashCandidateRecord.id,
+        expect.any(Number),
+      ),
+    );
+    expect(closeSessionOfLatestStore()).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("File Import and Local Recording: a cancelled folder picker", () => {
+  it("keeps the picked file parked, and the next folder pick still launches it", async () => {
+    await reachReadyWithoutFolder();
+    fireEvent.click(screen.getByRole("button", { name: "Datei wählen" }));
+    const chooseLocation = await screen.findByRole("button", { name: "Speicherort wählen" });
+
+    createFileSinkMock.mockRejectedValueOnce(new DOMException("closed", "AbortError"));
+    fireEvent.click(chooseLocation);
+    await flush();
+
+    expect(postHocRunMock).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Speicherort wählen" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Speicherort wählen" }));
+    await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
+  });
+
+  it("in Local Recording stays on the folder step and does not ask for the microphone", async () => {
+    renderApp();
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+    act(() => latestEngine().setStatus("ready", { progress: 1 }));
+    const chooseLocation = await screen.findByRole("button", { name: "Speicherort wählen" });
+
+    createFileSinkMock.mockRejectedValueOnce(new DOMException("closed", "AbortError"));
+    fireEvent.click(chooseLocation);
+    await flush();
+
+    expect(screen.getByRole("button", { name: "Speicherort wählen" })).toBeInTheDocument();
+    expect(getUserMediaMock).not.toHaveBeenCalled();
+  });
+});
+
+// Lives here, not in `App.recovery.test.tsx`: that harness has no import path
+// (no file-picker or post-hoc mock). The latch-only case after a refused
+// microphone is already pinned there ("one-shot latch — mic-denied").
+describe("File Import: a late crash-candidate lookup", () => {
+  it("is refused once an import has been started", async () => {
+    // Hand-held promise: this suite has no shared `deferred()` helper.
+    let resolveLookup!: (records: SessionRecord[]) => void;
+    findCrashCandidatesMock.mockReturnValueOnce(
+      new Promise<SessionRecord[]>((resolve) => {
+        resolveLookup = resolve;
+      }),
+    );
+    await reachReady();
+    fireEvent.click(screen.getByRole("radio", { name: "Datei laden" }));
+    fireEvent.click(screen.getByRole("button", { name: "Datei wählen" }));
+    await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      resolveLookup([crashCandidateRecord]);
+      await Promise.resolve();
+    });
+    await flush();
+
+    expect(deviceState()).not.toBe("recovery");
+    expect(screen.queryByRole("button", { name: "Fortsetzen" })).toBeNull();
+  });
+});
+
+describe("the info view and the keyboard", () => {
+  it("a key other than Escape leaves the info view open", async () => {
+    await reachReady();
+    fireEvent.click(screen.getByRole("button", { name: "So funktioniert es" }));
+
+    fireEvent.keyDown(window, { key: "Enter" });
+    fireEvent.keyDown(window, { key: "Esc" });
+
+    expect(screen.getByText("Was hier passiert")).toBeInTheDocument();
+  });
+});
+
+/**
+ * The harness offers no other way to the `WakeLockController` fake: the
+ * controller hands it to the RecordingCoordinator as `deps.wakeLock`. Breaks
+ * if the controller stops passing the wake lock through.
+ */
+function wakeLockHandle(): ReturnType<typeof vi.fn> {
+  return (
+    latestCoordinator().deps as unknown as {
+      wakeLock: { handleVisibilityChange: ReturnType<typeof vi.fn> };
+    }
+  ).wakeLock.handleVisibilityChange;
+}
+
+function showPage(state: "hidden" | "visible") {
+  const spy = vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  spy.mockRestore();
+}
+
+describe("wake lock follows the page visibility", () => {
+  it("passes each visibility change on to the wake lock", async () => {
+    vi.mocked(getBrowserWakeLockProvider).mockReturnValueOnce({} as never);
+    renderApp();
+    await flush();
+
+    showPage("hidden");
+    showPage("visible");
+
+    expect(wakeLockHandle().mock.calls).toEqual([["hidden"], ["visible"]]);
+  });
+
+  it("a wake lock that rejects on a visibility change reports nothing", async () => {
+    vi.mocked(getBrowserWakeLockProvider).mockReturnValueOnce({} as never);
+    renderApp();
+    await flush();
+    wakeLockHandle().mockRejectedValueOnce(new Error("lock refused"));
+
+    showPage("hidden");
+    await flush();
+
+    // Oracle: Vitest fails the run on an unhandled rejection; the status line
+    // would also show the backstop's code.
+    expect(document.querySelector(".run-status__code")).toBeNull();
+  });
+});
+
+describe("wake lock: the visibility listener's lifetime and guard", () => {
+  it("stops listening for visibility changes once the app is unmounted", async () => {
+    vi.mocked(getBrowserWakeLockProvider).mockReturnValueOnce({} as never);
+    const { unmount } = renderApp();
+    await flush();
+    const handle = wakeLockHandle();
+
+    unmount();
+    showPage("hidden");
+
+    expect(handle).not.toHaveBeenCalled();
+  });
+
+  it("without a wake lock provider a visibility change is ignored, with no error on the status line", async () => {
+    renderApp();
+    await flush();
+
+    showPage("hidden");
+    await flush();
+
+    // Without the provider guard the listener would throw on the missing wake
+    // lock, and the app's own error backstop would put its code on the line.
+    expect(document.querySelector(".run-status__code")).toBeNull();
+    expect(deviceState()).toBe("idle");
+  });
+});
+
+describe("speaker count chips and renaming after Annotation", () => {
+  async function reachStoppedWithTranscript() {
+    await reachReady();
+    latestCoordinator().sink = { kind: "live-mirror" };
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await waitFor(() => expect(deviceState()).toBe("recording"));
+    act(() => latestEngine().emitSegment({ text: "Hallo Welt", startMs: 0, endMs: 900 }));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+    await waitFor(() => expect(deviceState()).toBe("stopped"));
+  }
+
+  const aligned = [{ text: "Hallo Welt", startMs: 0, endMs: 900, speaker: 0 }];
+
+  it("a chosen speaker count is handed to the Annotation run", async () => {
+    await reachStoppedWithTranscript();
+
+    fireEvent.click(await screen.findByRole("button", { name: "3" }));
+    expect(screen.getByRole("button", { name: "3" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Sprecher erkennen" }));
+
+    await waitFor(() => expect(runDiarizationMock).toHaveBeenCalledTimes(1));
+    expect(runDiarizationMock.mock.calls[0][0]).toMatchObject({ knownSpeakerCount: 3 });
+  });
+
+  it('"Auto" takes a previously chosen count back', async () => {
+    await reachStoppedWithTranscript();
+
+    fireEvent.click(await screen.findByRole("button", { name: "5" }));
+    expect(screen.getByRole("button", { name: "5" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Auto" }));
+    expect(screen.getByRole("button", { name: "Auto" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "5" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(screen.getByRole("button", { name: "Sprecher erkennen" }));
+
+    await waitFor(() => expect(runDiarizationMock).toHaveBeenCalledTimes(1));
+    expect(runDiarizationMock.mock.calls[0][0].knownSpeakerCount).toBeUndefined();
+  });
+
+  it("a renamed speaker is written into the exported speaker transcript again", async () => {
+    await reachStoppedWithTranscript();
+    runDiarizationMock.mockResolvedValueOnce({ aligned, timeline: [], diarized: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Sprecher erkennen" }));
+    await waitFor(() => expect(writeSpeakerTranscriptsMock).toHaveBeenCalledTimes(1));
+
+    fireEvent.change(await screen.findByLabelText("Name für Sprecher 1"), {
+      target: { value: "Anna" },
+    });
+
+    await waitFor(() => expect(writeSpeakerTranscriptsMock).toHaveBeenCalledTimes(2));
+    expect(screen.getByDisplayValue("Anna")).toBeInTheDocument();
+    const options = writeSpeakerTranscriptsMock.mock.calls[1][2];
+    expect(options?.speakerName?.(0)).toBe("Anna");
   });
 });

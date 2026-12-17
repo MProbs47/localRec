@@ -23,6 +23,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 import App, { type AppProps, reportPassGaps } from "./App";
 import { LiveCapture } from "./audio/liveCapture";
+import { captureSystemAudio, SystemAudioError } from "./audio/systemAudio";
 import { AudioDecodeError } from "./diarization/audioDecode";
 import { Engine } from "./engine/engine";
 import type { Clock } from "./runtime/clock";
@@ -832,5 +833,185 @@ describe("ANNOTATION_BUSY", () => {
       resolveDiarization({ aligned: [], timeline: [], diarized: false });
       await Promise.resolve();
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Online Meeting start outcomes — what the person sees when system audio is
+// refused. The Local Recording denial is pinned in App.test.tsx; these are the
+// Online Meeting paths that leave the device on «ready» with a hint instead of
+// a status line.
+// ---------------------------------------------------------------------------
+
+const captureSystemAudioMock = vi.mocked(captureSystemAudio);
+
+const NO_AUDIO_HINT =
+  'Kein Systemaudio erhalten — beim Teilen das Häkchen „Audio freigeben" setzen und erneut starten.';
+const CAPTURE_FAILED_HINT = "Systemaudio konnte nicht erfasst werden.";
+
+async function pressStartExpectingReady() {
+  fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+  await flush();
+  expect(deviceState()).toBe("ready");
+}
+
+describe("Online Meeting start: system audio is refused", () => {
+  it.each([
+    {
+      cause: "a share without an audio track",
+      error: new SystemAudioError("no-audio-track"),
+      shown: NO_AUDIO_HINT,
+    },
+    {
+      cause: "a failed system-audio capture",
+      error: new SystemAudioError("failed"),
+      shown: CAPTURE_FAILED_HINT,
+    },
+    {
+      cause: "an error that is not a SystemAudioError",
+      error: new Error("picker exploded"),
+      shown: CAPTURE_FAILED_HINT,
+    },
+    { cause: "a cancelled share picker", error: new SystemAudioError("aborted"), shown: null },
+  ])(
+    "$cause leaves the device on ready, asks for no microphone and shows only the matching hint",
+    async ({ error, shown }) => {
+      await reachMeetingReady();
+      captureSystemAudioMock.mockRejectedValueOnce(error);
+
+      await pressStartExpectingReady();
+
+      for (const hint of [NO_AUDIO_HINT, CAPTURE_FAILED_HINT]) {
+        if (hint === shown) expect(screen.getByText(hint)).toBeInTheDocument();
+        else expect(screen.queryByText(hint)).toBeNull();
+      }
+      expect(getUserMediaMock).not.toHaveBeenCalled();
+      expect(latestLiveCapture().start).not.toHaveBeenCalled();
+      expect(runStatusCode()).toBeNull();
+    },
+  );
+});
+
+describe("Online Meeting start: how long the hint lives", () => {
+  it("a cancelled retry clears the hint left by the earlier failed attempt", async () => {
+    await reachMeetingReady();
+    captureSystemAudioMock.mockRejectedValueOnce(new SystemAudioError("no-audio-track"));
+    await pressStartExpectingReady();
+    expect(screen.getByText(NO_AUDIO_HINT)).toBeInTheDocument();
+
+    captureSystemAudioMock.mockRejectedValueOnce(new SystemAudioError("aborted"));
+    await pressStartExpectingReady();
+
+    expect(screen.queryByText(NO_AUDIO_HINT)).toBeNull();
+  });
+
+  it("a successful retry clears the hint and records", async () => {
+    await reachMeetingReady();
+    captureSystemAudioMock.mockRejectedValueOnce(new SystemAudioError("no-audio-track"));
+    await pressStartExpectingReady();
+    expect(screen.getByText(NO_AUDIO_HINT)).toBeInTheDocument();
+
+    await startRecording();
+
+    expect(screen.queryByText(NO_AUDIO_HINT)).toBeNull();
+  });
+
+  it("switching the input mode drops a stale hint", async () => {
+    await reachMeetingReady();
+    captureSystemAudioMock.mockRejectedValueOnce(new SystemAudioError("no-audio-track"));
+    await pressStartExpectingReady();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Lokale Aufnahme" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Online Meeting" }));
+
+    expect(screen.queryByText(NO_AUDIO_HINT)).toBeNull();
+  });
+});
+
+describe("Online Meeting start: microphone refused after the share was granted", () => {
+  it("shows the same dedicated mic-denied screen as Local Recording, plus the status-line code", async () => {
+    await reachMeetingReady();
+    getUserMediaMock.mockRejectedValueOnce(new Error("permission denied"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await flush();
+
+    expect(deviceState()).toBe("ready");
+    expect(screen.getByText("Mikrofon-Zugriff abgelehnt.")).toBeInTheDocument();
+    expect(runStatusCode()).toBe("MEETING_START_FAILED");
+  });
+
+  it("switching the input mode drops the mic-denied screen", async () => {
+    await reachMeetingReady();
+    getUserMediaMock.mockRejectedValueOnce(new Error("permission denied"));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await flush();
+    expect(screen.getByText("Mikrofon-Zugriff abgelehnt.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("radio", { name: "Lokale Aufnahme" }));
+
+    expect(screen.queryByText("Mikrofon-Zugriff abgelehnt.")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Failures whose cause is not an `Error` — the line must still say something.
+// ---------------------------------------------------------------------------
+
+describe("background failures with a non-Error cause", () => {
+  it("an unhandled rejection with a string reason interpolates the string", async () => {
+    renderApp();
+    await flush();
+
+    act(() => {
+      window.dispatchEvent(
+        new PromiseRejectionEvent("unhandledrejection", {
+          promise: Promise.resolve() as Promise<never>,
+          reason: "plain string reason",
+        }),
+      );
+    });
+
+    await expectRunStatus(
+      "Unerwarteter Fehler im Hintergrund: plain string reason",
+      "UNEXPECTED_REJECTION",
+    );
+  });
+
+  it("an error event whose error is not an Error falls back to the event message", async () => {
+    renderApp();
+    await flush();
+
+    act(() => {
+      window.dispatchEvent(new ErrorEvent("error", { error: "not an Error", message: "msg only" }));
+    });
+
+    await expectRunStatus("Unerwarteter Fehler: msg only", "UNEXPECTED_ERROR");
+  });
+
+  it("a crash-candidate lookup rejected with a string interpolates the string", async () => {
+    findCrashCandidatesMock.mockRejectedValueOnce("idb gone");
+    renderApp();
+    await flush();
+
+    await expectRunStatus("Unerwarteter Fehler im Hintergrund: idb gone", "RECOVERY_SCAN_FAILED");
+  });
+});
+
+describe("MODEL_LOAD_FAILED without an engine error", () => {
+  it("still shows the headline and the code, with the headline repeated as the detail line", async () => {
+    renderApp();
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+    act(() => latestEngine().setStatus("failed"));
+
+    await waitFor(() => expect(deviceState()).toBe("error"));
+    expect(document.querySelector(".first-run__message")?.textContent).toBe(
+      "Modell konnte nicht geladen werden.",
+    );
+    expect(document.querySelector(".first-run__error-detail")?.textContent).toBe(
+      "Modell konnte nicht geladen werden.",
+    );
+    expect(document.querySelector(".first-run__error-code")?.textContent).toBe("MODEL_LOAD_FAILED");
   });
 });
