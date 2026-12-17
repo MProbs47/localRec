@@ -1,0 +1,26 @@
+# Optional in every project: a domain that does not resolve only gives a warning.
+
+# Claude Code login with a subscription
+claude.ai
+console.anthropic.com
+platform.claude.com
+
+# VS Code extensions inside the container
+marketplace.visualstudio.com
+vscode.blob.core.windows.net
+update.code.visualstudio.com
+
+# Vulnerability database for `just audit`
+api.osv.dev
+
+# Docs of the tools every project uses
+docs.python.org
+docs.astral.sh
+docs.pytest.org
+mypy.readthedocs.io
+docs.pydantic.dev
+developer.mozilla.org
+docs.gitlab.com
+docs.github.com
+just.systems
+copier.readthedocs.io

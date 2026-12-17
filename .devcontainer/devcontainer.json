@@ -1,0 +1,37 @@
+{
+  "name": "localrec",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "runArgs": ["--cap-add=NET_ADMIN", "--cap-add=NET_RAW"],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "anthropic.claude-code",
+        "biomejs.biome"
+
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "terminal.integrated.defaultProfile.linux": "bash",
+        "[typescript][typescriptreact][javascript][json]": { "editor.defaultFormatter": "biomejs.biome" }
+
+      }
+    }
+  },
+  "remoteUser": "node",
+  "mounts": [
+    "source=sandbox-work-bashhistory,target=/commandhistory,type=volume",
+    "source=sandbox-work-claude-config,target=/home/node/.claude,type=volume",
+    "source=sandbox-secrets-${devcontainerId},target=/home/node/.sandbox,type=volume"
+  ],
+  "containerEnv": {
+    "NODE_OPTIONS": "--max-old-space-size=4096",
+    "CLAUDE_CONFIG_DIR": "/home/node/.claude"
+  },
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind,consistency=delegated",
+  "workspaceFolder": "/workspace",
+  "postCreateCommand": "just setup",
+  "postStartCommand": "sudo /usr/local/bin/init-firewall.sh",
+  "waitFor": "postStartCommand"
+}

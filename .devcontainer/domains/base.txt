@@ -1,0 +1,11 @@
+# Required in every project: the container does not start when one of these
+# does not resolve. Subdomains are included automatically.
+# GitHub's address ranges (web, api, git) are loaded separately by the script.
+api.anthropic.com
+raw.githubusercontent.com
+objects.githubusercontent.com
+release-assets.githubusercontent.com
+codeload.github.com
+pypi.org
+files.pythonhosted.org
+registry.npmjs.org

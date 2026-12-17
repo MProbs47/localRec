@@ -10,6 +10,7 @@ git_host: github.com
 namespace: MProbs47
 packages:
 - frontend
+- ml
 platform: github
 project_name: localrec
 stack: frontend

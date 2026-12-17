@@ -1,0 +1,16 @@
+# Package "frontend": docs and downloads for TypeScript frontends
+nextjs.org
+react.dev
+vite.dev
+vitest.dev
+tailwindcss.com
+ui.shadcn.com
+www.typescriptlang.org
+nodejs.org
+biomejs.dev
+playwright.dev
+cdn.playwright.dev
+cdn.jsdelivr.net
+unpkg.com
+fonts.googleapis.com
+fonts.gstatic.com

@@ -1,0 +1,5 @@
+# Package "ml": model and wheel downloads
+huggingface.co
+hf.co
+xethub.hf.co
+download.pytorch.org
