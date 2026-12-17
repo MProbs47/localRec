@@ -151,6 +151,7 @@ class SelfHealingAppendableFile implements AppendableFile {
     this.#appendsInWindow = 0;
   }
 
+  // Reached only once (guarded by the `#degraded` check in `append`/`close`).
   async #degrade(): Promise<void> {
     this.#writable = null;
     const fallback = await this.#openFallback!();

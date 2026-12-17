@@ -55,7 +55,9 @@ type OpenMediaInput = (file: Blob) => MediaInputLike;
 type CreateSampleReader = (track: AudioTrackLike) => RangeSampleReader;
 
 export interface OpenFileRangeSourceOptions {
+  /** Rounded up to the segmentation window. */
   rangeLengthSec?: number;
+  /** Reaches 1 with the last Range. */
   onProgress?: (fraction: number) => void;
   /** 0..1 while the duration is established; on the app's own `.webm` that is a full cluster walk (no Cues). */
   onScanProgress?: (fraction: number) => void;
@@ -230,7 +232,7 @@ export async function openFileRangeSource(
   };
 }
 
-/** The production reader for both post-hoc entry points, so they share failure behaviour (KTD16, ADR-0004). */
+/** The production reader for both post-hoc entry points, so they share failure behaviour (KTD16, ADR-0004). Safe at module scope: nothing touches a browser API until it is called. */
 export function openProductionRangeSource(
   blob: Blob,
   hooks: { onScanProgress: (fraction: number) => void },
@@ -313,6 +315,7 @@ function openMediabunnyInput(file: Blob): MediaInputLike {
 }
 
 function createMediabunnySampleReader(track: AudioTrackLike): RangeSampleReader {
+  // `AudioSampleSink` takes the concrete track; the structural type is what this module programs against.
   const sink = new AudioSampleSink(
     track as unknown as ConstructorParameters<typeof AudioSampleSink>[0],
   );

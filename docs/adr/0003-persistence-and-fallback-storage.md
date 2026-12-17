@@ -39,7 +39,7 @@ states:
   load re-prompts "Ordner wählen" ("choose folder").
 - **Wipe.** `deleteFallbackArtifacts` deletes the fixed set of fallback names at the OPFS root, quietly
   when OPFS is absent. Its base name `transkript` is duplicated from `recordingCoordinator.ts`, not
-  imported (see `docs/review-flaggen.md`), and must stay in sync.
+  imported and must stay in sync.
 
 ## Rejected alternatives
 
@@ -49,10 +49,9 @@ states:
 
 ## Enforced by
 
-`fileSink.test.ts` with in-memory fakes. Real OPFS throughput and crash behaviour, and the real folder
-picker, cannot run under Node and are a manual milestone.
+`fileSink.test.ts` with in-memory fakes. Real OPFS throughput and crash behaviour cannot run under Node and
+are a manual milestone.
 
 ## Measure
 
-Hand test on Chromium desktop: revoke the folder permission mid-recording and confirm the rerouted file
-decodes from byte 0. The two commit-window defaults are re-tuned from a real multi-hour run.
+The two commit-window defaults (8 appends, 10 s) are starting guesses and a hardware-milestone tuning point.

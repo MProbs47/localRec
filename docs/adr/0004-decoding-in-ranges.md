@@ -11,7 +11,7 @@ right sees only 16 kHz mono Ranges. What its comments state:
 - **Mediabunny demuxes, the browser decodes.** The container is demuxed in TypeScript and packets go to
   WebCodecs `AudioDecoder`: no runtime dependency, no `.wasm`, so an import works offline on first load.
   The codec set is the browser's (KTD12); AC-3, DTS and xHE-AAC stay undecodable. The file is read a Range
-  at a time from disk, with no `AudioContext` and no whole-file decode.
+  at a time from disk: no `AudioContext`, no whole-file decode.
 - **Fail closed before any Range is requested.** An empty file, no primary audio track, a duration at or
   below zero, a duration beyond `MAX_DURATION_SEC` (24 h) or an undecodable codec throws a coded
   `AudioDecodeError`, never a raw demuxer exception. The whole open sequence is wrapped because the
@@ -39,15 +39,12 @@ right sees only 16 kHz mono Ranges. What its comments state:
 
 ## Rejected alternatives
 
-- **A decoder in `.wasm`**: adds a runtime dependency and breaks offline-first-load.
-- **Decoding the whole file through `AudioContext`**: holds the whole recording in memory.
+None recorded in the code.
 
 ## Enforced by
 
-`fileRangeReader.test.ts` with injected fakes. The real demuxer and decoder are a hand test in a
-WebCodecs browser.
+`fileRangeReader.test.ts` with injected fakes. The real demuxer and decoder cannot run under Vitest.
 
 ## Measure
 
-A file with an undecodable codec reports the codec by name and not a generic failure; a multi-hour
-import keeps memory flat.
+A file with an undecodable codec reports the codec by name and not a generic failure.

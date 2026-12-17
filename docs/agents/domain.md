@@ -8,18 +8,17 @@ codebase. **Layout: single-context.**
 - **`CONTEXT.md`** at the repo root — present, and the primary source. It is the ubiquitous language
   (Recording, Run, Range, Seam, Gap, Speaker Timeline, Annotation, Export …) plus the decision codes
   the code comments cite.
-- **`docs/adr/`** — `template.md` and the first ADR, `0002-diagnostics-journal.md`. Older cited
+- **`docs/adr/`** — `template.md` and the first ADRs, `0001`–`0004`. Older cited
   codes are not there yet; see "ADRs" below before concluding anything from that.
 
 There is no `CONTEXT-MAP.md` and no per-context `CONTEXT.md`; this is a single-package repo
 (`frontend/package.json`, no workspaces).
 
-## ADRs: the first exists, older cited codes do not
+## ADRs: the first exist, older cited codes do not
 
-**Read this before searching for `docs/adr/`.** `ADR-0001` ("App projiziert Zustand") is still cited in
-`frontend/src/` — `session/recordingCoordinator.ts` and `App.test.tsx`. `docs/adr/` holds
-`template.md` and ADR-0002 (the Diagnostics Journal); 0001 is skipped on purpose, because that code is
-cited in the code with the other meaning above. Older cited codes are still explained in `CONTEXT.md`,
+**Read this before searching for `docs/adr/`.** `docs/adr/` holds
+`template.md` and ADRs 0001–0004 (0001 is the recording lifecycle, cited from
+`session/recordingCoordinator.ts` and `App.test.tsx`; 0002 is the Diagnostics Journal). Older cited codes are still explained in `CONTEXT.md`,
 and ADRs for them will be written later and the codes migrated then. Until that
 happens the absence of ADR content is **not** an oversight to be silently worked around:
 
@@ -36,8 +35,8 @@ happens the absence of ADR content is **not** an oversight to be silently worked
 **What this means for a skill:**
 
 - Do **not** report "no ADRs found" as a finding.
-- Do **not** invent the content of a cited code. If a comment cites `ADR-0001` and you need to know
-  what it says, either infer it from the citing comments (they are unusually explicit here) or ask.
+- Do **not** invent the content of a cited code. If a comment cites an `ADR-` code with no file in
+  `docs/adr/`, either infer it from the citing comments (they are unusually explicit here) or ask.
 - Do **not** write ADR content or migrate cited codes unprompted; that is the owner's call.
 
 ## What is versioned under `docs/`

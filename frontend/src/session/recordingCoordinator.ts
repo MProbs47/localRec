@@ -158,7 +158,7 @@ export class RecordingCoordinator {
     }
   }
 
-  /** Undoes a failed `start()` in reverse order, each step isolated. Close failures are NOT reported (R22 covers a running Recording; ADR-0001). */
+  /** Undoes a failed `start()` in reverse order, each step isolated. Close failures are NOT reported (R22 covers a running Recording; ADR-0001). The sink and its name stay, as after `stop()`. */
   async #rollbackStart(): Promise<void> {
     try {
       this.#recorder?.stop();
@@ -196,6 +196,7 @@ export class RecordingCoordinator {
   }
 
   async #writeSegment(segment: FinalSegment): Promise<void> {
+    // Re-check inside the queued turn: `stop()` may have run between enqueue and execution.
     if (!this.#sessionId) return;
     const seq = ++this.#seq;
     await this.#deps.sessionStore.appendSegment(

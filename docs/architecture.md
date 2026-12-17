@@ -97,9 +97,12 @@ Static files on Cloudflare Pages, built by the frontend build; security headers 
 
 ## 9. Architecture decisions
 
+- [ADR-0001](adr/0001-recording-lifecycle.md): the recording coordinator owns an explicit lifecycle phase, and App state projects from it.
 - [ADR-0002](adr/0002-diagnostics-journal.md): field faults that are not Problems go into a bounded in-memory Diagnostics Journal.
+- [ADR-0003](adr/0003-persistence-and-fallback-storage.md): output goes through a `FileSink` chosen by feature detection, with a commit-window writer and an OPFS fallback.
+- [ADR-0004](adr/0004-decoding-in-ranges.md): post-hoc audio is decoded in consecutive Ranges by mediabunny and WebCodecs, failing closed before the first Range.
 
-Older decision codes cited in the code (`SD-`, `KTD`, `R…`) are explained in `CONTEXT.md` and will be migrated to ADRs. ADR-0001 is skipped on purpose.
+Older decision codes cited in the code (`SD-`, `KTD`, `R…`) are explained in `CONTEXT.md` and will be migrated to ADRs.
 
 ## 10. Quality requirements
 

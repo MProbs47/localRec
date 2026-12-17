@@ -10,8 +10,8 @@ and a user cannot reach the console. The owner decided on 2026-12-17: keep them 
 Journal. An entry is a code from a closed list, a short technical detail and a time offset; the journal
 holds at most 200 entries and drops the oldest; it lives in memory only; it appears solely as a section of
 the copy-paste report; entries never hold transcript text, audio, a file name or a path. Both workers reach
-it through one message type. The contract is in `docs/specs/diagnostics-journal.md`. (ADR-0001 is skipped
-on purpose: that number is already cited in the code with another meaning.)
+it through one message type. The contract is in `docs/specs/diagnostics-journal.md`. (ADR-0001 is the
+recording lifecycle.)
 
 ## Rejected alternatives
 

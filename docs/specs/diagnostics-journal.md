@@ -196,8 +196,7 @@ spec change. Codes live next to the journal and are not `ProblemCode`s; there is
 
 ## Affected ADRs and risks
 
-- New: `docs/adr/0002-diagnostics-journal.md`. The number 0001 is skipped on purpose: `ADR-0001` is still
-  cited in the code with another meaning (`docs/agents/domain.md`).
+- New: `docs/adr/0002-diagnostics-journal.md`.
 - Risk, privacy: library error messages carry paths and URLs. Mitigation: normalization at the single
   `append` plus criteria 13-17.
 - Risk, not verifiable in the container: whether a real worker delivers its messages and what an unhandled

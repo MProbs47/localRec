@@ -5,7 +5,7 @@
 
 ## Context and decision
 
-The code cites ADR-0001 for this decision (`session/recordingCoordinator.ts`, `App.tsx` `runExclusive`);
+The code cites ADR-0001 for this decision (`session/recordingCoordinator.ts`, and a comment in `App.test.tsx`);
 the text below records what those comments state. `RecordingCoordinator` is the output and persistence
 half of a Recording Session. Its `RecordingPhase` is `idle | starting | active | stopping | stopped`, and
 App state projects from `phase` instead of tracking booleans of its own.
@@ -45,11 +45,11 @@ None are written in the comments.
 
 ## Enforced by
 
-`recordingCoordinator.test.ts` and `App.test.tsx` (fakes for the sink, recorder and store). The real
-recorder, OPFS and the folder picker cannot run under Vitest and stay a hand test.
+`recordingCoordinator.test.ts` (fakes for the sink, recorder and store). The real recorder, OPFS and the
+folder picker cannot run under Vitest and stay a hand test.
 
 ## Measure
 
 Known open point (hardware milestone): `recorder.stop()` flushes the last MediaRecorder chunk
 asynchronously, so on a real browser it can land after the `.webm` writer has closed; the transcript is
-unaffected. No restart-race or stuck-`stopping` report from the field.
+unaffected.
