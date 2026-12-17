@@ -28,6 +28,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { LiveCaptureStartOptions } from "../audio/liveCapture";
 import { SystemAudioError } from "../audio/systemAudio";
+import { AudioDecodeError, type AudioDecodeErrorCode } from "../diarization/audioDecode";
 import type { FinishDiarizationOptions } from "../diarization/diarize";
 import type { SpeakerTimeline } from "../diarization/types";
 import type { Diarizer } from "../engine/engine";
@@ -1011,6 +1012,59 @@ describe("importAudio()", () => {
 
     expect(onProblem).toHaveBeenCalledWith(problemOf("IMPORT_FAILED", { detail: rawMessage }));
     expect(controller.getSnapshot().phase).toBe("failed");
+  });
+
+  // The file could not be opened or decoded: the fatal screen names WHICH
+  // failure it was and carries the preformatted support report as its detail.
+  it.each<Exclude<AudioDecodeErrorCode, "AUDIO_RANGE_READ_FAILED">>([
+    "AUDIO_EMPTY_FILE",
+    "AUDIO_DECODE_REJECTED",
+    "AUDIO_NO_AUDIO_TRACK",
+  ])("an import that fails with %s reports that code with the decode details", async (code) => {
+    const runPass = vi.fn(async () => {
+      throw new AudioDecodeError(code, "could not read it", {
+        details: "support report text",
+      });
+    });
+    const { controller, onProblem } = makeController({ runPass });
+
+    await controller.importAudio(new Blob(["x"]), "de");
+
+    expect(onProblem).toHaveBeenCalledTimes(1);
+    expect(onProblem).toHaveBeenCalledWith(problemOf(code, { detail: "support report text" }));
+    expect(controller.getSnapshot().phase).toBe("failed");
+  });
+
+  it("a decode failure without a support report falls back to its message as the detail", async () => {
+    const runPass = vi.fn(async () => {
+      throw new AudioDecodeError("AUDIO_EMPTY_FILE", "zero bytes");
+    });
+    const { controller, onProblem } = makeController({ runPass });
+
+    await controller.importAudio(new Blob(["x"]), "de");
+
+    expect(onProblem).toHaveBeenCalledTimes(1);
+    expect(onProblem).toHaveBeenCalledWith(
+      problemOf("AUDIO_EMPTY_FILE", { detail: "AUDIO_EMPTY_FILE: zero bytes" }),
+    );
+  });
+
+  // Structurally unreachable (a range failure is contained per range), but the
+  // branch exists so the screen is never blank: it degrades to IMPORT_FAILED.
+  it("an AUDIO_RANGE_READ_FAILED that reaches the import catch reports IMPORT_FAILED with its message", async () => {
+    const runPass = vi.fn(async () => {
+      throw new AudioDecodeError("AUDIO_RANGE_READ_FAILED", "range 3 failed", {
+        details: "support report text",
+      });
+    });
+    const { controller, onProblem } = makeController({ runPass });
+
+    await controller.importAudio(new Blob(["x"]), "de");
+
+    expect(onProblem).toHaveBeenCalledTimes(1);
+    expect(onProblem).toHaveBeenCalledWith(
+      problemOf("IMPORT_FAILED", { detail: "AUDIO_RANGE_READ_FAILED: range 3 failed" }),
+    );
   });
 
   // Plan 009 U3 step 5: the success path's phase pair. `phase: 'processing'`

@@ -424,6 +424,20 @@ describe("RecordingCoordinator.stop", () => {
     await expect(h2.coordinator.start(h2.recorder.start)).resolves.toBeUndefined();
     expect(h2.coordinator.phase).toBe("active");
   });
+
+  // Losing the wake lock is not a write failure and has no problem code: a
+  // rejecting release must neither brick the record button nor be reported.
+  it('still reaches phase "stopped" and reports nothing when the wake lock release rejects', async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+    vi.spyOn(h.wake.sentinels[0], "release").mockRejectedValue(new Error("release refused"));
+
+    await expect(h.coordinator.stop()).resolves.toBeUndefined();
+
+    expect(h.coordinator.phase).toBe("stopped");
+    expect(h.persistenceFailures).toEqual([]);
+    expect(await findCrashCandidates(h.store)).toEqual([]); // the session still closed cleanly
+  });
 });
 
 // --- U1: explicit lifecycle aggregate (plan 005) ---------------------------
