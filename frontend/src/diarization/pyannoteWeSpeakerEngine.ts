@@ -1,20 +1,10 @@
-/**
- * The concrete `DiarizationEngine` (KTD1): composes the pyannote segmenter
- * (transformers.js) and the WeSpeaker embedder (onnxruntime-web) behind the
- * swappable interface `diarize.ts` consumes. The two models are supplied by
- * injected loaders (built in `diarization.worker.ts`), so this composition +
- * its combined load-progress are unit-testable without either real model.
- * The second, separate model set (KTD15): losing it means no speaker
- * labels, transcription untouched (SD-3).
- */
+/** The concrete `DiarizationEngine` (KTD1, KTD15, ADR-0008); loaders are injected so it is testable without models. */
 import type { DiarizationEngine, LocalSpeechSegment } from "./DiarizationEngine";
 import type { EmbedderLike } from "./embedding";
 import { PyannoteSegmenter, type RunSegmentation } from "./segmentation";
 
 export interface DiarizationModelLoaders {
-  /** Loads pyannote-segmentation-3.0 and returns the run function; reports its own 0..1 download fraction. */
   loadSegmentation(onFileProgress: (fraction: number) => void): Promise<RunSegmentation>;
-  /** Loads the WeSpeaker embedding model and returns the embedder; reports its own 0..1 download fraction. */
   loadEmbedder(onFileProgress: (fraction: number) => void): Promise<EmbedderLike>;
 }
 
@@ -27,12 +17,7 @@ export class PyannoteWeSpeakerEngine implements DiarizationEngine {
     this.#loaders = loaders;
   }
 
-  /**
-   * Loads both models, reporting a combined, monotonic 0..1 fraction (the two
-   * weighted equally — coarse but honest; the exact byte split is cosmetic for
-   * a post-hoc, background step). Segmentation loads first (it also gates the
-   * embedder in practice), then the embedder.
-   */
+  /** Combined progress is monotonic, the two models weighted equally; segmentation loads first. */
   async load(onProgress: (fraction: number) => void): Promise<void> {
     let segFraction = 0;
     let embFraction = 0;

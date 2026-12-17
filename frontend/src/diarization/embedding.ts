@@ -1,74 +1,32 @@
-/**
- * Speaker-embedding wrapper (SD-1): runs the WeSpeaker ResNet34 model over
- * one speech segment's Fbank features and returns its 256-d embedding. Pure
- * over an INJECTED `OrtSessionLike` (the real session is created in
- * `diarization.worker.ts`), so unit-testable with a fake session.
- *
- * Input/output names are read from the session, never hardcoded: the
- * onnx-community export names its input `input_features`/output `embeddings`,
- * not the classic WeSpeaker `feats`/`embs` — hardcoding either would produce
- * a runtime "missing in feeds" error that SD-3-skips diarization silently.
- */
+/** SD-1: names are read from the session, never hardcoded; a wrong one would make SD-3 skip diarization silently. */
 import { computeFbank, type FbankConfig, WESPEAKER_FBANK } from "./features";
 
-/** onnx-community mirror of the WeSpeaker r-vector model (CC-BY-4.0, non-gated). */
 export const WESPEAKER_MODEL_ID = "onnx-community/wespeaker-voxceleb-resnet34-LM";
 
-/** Immutable commit SHA `WESPEAKER_MODEL_ID` is pinned to (owner-supplied 2026-09-02); changing it makes every installation re-fetch the model once. */
+/** Immutable commit SHA (owner-supplied 2026-09-02); changing it makes every installation re-fetch the model once. */
 export const WESPEAKER_MODEL_REVISION = "6a61a1833ff2583aabeba044f5c8221f00b67ceb";
-/** ResNet34-LM embedding dimension. */
 export const WESPEAKER_EMBEDDING_DIM = 256;
 
-/** The narrow subset of an onnxruntime-web tensor this module reads/writes. */
 export interface OrtTensorLike {
   data: Float32Array;
   dims: readonly number[];
 }
 
-/** The narrow subset of `InferenceSession` this module calls (a real ort session satisfies this structurally). */
 export interface OrtSessionLike {
-  /** The graph's declared input names — used to feed the features under the real name (see file header). */
   readonly inputNames: readonly string[];
-  /** The graph's declared output names — used to read the embedding under the real name. */
   readonly outputNames: readonly string[];
   run(feeds: Record<string, OrtTensorLike>): Promise<Record<string, OrtTensorLike>>;
 }
 
-/** Builds an ort float32 tensor — injected so the real `new ort.Tensor(...)` stays in the worker. */
 export type CreateFloat32Tensor = (data: Float32Array, dims: number[]) => OrtTensorLike;
 
 export interface EmbedderLike {
-  /** Embeds one segment. Convenience over `embedBatch([pcmSegment])`. */
   embed(pcmSegment: Float32Array): Promise<Float32Array>;
-  /**
-   * Embeds several segments in ONE model call (perf, roadmap 1a). Returns one
-   * embedding per input, in input order. Empty input → `[]`.
-   */
+  /** One model call for all segments (roadmap 1a); one embedding per input, in input order. */
   embedBatch(pcmSegments: readonly Float32Array[]): Promise<Float32Array[]>;
 }
 
-/**
- * Composes `features.ts` + an ort session into an embedder. A segment shorter
- * than one Fbank frame yields a zero embedding (its cosine distance to
- * anything is the max-ambiguity 1 — see `clustering.ts` — so it never
- * spuriously joins a speaker).
- *
- * **Batched inference (roadmap 1a).** WeSpeaker is a ResNet34: on the WASM EP
- * each `session.run` carries fixed dispatch overhead, so running one segment at
- * a time over the ~hundreds of speech regions of a real meeting is dominated by
- * that overhead. `embedBatch` stacks N segments' Fbank matrices into a single
- * `[N, maxFrames, mel]` tensor and runs the graph ONCE. Because per-utterance
- * CMN (see `features.ts`) must not mix segments, each segment's Fbank is still
- * computed independently; only the ort call is shared. The batch is zero-padded
- * to its longest member's frame count — WeSpeaker's temporal statistics pooling
- * has no length mask, so padded frames perturb the pooled embedding slightly;
- * the caller (`diarize.ts`) keeps that perturbation tiny by length-bucketing so
- * a batch's members are near-equal length. This adds NO new ONNX ops (same conv/
- * bn graph, larger batch axis), matching the app's WASM-EP posture — but that
- * the export's batch axis is dynamic is a hardware-milestone assumption; a fixed
- * batch=1 export would surface as an ort shape error → SD-3 fallback, never
- * silent corruption.
- */
+/** Batches zero-pad and the pooling has no length mask, so `diarize.ts` length-buckets (ADR-0008). A fixed batch=1 export fails loudly (SD-3), never silently. */
 export class WeSpeakerEmbedder implements EmbedderLike {
   readonly #session: OrtSessionLike;
   readonly #createTensor: CreateFloat32Tensor;
@@ -92,11 +50,9 @@ export class WeSpeakerEmbedder implements EmbedderLike {
     if (pcmSegments.length === 0) return [];
 
     const numMelBins = this.#fbankConfig.numMelBins;
-    // Per-segment Fbank with INDEPENDENT per-utterance CMN — batching shares
-    // only the model call, never a segment's statistics (see class header).
+    // INDEPENDENT per-utterance CMN: batching shares only the model call, never statistics.
     const fbanks = pcmSegments.map((pcm) => computeFbank(pcm, this.#fbankConfig));
-    // Sub-frame segments get a zero embedding without touching the model (their
-    // cosine distance to anything is 1 — see `clustering.ts`); the rest embed.
+    // Sub-frame segments keep the zero embedding without touching the model.
     const out: Float32Array[] = fbanks.map(() => new Float32Array(WESPEAKER_EMBEDDING_DIM));
     const active = fbanks
       .map((fbank, index) => ({ fbank, index }))
@@ -106,20 +62,17 @@ export class WeSpeakerEmbedder implements EmbedderLike {
     const maxFrames = active.reduce((m, entry) => Math.max(m, entry.fbank.numFrames), 0);
     const batch = new Float32Array(active.length * maxFrames * numMelBins);
     active.forEach((entry, row) => {
-      // Left-aligned; the remaining [numFrames, maxFrames) frames stay zero-padded.
       batch.set(entry.fbank.data, row * maxFrames * numMelBins);
     });
 
     const feats = this.#createTensor(batch, [active.length, maxFrames, numMelBins]);
-    // Feed/read under the model's OWN declared names — WeSpeaker has exactly one
-    // input and one output (see file header for why this isn't hardcoded).
+    // The model's OWN declared names (file header); exactly one input and one output.
     const inputName = this.#session.inputNames[0];
     const outputName = this.#session.outputNames[0];
     const output = await this.#session.run({ [inputName]: feats });
     const embs = output[outputName];
     if (!embs) throw new Error(`WeSpeakerEmbedder: model output has no '${outputName}' tensor`);
-    // Output is [N, dim] row-major; copy each row out of the session-owned
-    // buffer (which may be reused on the next run) into its input slot.
+    // Copy rows out: the session-owned buffer may be reused on the next run.
     const dim = embs.data.length / active.length;
     active.forEach((entry, row) => {
       out[entry.index] = new Float32Array(embs.data.subarray(row * dim, (row + 1) * dim));

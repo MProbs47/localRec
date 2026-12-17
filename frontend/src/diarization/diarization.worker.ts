@@ -1,30 +1,10 @@
 /**
- * The diarization worker — composition root that wires the real models
- * behind `PyannoteWeSpeakerEngine` and exposes a tiny Comlink surface.
- * Post-hoc only: runs after stop/import, when there is no GPU contention
- * with live transcription (KTD15).
+ * Composition root of the post-hoc diarization worker (KTD15, KTD6, ADR-0008). The ranged surface is a
+ * trio because an async iterable does not cross Comlink: the accumulation lives here and is reset
+ * explicitly by `beginRangedDiarization`, since the worker outlives a run.
  *
- * The ranged surface is a trio, not one call: an async iterable does not
- * cross Comlink, so the accumulation lives in this worker's scope —
- * `beginRangedDiarization` resets it, `segmentAndEmbedRange` adds one
- * range's segments, `finishDiarization` clusters over all of them (KTD6).
- * The reset is explicit because this worker outlives a run: a second run
- * that inherited the first's embeddings would report the wrong speakers.
- *
- * Holds the two model integrations the rest of the diarization code stays
- * free of: **segmentation** (transformers.js on
- * `onnx-community/pyannote-segmentation-3.0`) and **embedding** (WeSpeaker
- * via onnxruntime-web directly — transformers.js has no embedding pipeline,
- * so its bytes come through `storage/ortModelCache.ts`).
- *
- * HARDWARE-MILESTONE flags (headless-unverifiable, validate on target GPU):
- *  1. transformers.js pyannote path works end-to-end; the
- *     `post_process_speaker_diarization` output shape is handled
- *     defensively but confirm at runtime.
- *  2. onnxruntime-web WASM asset paths resolve offline and same-origin (no
- *     `cdn.jsdelivr.net` in the network panel at diarization start).
- *  3. WeSpeaker runs on the WASM EP (WebGPU op coverage for ResNet34
- *     conv/bn is weaker — matches the app's WASM-fallback posture).
+ * Hardware-milestone, unverifiable headless: the pyannote path end to end, same-origin ORT WASM paths
+ * offline, WeSpeaker on the WASM EP.
  */
 
 import {
@@ -33,16 +13,8 @@ import {
   type ProgressCallback,
 } from "@huggingface/transformers";
 import * as Comlink from "comlink";
-// MUST stay `onnxruntime-web/webgpu` — the exact specifier transformers.js'
-// `backends/onnx.js` imports. A bare `onnxruntime-web` resolves to a DIFFERENT
-// entry (`dist/ort.bundle.min.mjs`) which is a second, complete ORT runtime
-// with its own `env` singleton: the pin below would then miss transformers.js'
-// env and leave it on its jsdelivr default (CSP-blocked in prod), while the
-// bundler additionally emits that entry's hardwired
-// `ort-wasm-simd-threaded.jsep.wasm` — 26.1 MB of never-fetched ballast, over
-// Cloudflare Pages' 25 MiB per-file limit. Both entries export the identical
-// surface (`InferenceSession`, `Tensor`, `env`) and register the identical
-// backends (cpu/wasm/webgpu/webnn), so this costs nothing here.
+// MUST stay `onnxruntime-web/webgpu`, transformers.js' own specifier: a bare import is a second ORT
+// runtime with its own `env`, so the pin below would miss it (see ADR-0008).
 import * as ort from "onnxruntime-web/webgpu";
 import { buildHfResolveUrl } from "../storage/modelCache";
 import { fetchOrtModelCached } from "../storage/ortModelCache";
@@ -65,34 +37,20 @@ import {
   type RawSpeechRegion,
 } from "./segmentation";
 
-// Privacy fix (see `ortWasmPaths.ts`'s header): the import above uses
-// transformers.js' own specifier, so `ort.env.wasm` here IS the object its
-// `backends/onnx.js` writes its jsdelivr default into — one shared singleton
-// for both models in this worker. Pinning it once here covers both; read
-// lazily on first session creation, so import order doesn't matter.
+// Privacy fix (see `ortWasmPaths.ts`): one shared `ort.env.wasm` singleton covers both models.
 pinOrtWasmToLocalAssets(ort.env.wasm);
 
-// Both models here are WASM-only (no WebGPU path — milestone 3 above), so
-// `numThreads` on the shared `ort.env.wasm` singleton covers both. Set at
-// module load, before either model's first session creation reads it.
-// `self.crossOriginIsolated` reflects the real COOP/COEP headers, not a guess.
-//
-// CSP: with `numThreads` > 1, ORT spawns its pthread pool via `new
-// Worker(new URL(import.meta.url), {type:"module"})`, and both possible
-// origins for that (the pinned same-origin asset, or the `blob:` URL
-// transformers.js rewrites it to before its own first session) are already
-// allowed by `worker-src 'self' blob:` (`src/trust/csp.ts`). So no CSP
-// change is needed for threads to work, only the isolation that unlocks
-// `SharedArrayBuffer`.
+// Set at module load, before either model's first session reads it; both models are WASM-only.
+// The pthread pool's worker origins are already allowed by `worker-src 'self' blob:`
+// (`src/trust/csp.ts`), so no CSP change: threads need only the isolation behind `SharedArrayBuffer`.
 ort.env.wasm.numThreads = resolveOrtNumThreads(
   self.crossOriginIsolated,
   navigator.hardwareConcurrency,
 );
 
-/** WeSpeaker ONNX file on the onnx-community mirror. */
 const WESPEAKER_ONNX_PATH = "onnx/model.onnx";
 
-/** The exact shapes this file calls on the loaded pyannote pieces — structural types, since transformers.js's own are looser. */
+/** Structural types: transformers.js's own are looser. */
 type PyannoteModelLike = (inputs: unknown) => Promise<{ logits: unknown }>;
 interface PyannoteProcessorLike {
   (audio: Float32Array): Promise<unknown>;
@@ -102,7 +60,6 @@ interface PyannoteProcessorLike {
   ): Array<Array<{ id: number; start: number; end: number; confidence: number }>>;
 }
 
-/** Scales a transformers.js file-download `progress_callback` (0..100 per file) to a 0..1 fraction. */
 function toFileFraction(onFileProgress: (fraction: number) => void): ProgressCallback {
   return (info) => {
     if (
@@ -129,14 +86,12 @@ const engine = new PyannoteWeSpeakerEngine({
       revision: PYANNOTE_SEGMENTATION_MODEL_REVISION,
     })) as unknown as PyannoteProcessorLike;
 
-    // Called once PER 10 s WINDOW by `PyannoteSegmenter` (see segmentation.ts) —
-    // so this must NOT feed the whole recording. `pcm` here is one window.
+    // Called once PER 10 s WINDOW (segmentation.ts): never feed the whole recording.
     return async (pcm: Float32Array): Promise<RawSpeechRegion[]> => {
       const inputs = await processor(pcm);
       const { logits } = await model(inputs);
       const result = processor.post_process_speaker_diarization(logits, pcm.length);
-      // Single input → first (and only) batch entry; drop pyannote's local ids
-      // (global speakers come from clustering, whisperX pattern).
+      // Drop pyannote's local ids; global speakers come from clustering.
       return (result[0] ?? []).map((region) => ({ start: region.start, end: region.end }));
     };
   },
@@ -147,16 +102,13 @@ const engine = new PyannoteWeSpeakerEngine({
       WESPEAKER_ONNX_PATH,
       WESPEAKER_MODEL_REVISION,
     );
-    // BYTES, not the URL: handing ORT a URL makes it fetch the file itself,
-    // past transformers.js' Cache-Storage layer, breaking the Offline Promise
-    // for this one model. See `ortModelCache.ts`.
+    // BYTES, not the URL: ORT would fetch it past the Cache-Storage layer and break the Offline Promise.
     const modelBytes = await fetchOrtModelCached(url, {
       // The code and the error only — the warning's message holds the model URL.
       warn: (_message, error, code) => self.postMessage(diagnosticMessage(code, error)),
     });
     const session = await ort.InferenceSession.create(modelBytes, { executionProviders: ["wasm"] });
-    // ort's `InferenceSession.create` exposes no download-progress hook, so this
-    // step is coarse: report complete once the session is ready.
+    // `InferenceSession.create` has no progress hook: report complete once ready.
     onFileProgress(1);
     const createTensor = (data: Float32Array, dims: number[]): OrtTensorLike =>
       new ort.Tensor("float32", data, dims) as unknown as OrtTensorLike;
@@ -164,13 +116,7 @@ const engine = new PyannoteWeSpeakerEngine({
   },
 });
 
-/**
- * Enriches a caught error with the stage + the original name/message/stack, so
- * the reason survives Comlink's error serialization to the main thread (a bare
- * re-throw arrives as just a generic message). Load-bearing for diagnosing why
- * the model load or inference failed (e.g. a blocked fetch, a transformers.js
- * API mismatch, an ORT WASM path issue).
- */
+/** Load-bearing: name/message/stack are put in the message because a bare re-throw arrives generic over Comlink. */
 function stageError(stage: string, error: unknown): Error {
   const e = error as { name?: string; message?: string; stack?: string } | undefined;
   const head = `diarization.${stage} failed: ${e?.name ?? "Error"}: ${e?.message ?? String(error)}`;
@@ -178,16 +124,12 @@ function stageError(stage: string, error: unknown): Error {
   return new Error(head + tail);
 }
 
-/**
- * The current ranged run's accumulation. Worker-scoped because the worker
- * outlives a run; replaced wholesale by `beginRangedDiarization`, never reused
- * across runs.
- */
+// Replaced wholesale by `beginRangedDiarization`, never reused across runs.
 const postSpeakerPassStats = (detail: string) =>
   self.postMessage(diagnosticMessage("SPEAKER_PASS_STATS", detail));
 let rangedRun = createRangedDiarizer(engine, {}, postSpeakerPassStats);
 
-/** Which run `rangedRun` belongs to — see `runToken.ts` for the confusion this prevents. */
+// Which run `rangedRun` belongs to (see `runToken.ts`).
 const runs = createRunTokenGate();
 
 const api: DiarizationWorkerApi = {
@@ -220,9 +162,7 @@ const api: DiarizationWorkerApi = {
   },
 };
 
-// Gives an escaped throw / unawaited rejection a diagnosable log line instead
-// of a silent stall — each API method already wraps its own failures into a
-// rejected RPC via stageError; these catch anything outside that path.
+// Catches what escapes `stageError`'s path, instead of a silent stall.
 self.addEventListener("error", (event) => {
   self.postMessage(diagnosticMessage("DIARIZATION_WORKER_ERROR", event.message));
 });

@@ -1,17 +1,4 @@
-/**
- * Aggregates a model loader's per-file download progress events into a
- * single monotonically increasing 0..1 fraction across all expected files.
- *
- * The input type is a local structural subset, not `ProgressInfo` imported
- * from `@huggingface/transformers` — this file stays engine-agnostic and
- * testable without a WebGPU/model-library dependency.
- *
- * Only `status: 'progress'` events for `.onnx_data` shards count — the tiny
- * `.json`/tokenizer files complete near-instantly and would otherwise make
- * the overall fraction visibly jump around. Each qualifying file
- * contributes `loaded/total` (0..1); the sum is divided by the expected
- * file count.
- */
+/** A local structural subset, not transformers.js' `ProgressInfo`: engine-agnostic and testable without the library. */
 export interface ModelFileProgressEvent {
   status: string;
   file: string;
@@ -21,24 +8,12 @@ export interface ModelFileProgressEvent {
 
 export type ProgressListener = (fraction: number) => void;
 
-/**
- * Returns a stateful reporter function: feed it raw per-file progress
- * events (in any order, possibly with retried/decreasing values for the
- * same file), and it calls `onProgress` with a 0..1 fraction that never
- * decreases across calls.
- */
+/** The reported 0..1 fraction never decreases, whatever order or retries the events arrive in. */
 export function createProgressAggregator(
   expectedFileCount: number,
   onProgress: ProgressListener,
-  /**
-   * Which files count toward the aggregate. Defaults to the sharded layout
-   * (`*.onnx_data` weight shards). Whisper's q4f16 set stores its weights in
-   * plain `*.onnx` files (only the unused fp32 encoder has an `.onnx_data`
-   * companion), so `whisperEngine.ts` passes its own matcher — without this
-   * the bar would sit at 0 for the entire download even though the model is
-   * loading fine. The tiny `.json`/tokenizer files never match either
-   * matcher (they'd complete near-instantly and make the fraction jump).
-   */
+  // Whisper's q4f16 weights are plain `*.onnx`, so `whisperEngine.ts` passes its own matcher or the bar
+  // sits at 0. The tiny `.json`/tokenizer files must never match: they would make the fraction jump.
   matchesFile: (file: string) => boolean = (file) => file.endsWith(".onnx_data"),
 ): (event: ModelFileProgressEvent) => void {
   const perFileFraction = new Map<string, number>();
@@ -51,16 +26,12 @@ export function createProgressAggregator(
 
     const fraction = event.loaded / event.total;
     const previous = perFileFraction.get(event.file) ?? 0;
-    // Clamp per file: an out-of-order or retried event must never move
-    // that file's own contribution backwards.
+    // Per file: a retried event must not move its contribution backwards.
     perFileFraction.set(event.file, Math.max(previous, fraction));
 
     const summed = Array.from(perFileFraction.values()).reduce((sum, value) => sum + value, 0);
     const overall = Math.min(summed / expectedFileCount, 1);
 
-    // Belt-and-braces: the per-file clamping above already makes this sum
-    // monotonic, but tracking an explicit high-water mark makes the "never
-    // decreases" guarantee hold even if that clamping logic changes later.
     highWaterMark = Math.max(highWaterMark, overall);
     onProgress(highWaterMark);
   };

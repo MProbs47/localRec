@@ -1,4 +1,3 @@
-/** The mutable cluster state of the average-linkage merge loop in `clusterEmbeddings`. */
 export interface LinkageState {
   n: number;
   dist: Float32Array;
@@ -14,12 +13,8 @@ export interface ClosestPair {
   distance: number;
 }
 
-// A cluster lives at its representative's original index — always the
-// SMALLEST member index, because the merge below always folds the higher
-// representative into the lower. Scanning active representatives in ascending
-// order therefore enumerates cluster pairs in exactly the order the previous
-// compacted-array implementation did, which is what keeps the strict-`<`
-// tie-break (first closest pair found wins) producing identical clusters.
+// A cluster lives at its smallest member index (merges fold the higher into the lower), so
+// ascending scans keep the strict-`<` tie-break (first closest pair wins) stable.
 export function initialLinkageState(dist: Float32Array, n: number): LinkageState {
   return {
     n,
@@ -31,10 +26,7 @@ export function initialLinkageState(dist: Float32Array, n: number): LinkageState
   };
 }
 
-// The closest pair of active clusters: an O(1) matrix read per pair, but every
-// active pair is still visited, so O(n²) PER MERGE (see the complexity note in
-// the header of clustering.ts).
-// `null` when no pair is comparable (NaN distances never beat Infinity).
+// O(n²) PER MERGE (see ADR-0006). `null` when no pair is comparable (NaN never beats Infinity).
 export function findClosestPair(state: LinkageState): ClosestPair | null {
   const { n, dist, active } = state;
   let bestI = -1;
@@ -56,13 +48,8 @@ export function findClosestPair(state: LinkageState): ClosestPair | null {
   return bestI < 0 ? null : { i: bestI, j: bestJ, distance: bestDist };
 }
 
-// Lance-Williams update for average linkage:
-//   d(i∪j, k) = (nᵢ·d(i,k) + nⱼ·d(j,k)) / (nᵢ + nⱼ)
-// For average linkage this is EXACT, not an approximation — it produces the
-// same distances recomputing from members would, which is why this is a
-// cost fix and not a change to how speakers are grouped.
-// Merges cluster `absorbed` into `into` and retires `absorbed`. Requires
-// `into < absorbed`: the lower representative must survive (see above).
+// Lance-Williams update, EXACT for average linkage (same distances as recomputing from members).
+// Requires `into < absorbed`: the lower representative must survive.
 export function mergeClusters(state: LinkageState, into: number, absorbed: number): void {
   const { n, dist, members, active, size } = state;
   const ni = size[into];
@@ -80,7 +67,6 @@ export function mergeClusters(state: LinkageState, into: number, absorbed: numbe
   state.clusterCount--;
 }
 
-/** The surviving clusters' members, in ascending representative order. */
 export function remainingClusters(state: LinkageState): number[][] {
   const clusters: number[][] = [];
   for (let i = 0; i < state.n; i++) if (state.active[i]) clusters.push(state.members[i]);

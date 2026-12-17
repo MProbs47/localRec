@@ -1,22 +1,4 @@
-/**
- * Worker entry point. Holds the loaded `WhisperEngine`, exposes a lean
- * control surface (`initialize`/`start`/`feedAudio`/`stop`/`transcribeFile`)
- * over Comlink, and posts finalized transcript blocks via raw `postMessage`.
- *
- * Two transport mechanisms coexist safely on one worker endpoint: Comlink's
- * own message listener only reacts to messages carrying its own `id`/`type`
- * envelope and silently ignores anything else, so a raw-`postMessage`d
- * `TranscriptMessage` never gets intercepted or misparsed by Comlink, and
- * vice versa.
- *
- * Type note: this file needs `postMessage`/`self` typed for a
- * `DedicatedWorkerGlobalScope`, but the rest of `src/**` type-checks against
- * the "DOM" lib, and "DOM"/"WebWorker" declare conflicting globals (e.g.
- * `self`) that cannot both be in one `lib` array. `WorkerScope` below is a
- * narrow local view of exactly the raw-postMessage API this file uses,
- * cast once; `Comlink.expose()` gets its own separate cast to
- * `Comlink.Endpoint` so the two `postMessage` shapes never fight each other.
- */
+/** ADR-0008. Comlink ignores messages without its envelope, so raw `postMessage` coexists. "DOM" and "WebWorker" libs conflict on `self`, hence the narrow `WorkerScope` cast. */
 
 import { env } from "@huggingface/transformers";
 import * as Comlink from "comlink";
@@ -27,24 +9,10 @@ import type { TranscriptionEngine } from "./model/transcriptionEngine";
 import type { TranscriptMessage, WorkerApi } from "./model/transcriptionWorkerApi";
 import { WhisperEngine } from "./model/whisperEngine";
 
-// S1 privacy fix: transformers.js' onnx.js backend defaults `wasmPaths` to a
-// cdn.jsdelivr.net URL at import time (see `ortWasmPaths.ts`'s header). Pin it
-// to the local Vite-bundled asset before the engine below ever creates an ORT
-// session — `wasmPaths` is read lazily, so this wins regardless of import
-// ordering relative to transformers.js' own module-level default assignment.
-// `env.backends.onnx` is typed as `Partial<Env>` (so `.wasm` types as possibly
-// `undefined`), but the real singleton always populates it — the `!` reflects
-// that typing artifact, not a runtime possibility.
+// S1 privacy fix (see `ortWasmPaths.ts`): pin before any ORT session; the `!` is a typing artifact.
 pinOrtWasmToLocalAssets(env.backends.onnx.wasm!);
 
-// Deliberately pinned to ONE thread, unlike `diarization.worker.ts` (KTD4):
-// `WhisperEngine` always runs `device: 'webgpu'`, and the pinned WASM binary
-// is only the JSEP/asyncify shell that WebGPU execution runs inside (KTD10),
-// not a CPU compute backend this worker dispatches ops to. ort does NOT
-// leave an unset `numThreads` alone — once cross-origin isolated (KTD4), it
-// defaults to `min(4, ceil(hardwareConcurrency/2))` instead of 1, an
-// unmeasured thread-count change on the app's core WebGPU path. Pinning 1
-// keeps this worker's behavior unchanged; raising it is a separate decision.
+// ONE thread (KTD4, KTD10): isolated ort defaults an unset `numThreads` to up to 4, an unmeasured change on the WebGPU path.
 env.backends.onnx.wasm!.numThreads = 1;
 
 interface WorkerScope {
@@ -53,8 +21,6 @@ interface WorkerScope {
 
 const workerScope = self as unknown as WorkerScope;
 
-// dtype is the engine's default (fp16 encoder + q4f16 decoder — see
-// `DTYPE_CONFIG` in whisperEngine.ts).
 const engine: TranscriptionEngine = new WhisperEngine();
 let liveDriver: LiveBlockDriver | null = null;
 
@@ -65,7 +31,7 @@ const api: WorkerApi = {
   },
 
   start(language) {
-    if (liveDriver) return; // idempotent
+    if (liveDriver) return;
     liveDriver = new LiveBlockDriver({
       transcribe: (pcm) =>
         engine.transcribe(pcm, { language: language ?? "de", task: "transcribe" }),
@@ -76,8 +42,7 @@ const api: WorkerApi = {
           startMs: block.startMs,
           endMs: block.endMs,
         }),
-      // A live transcribe failure is surfaced here instead of vanishing as an
-      // unhandled rejection. The driver keeps ticking (next window retries).
+      // The driver keeps ticking; the next window retries.
       onError: (error) => {
         workerScope.postMessage(diagnosticMessage("LIVE_WINDOW_SKIPPED", error));
       },
@@ -89,14 +54,7 @@ const api: WorkerApi = {
     liveDriver?.pushAudio(chunk);
   },
 
-  /**
-   * Ordering guarantee that makes the trailing live block reach the main
-   * thread before this resolves: `driver.stop()` runs one final flush tick
-   * before its own promise resolves, and that flush's `emitBlock` posts the
-   * trailing `final` message via raw `postMessage` strictly before Comlink
-   * posts this `stop()` call's own resolution message. So the caller's
-   * `final` handler always runs before `await workerApi.stop()` resolves.
-   */
+  // Ordering: the flush in `driver.stop()` posts the trailing `final` before Comlink posts this resolution.
   async stop() {
     const driver = liveDriver;
     if (!driver) return;
@@ -104,12 +62,7 @@ const api: WorkerApi = {
     await driver.stop();
   },
 
-  /**
-   * Runs the engine directly (whole-file long-form transcription) — not
-   * through the live driver. `onProgress` is forwarded as-is; see
-   * `WhisperEngine.transcribe`'s own doc comment for why it can only ever
-   * report a best-effort 0-then-1, not real mid-call fractions.
-   */
+  // Not through the live driver; `onProgress` is best-effort 0-then-1 (see `WhisperEngine.transcribe`).
   async transcribeFile(pcm, onProgress, language) {
     return await engine.transcribe(pcm, {
       language: language ?? "de",
@@ -119,10 +72,7 @@ const api: WorkerApi = {
   },
 };
 
-// A crash anywhere in the worker otherwise vanishes with no trace and stalls
-// the pipeline; these give it a diagnosable log line instead of silence. No
-// Comlink RPC timeout: `initialize`/`transcribeFile` are legitimately long,
-// so a blanket timeout would abort valid work.
+// No Comlink RPC timeout: `initialize`/`transcribeFile` are legitimately long.
 self.addEventListener("error", (event) => {
   self.postMessage(diagnosticMessage("TRANSCRIPTION_WORKER_ERROR", event.message));
 });

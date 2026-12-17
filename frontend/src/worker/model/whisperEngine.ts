@@ -1,27 +1,4 @@
-/**
- * Whisper implementation of `TranscriptionEngine` (KTD1). Uses
- * transformers.js' `automatic-speech-recognition` pipeline —
- * `onnx-community/whisper-large-v3-turbo` — on WebGPU, with its built-in
- * long-form chunking (fixed-size windows, no cross-window attention) keeping
- * RTF constant regardless of input length.
- *
- * The ASR pipeline factory is constructor-injectable via `{ createPipeline
- * }`, so tests exercise chunk-mapping/config/lifecycle logic with zero GPU,
- * model, or network dependency.
- *
- * KTD-W4 WebGPU guardrails (confirmed transformers.js bugs):
- * (a) A q8 DECODER on WebGPU produces garbage output (issue #1317).
- *     `BANNED_DECODER_DTYPE` + `#assertSafeDecoderDtype` are a defensive
- *     backstop against this ever regressing silently.
- * (b) `chunk_length_s` must stay <= 29, NOT 30 — at exactly 30 s,
- *     transformers.js' long-form chunking breaks (issue #1358, open).
- *     `MAX_CHUNK_LENGTH_S` + `#safeChunkLengthS()` hard-wire this.
- *
- * Reality check: no GPU, model, or network access in this environment. This
- * file must structurally match the documented transformers.js ASR pipeline
- * API; real WebGPU load/warmup/transcription quality is a manual milestone
- * on target hardware.
- */
+/** KTD1, ADR-0008. KTD-W4 guards: (a) q8 DECODER on WebGPU gives garbage (#1317); (b) `chunk_length_s` <= 29, at 30 chunking breaks (#1358). */
 import {
   type AutomaticSpeechRecognitionOutput,
   type DataType,
@@ -38,85 +15,40 @@ import type {
 
 const MODEL_ID = "onnx-community/whisper-large-v3-turbo";
 
-/** Immutable commit SHA `MODEL_ID` is pinned to (owner-supplied 2026-09-02). Changing it changes the download URLs, so every installation re-fetches ~1.5 GB once. */
+/** Immutable commit SHA (owner-supplied 2026-09-02); changing it makes every installation re-fetch ~1.5 GB once. */
 export const WHISPER_MODEL_REVISION = "360ebcde2559d60bb474678be3c1de9ef347d01a";
 
-/**
- * KTD-W4(b): long-form chunk window in seconds. MUST stay <= 29 — at
- * exactly 30, transformers.js' long-form chunking breaks (issue #1358,
- * open as of writing this unit). 29 is the safe practical ceiling, not a
- * tuned quality value; `#safeChunkLengthS()` clamps against it defensively.
- */
+/** KTD-W4(b): MUST stay <= 29. A safe ceiling, not a tuned quality value. */
 export const MAX_CHUNK_LENGTH_S = 29;
 
-/** Overlap between consecutive long-form chunks — matches transformers.js' own long-form example. */
 const STRIDE_LENGTH_S = 5;
 
-/**
- * KTD-W4(c): dtype config — **fp16 encoder + q4f16 decoder**. A full-q4f16
- * encoder was measurably too lossy on Swiss-German (hallucinated text,
- * mangled proper nouns), because Whisper's audio encoder is far more
- * quantization-sensitive than its decoder; fp16 fixed that while still
- * holding live RTF < 1. The decoder stays q4f16 (never q8 — see
- * `BANNED_DECODER_DTYPE`).
- *
- * The KEYS must be the model's per-session file basenames, NOT `encoder`/
- * `decoder`: transformers.js resolves dtype per file via `dtype[fileName]`
- * (`selectDtype` in the lib), where `fileName` is the ONNX session name.
- * Whisper's sessions are `encoder_model` and `decoder_model_merged`
- * (verified against the installed 4.2.0 + the onnx-community/whisper-large-
- * v3-turbo repo). With the wrong keys the lookup misses and transformers.js
- * silently falls back to the device-default dtype (fp32 on WebGPU) —
- * downloading the multi-GB fp32 weights, which then blow the ArrayBuffer
- * allocation. These keys select `encoder_model_fp16.onnx` +
- * `decoder_model_merged_q4f16.onnx` instead.
- */
+/** KTD-W4(c), ADR-0008. KEYS must be the ONNX session names: wrong keys silently fall back to multi-GB fp32 weights that blow the ArrayBuffer allocation. */
 export const DTYPE_CONFIG = { encoder_model: "fp16", decoder_model_merged: "q4f16" } as const;
 
-/**
- * KTD-W4(a): q8 decoder on WebGPU produces garbage output (transformers.js
- * issue #1317). This constant + `#assertSafeDecoderDtype` are a defensive
- * runtime guard so this ban can never silently regress if `DTYPE_CONFIG`
- * is edited later without re-reading this comment.
- */
+/** KTD-W4(a): guard so editing `DTYPE_CONFIG` cannot silently reintroduce a q8 decoder. */
 const BANNED_DECODER_DTYPE = "q8";
 
-/**
- * Weight-file count for `createProgressAggregator` (`progress.ts`): the two
- * `.onnx` graphs transformers.js actually downloads for the shipped turbo set
- * — `encoder_model_fp16.onnx` + `decoder_model_merged_q4f16.onnx` (verified
- * against the onnx-community/whisper-large-v3-turbo repo file listing). The
- * fp16 encoder graph is a single `.onnx` (well under the 2 GiB protobuf
- * limit), NOT sharded into `.onnx_data`, so `load()` passes a `.onnx` matcher
- * to the aggregator. Progress is cosmetic and never gates load completion.
- */
+/** The two plain `.onnx` graphs downloaded (`encoder_model_fp16`, `decoder_model_merged_q4f16`), not `.onnx_data` shards. Progress is cosmetic and never gates load. */
 const WHISPER_MODEL_FILE_COUNT = 2;
 
-/** 1s of silence at 16kHz mono — just enough to exercise the pipeline's WebGPU kernels during warm-up (R20 analog). */
+/** 1 s of silence, just to force WebGPU kernel compilation (R20 analog). */
 const WARMUP_PCM = new Float32Array(16000);
 
-/** The subset of `AutomaticSpeechRecognitionConfig` this engine ever passes to the pipeline call. */
 interface AsrCallOptions {
   chunk_length_s: number;
   stride_length_s: number;
   return_timestamps: true;
-  /** A Whisper language code, or `null` (`TranscribeOptions.language: 'auto'`) — CAUTION: transformers.js has no language detection; `null` hard-defaults to the `<|en|>` token (its Whisper modeling source carries an open note that language detection is not implemented), which effectively translates non-English speech. */
+  /** `null` = `'auto'`; CAUTION: no language detection exists, `null` falls back to `<|en|>` and effectively translates non-English speech. */
   language: string | null;
   task: "transcribe" | "translate";
 }
 
-/**
- * The narrow shape this engine actually calls on a loaded ASR pipeline —
- * deliberately not the full `AutomaticSpeechRecognitionPipeline` class.
- * Both the real transformers.js pipeline instance and `whisperEngine.test.ts`'s
- * fake satisfy this without either depending on the other.
- */
 export interface AsrPipelineLike {
   (pcm: Float32Array, options: AsrCallOptions): Promise<AutomaticSpeechRecognitionOutput>;
   dispose(): Promise<void>;
 }
 
-/** dtype config shape accepted by transformers.js' `pipeline()` `dtype` option, narrowed to what this engine ever passes. */
 type DtypeConfig = Record<string, DataType>;
 
 interface CreatePipelineOptions {
@@ -126,21 +58,12 @@ interface CreatePipelineOptions {
   revision: string;
 }
 
-/** Injectable pipeline factory — see this file's header comment for why. */
 export type CreateAsrPipeline = (
   modelId: string,
   options: CreatePipelineOptions,
 ) => Promise<AsrPipelineLike>;
 
-/**
- * Type-shim note: transformers.js'
- * `pipeline()` return type is a big union over every task (`AllTasks[T]`).
- * This is the one, documented cast down to the narrow `AsrPipelineLike`
- * shape this engine actually uses (callable + `dispose()`) — not a blanket
- * `any`. Every other call below (the `dtype`/`device`/`progress_callback`
- * options object, the call-site options) type-checks against the library's
- * own types with no cast.
- */
+// The one cast: `pipeline()` returns a union over every task; narrow it to what is used.
 function asAsrPipeline(instance: unknown): AsrPipelineLike {
   return instance as AsrPipelineLike;
 }
@@ -171,17 +94,12 @@ export class WhisperEngine implements TranscriptionEngine {
   async load(onProgress: LoadProgressCallback): Promise<void> {
     assertSafeDecoderDtype(this.#dtype);
 
-    // The shipped weights are plain `*.onnx` files (`encoder_model_fp16.onnx`
-    // + `decoder_model_merged_q4f16.onnx`) — NOT `*.onnx_data` (only the unused
-    // fp32 encoder has that). Pass a `.onnx` matcher so the aggregate actually
-    // moves; the default matcher would keep the bar at 0 for the whole download.
+    // `.onnx` matcher: the default `.onnx_data` matcher would keep the bar at 0 for the whole download.
     const reportProgress = createProgressAggregator(WHISPER_MODEL_FILE_COUNT, onProgress, (file) =>
       file.endsWith(".onnx"),
     );
     const progress_callback: ProgressCallback = (info) => {
-      // Narrow transformers.js' `ProgressInfo` union down to the per-file
-      // shape `progress.ts` understands; other event kinds (e.g. 'ready',
-      // 'initiate') carry no file/byte progress and are ignored here.
+      // Other event kinds ('ready', 'initiate') carry no byte progress.
       if ("file" in info && "loaded" in info && "total" in info) {
         reportProgress({
           status: info.status,
@@ -202,8 +120,6 @@ export class WhisperEngine implements TranscriptionEngine {
 
   async warmup(): Promise<void> {
     const asr = this.#requirePipeline("warmup");
-    // Throwaway call purely to force WebGPU shader/kernel compilation now
-    // (R20); the result is discarded.
     await asr(WARMUP_PCM, {
       chunk_length_s: this.#safeChunkLengthS(),
       stride_length_s: STRIDE_LENGTH_S,
@@ -214,29 +130,16 @@ export class WhisperEngine implements TranscriptionEngine {
   }
 
   async transcribe(pcm: Float32Array, opts?: TranscribeOptions): Promise<TranscriptSegment[]> {
-    // Guard empty input before touching the pipeline at all — there is
-    // nothing to transcribe, and this also makes "engine not loaded yet"
-    // a non-issue for callers that probe with an empty buffer.
+    // Before the pipeline is touched: callers may probe with an empty buffer before `load()`.
     if (pcm.length === 0) return [];
 
-    // `signal`: honoring pre-call abort is all this engine can do — a
-    // single `pipeline()` call is one opaque `await` with no mid-flight
-    // cancellation hook in transformers.js 4.2.0. Document this rather
-    // than pretending to support real interruption.
+    // Pre-call abort is all that is possible: one opaque `await`, no mid-flight cancellation in transformers.js 4.2.0.
     if (opts?.signal?.aborted) return [];
 
     const asr = this.#requirePipeline("transcribe");
 
-    // Best-effort only (documented on `TranscribeOptions.onProgress`):
-    // transformers.js' long-form transcription path is a single opaque
-    // `await` with no clean per-chunk fraction hook (checked against the
-    // installed 4.2.0 source for this unit). Reporting 0 before and 1
-    // after is honest; fabricating a fake mid-progress tick would not be.
-    // 'auto' → null. CAUTION: this is NOT per-window detection. transformers.js
-    // has never implemented Whisper's language detection (modeling_whisper.js
-    // carries an open note that it is not implemented) — null falls back to the
-    // <|en|> token, which on non-English audio effectively translates instead
-    // of transcribing. Hence App.tsx defaults to 'de', not 'auto'.
+    // Progress is 0 before and 1 after: no per-chunk hook exists in 4.2.0, and a fake mid tick would lie.
+    // 'auto' → null is NOT language detection (see `AsrCallOptions`); hence App.tsx defaults to 'de'.
     const language = opts?.language ?? "de";
     opts?.onProgress?.(0);
     const out = await asr(pcm, {
@@ -261,26 +164,15 @@ export class WhisperEngine implements TranscriptionEngine {
     return this.#asr;
   }
 
-  /** Defensive clamp so an accidental future edit to `MAX_CHUNK_LENGTH_S` past 29 (issue #1358) can never reach the pipeline call. */
+  /** Clamp: an edit of `MAX_CHUNK_LENGTH_S` past 29 (issue #1358) must never reach the pipeline. */
   #safeChunkLengthS(): number {
     return Math.min(MAX_CHUNK_LENGTH_S, 29);
   }
 }
 
 /**
- * Maps a raw ASR pipeline output to `TranscriptSegment[]`:
- * - No `chunks` (or empty) but non-blank `text` -> a single fallback
- *   segment spanning `[0, 0]` (no per-chunk timestamps available).
- * - No `chunks` and blank/empty `text` -> `[]`.
- * - Otherwise, each chunk maps to one segment. The known Whisper quirk
- *   that the LAST chunk's end timestamp can be `null` is handled by
- *   falling back to that chunk's own start (never NaN). Timestamps are
- *   forced monotonic non-decreasing across the returned array: each
- *   segment's `startMs` is clamped to be >= the previous segment's
- *   `startMs`, and `endMs` is clamped to be >= its own `startMs`.
- * - Chunks whose text is blank after trimming are dropped (they carry no
- *   content), but still count towards the monotonic timestamp tracking so
- *   a dropped chunk can't let a later chunk's clamp "go backwards".
+ * No chunks: one `[0, 0]` fallback segment for non-blank text, else `[]`. Timestamps are forced
+ * monotonic; blank chunks are dropped but still count towards that tracking.
  */
 function mapOutputToSegments(out: AutomaticSpeechRecognitionOutput): TranscriptSegment[] {
   const chunks = out.chunks;
@@ -295,9 +187,7 @@ function mapOutputToSegments(out: AutomaticSpeechRecognitionOutput): TranscriptS
 
   for (const chunk of chunks) {
     const [startS, endSRaw] = chunk.timestamp;
-    // Known Whisper long-form quirk: the last chunk's end timestamp can be
-    // `null`. Fall back to this chunk's own start rather than propagating
-    // `null`/NaN downstream.
+    // Whisper quirk: the last chunk's end can be `null`; use its start, never NaN.
     const endS = endSRaw ?? startS;
 
     let startMs = Math.round(startS * 1000);
