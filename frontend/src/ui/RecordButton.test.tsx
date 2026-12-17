@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 /**
- * U12 §5: the record button's structure and its play↔stop symbol swap.
- * Pure presentational component — no worker/audio, so this is a plain render
- * test. Geometry lives in theme.css and isn't asserted here (jsdom has no
- * layout); what matters is that the right symbol and the right a11y state
- * render for each mode, and that clicks fire while enabled/disabled.
+ * U12 §5: symbol swap and a11y state per mode. Geometry lives in theme.css
+ * (jsdom has no layout).
  */
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -33,11 +30,8 @@ describe("RecordButton", () => {
     expect(button.getAttribute("aria-label")).toBe("Aufnahme stoppen");
   });
 
-  // Owner feedback (2026-07-26): while an imported file is being processed the
-  // device IS busy with audio, so it must not offer a play triangle — but the
-  // symbol is all that changes. `processing` must never claim the button is
-  // pressed or rename it to "stop": there is no abort for an import, and the
-  // parent keeps it disabled throughout.
+  // While an import is processed the device is busy, so the stop square shows,
+  // but `processing` must never claim "pressed" or rename the button to "stop".
   it("shows the stop square while processing, without touching the a11y state", () => {
     const { container, getByRole } = render(
       <RecordButton recording={false} processing onClick={() => {}} />,

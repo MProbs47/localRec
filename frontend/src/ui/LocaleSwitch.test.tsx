@@ -1,16 +1,8 @@
 // @vitest-environment jsdom
 /**
- * U4 part b (KTD17): the visible locale switcher — a `<select>` dropdown
- * since the owner's 2026-07-26 feedback (it was a cycle button: reaching
- * Spanish took four clicks through three languages you don't read). Pure
- * presentational component plus its `localStorage` bridge — same render-test
- * style as
- * `RecordButton.test.tsx`/`ModeToggle.test.tsx`. `afterEach` resets both the
- * locale store and `localStorage` so neither leaks into other test files —
- * the locale store is a module-level singleton (same caution `length.test.ts`
- * already takes), and a stray `meeting-recorder-locale` entry would make the
- * NEXT test file (or `main.tsx` in a real browser) start from the wrong
- * locale.
+ * U4 part b (KTD17): the visible locale switcher, a `<select>`. `afterEach`
+ * resets the locale store and `localStorage`: a stray `meeting-recorder-locale`
+ * entry would make the next test file start from the wrong locale.
  */
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,10 +11,8 @@ import { setLocale } from "../i18n/locale";
 import { readStoredLocale } from "../i18n/localeStorage";
 import { LocaleSwitch } from "./LocaleSwitch";
 
-// Kept in sync by hand with the private constant in `localeStorage.ts` — a
-// direct `localStorage.getItem` assertion is the only way to prove the
-// choice actually lands in storage (KTD17 test scenario), not just that
-// `readStoredLocale()` echoes back whatever `writeStoredLocale()` wrote.
+// Kept in sync by hand with `localeStorage.ts`: only a direct
+// `localStorage.getItem` proves the choice lands in storage (KTD17).
 const STORAGE_KEY = "meeting-recorder-locale";
 
 afterEach(() => {
@@ -52,8 +42,6 @@ describe("LocaleSwitch", () => {
       "fr",
       "es",
     ]);
-    // Owner feedback (2026-07-26): codes, not spelled-out names — device
-    // lettering in the housing's corner.
     expect(getAllByRole("option").map((option) => option.textContent)).toEqual([
       "DE",
       "EN",
@@ -67,7 +55,6 @@ describe("LocaleSwitch", () => {
 describe("LocaleSwitch", () => {
   it("any language is ONE selection away — no cycling through the ones in between", () => {
     const { getByRole } = render(<LocaleSwitch />);
-    // de → es directly: the whole point of the dropdown (owner feedback).
     fireEvent.change(getByRole("combobox"), { target: { value: "es" } });
     expect(getByRole("combobox")).toHaveValue("es");
     expect(t("record.startLabel")).toBe("Iniciar grabación");
@@ -84,9 +71,7 @@ describe("LocaleSwitch", () => {
     const { getByRole } = render(<LocaleSwitch />);
     fireEvent.change(getByRole("combobox"), { target: { value: "en" } });
     expect(localStorage.getItem(STORAGE_KEY)).toBe("en");
-    // Simulates "next start": a fresh read must surface exactly this, ahead
-    // of whatever `navigator.language` would resolve to (main.tsx tries
-    // storage first, see its own comment).
+    // A fresh read must surface exactly this, ahead of `navigator.language`.
     expect(readStoredLocale()).toBe("en");
   });
 

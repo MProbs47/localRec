@@ -1,32 +1,18 @@
 /**
- * The info view, opened by the "How it works" engraving (idle/ready only,
- * see `App.tsx`). Every visible word comes from `t()`; the only state it
- * owns is the per-prompt "copied"/"failed" clipboard feedback (`PromptBlock`
- * below) and the open-focus handoff — no `deviceState`, no store.
- *
- * A modal that LOOKS like the display itself, centred over a dimmed page,
- * scrolling internally when the prose outgrows the viewport. Deliberately no
- * focus trap (one dialog, no forms): the close button takes focus on open,
- * `Escape` and a backdrop click both close, and `App.tsx` disables the
- * record button and device knob while it is open.
- *
- * Four sections: (1) five architecture sentences, (2) three guide steps, (3)
- * the summary intro + device-limit sentence + two copyable prompts, (4) the
- * as-is disclaimer. The five sentences and three steps are each rendered as
- * their OWN `<li>` — `InfoView.test.tsx` counts these elements rather than
- * asserting on wording, so copy edits can't break that test as long as the
- * count stays 5/3.
+ * The "How it works" modal (idle/ready only, see `App.tsx`); no `deviceState`,
+ * no store. Deliberately no focus trap (one dialog, no forms): the close button
+ * takes focus on open, `Escape` and a backdrop click close, and `App.tsx`
+ * disables the record button and device knob while it is open. The five
+ * sentences and three steps are each their OWN `<li>`: `InfoView.test.tsx`
+ * counts them, so copy edits cannot break it while the count stays 5/3.
  */
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
 
 /**
- * One copyable LLM prompt: a `<pre>` block (always visible, selectable by
- * hand regardless of clipboard support) plus a "Kopieren" button that calls
- * `navigator.clipboard.writeText` inside this click's user gesture. No
- * `document.execCommand` fallback, no toast system — a missing
- * `navigator.clipboard` or a rejected promise just shows the failure inline
- * and never throws.
+ * No `execCommand` fallback, no toast: a missing `navigator.clipboard` or a
+ * rejected write shows the failure inline and never throws; the `<pre>` stays
+ * hand-selectable.
  */
 function PromptBlock({ label, text }: { label: string; text: string }) {
   const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
@@ -70,9 +56,6 @@ function PromptBlock({ label, text }: { label: string; text: string }) {
 }
 
 export function InfoView({ onClose }: { onClose: () => void }) {
-  // The only focus handling this dialog does (see the header comment): move
-  // focus onto the close button when it opens, so `Tab`/`Enter` land inside
-  // the pop-up instead of on whatever was focused behind it.
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     closeRef.current?.focus();

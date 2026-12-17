@@ -1,25 +1,16 @@
 // @vitest-environment jsdom
 /**
- * U5 (KTD8/KTD9/KTD10) — the info view's own render tests. `InfoView` is a
- * pure presentation component (no `deviceState`, no store beyond the
- * per-prompt copy-feedback state), so these tests just render it directly
- * with a stub `onClose` — `App.test.tsx` covers the surrounding wiring (the
- * "How it works" engraving's visibility, `Escape`, and the
- * Space-vs-`infoOpen` gate).
- *
- * Filenames asserted below (`transkript-sprecher.txt`/`transkript.txt`) were
- * verified against `src/output/writeSpeakerTranscripts.ts`'s
- * `DEFAULT_BASE_NAME` and `src/output/fileSink.ts`'s `DEFAULT_BASE_NAME`,
- * not guessed.
+ * U5 (KTD8/KTD9/KTD10): `InfoView` is pure presentation; `App.test.tsx` covers
+ * the surrounding wiring. The asserted filenames were verified against the
+ * `DEFAULT_BASE_NAME` of `output/writeSpeakerTranscripts.ts` and `output/fileSink.ts`.
  */
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "../i18n/locale";
 import { InfoView } from "./InfoView";
 
-// The suite is pinned to German by default (`vitest.setup.ts`); any test here
-// that moves the locale must restore it, or state leaks into the NEXT test
-// file (same caution `length.test.ts`/`LocaleSwitch.test.tsx` already take).
+// Pinned to German by default (`vitest.setup.ts`); a test that moves the
+// locale must restore it or state leaks into the next file.
 afterEach(() => {
   cleanup();
   setLocale("de");
@@ -57,8 +48,7 @@ describe("InfoView", () => {
     expect(pres).toHaveLength(2);
     const [speakerPre, simplePre] = Array.from(pres);
 
-    // R9 — a characteristic turn of phrase, not the whole paragraph (survives
-    // rewording elsewhere in the same prompt).
+    // R9 — a characteristic phrase, not the whole paragraph (survives rewording).
     expect(speakerPre.textContent).toContain("Korrigiere solche offensichtlichen Grenzfehler");
     expect(speakerPre.textContent).toContain("Im Anhang das Transkript einer Besprechung");
     expect(simplePre.textContent).toContain("Im Anhang das Transkript einer Aufnahme");
@@ -108,7 +98,6 @@ describe("InfoView", () => {
         fireEvent.click(within(prompt).getByRole("button", { name: /Kopieren/ })),
       ).not.toThrow();
       expect(await within(prompt).findByText("Kopieren fehlgeschlagen.")).not.toBeNull();
-      // The text itself is untouched — still fully there for manual selection.
       expect(prompt.querySelector("pre")!.textContent).toBe(preText);
     });
 

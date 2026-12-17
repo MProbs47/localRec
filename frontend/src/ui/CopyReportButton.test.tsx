@@ -1,11 +1,7 @@
 // @vitest-environment jsdom
 /**
- * `CopyReportButton`'s own contract, extracted verbatim from `ErrorScreen`'s
- * clipboard posture (see that component's original tests in
- * `FirstRunScreens.test.tsx` for the coded-failure suite this mirrors): the
- * button copies `report`, confirms it, and — since a locked-down browser may
- * have no Clipboard API, or refuse the write — reveals the report in a
- * `<pre>` for hand-selection instead of ever throwing.
+ * Pins the clipboard fallback: with no Clipboard API or a rejected write, the
+ * report is revealed in a `<pre>` for hand-selection and nothing throws.
  */
 import { cleanup, fireEvent, render } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";

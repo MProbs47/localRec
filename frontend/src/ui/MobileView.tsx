@@ -1,19 +1,13 @@
 import { t } from "../i18n";
 import { DemoLoop } from "./DemoLoop";
-// Same design-system source as the device: tokens, reset, and the typing
-// loop's classes (`.screen__lines`, `.screen__cursor`).
 import "./theme.css";
 import "./mobile.css";
 
 /**
- * The phone view: what localRec is, for someone opening the LinkedIn post on
- * their phone. A view of its own, not a media query on the device — the
- * desktop composition is signed off and cannot shrink by construction.
- *
- * NO interaction: no button, no menu, no language picker, no way into the
- * app — so this file holds no state, no handler, no `<button>`. Language
- * comes from `navigator.languages` alone (`main.tsx` sets it before the
- * first render); this view needs no `useLocale()`.
+ * The phone view: a view of its own, not a media query on the device (the
+ * desktop composition cannot shrink). NO interaction: no state, handler or
+ * `<button>`. Language comes from `navigator.languages` alone (`main.tsx` sets
+ * it before first render), so no `useLocale()`.
  */
 export function MobileView() {
   return (

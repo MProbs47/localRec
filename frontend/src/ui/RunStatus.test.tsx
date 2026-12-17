@@ -1,16 +1,9 @@
 // @vitest-environment jsdom
 /**
- * KTD15's whole test, stated as R19 states it: can a run-scoped problem be
- * shown WITHOUT ending the run? Everything asserted here is that one line's
- * contract — it appears, it carries its code, it is dismissible, and a
- * dismissal hides one message rather than the channel.
- *
- * Plan 009b, U3: `RunStatus` now takes a `Problem` (`../diagnostics/problem.ts`)
- * instead of the bespoke `RunProblem`, and derives its copy from
- * `t('problem.' + code)` itself — `vitest.setup.ts` pins the locale to 'de'
- * for the whole suite, so the expected strings below are the German
- * `problem.*` table entries (`src/i18n/strings.de.ts`), read as an
- * independent oracle rather than recomputed from the component.
+ * KTD15/R19: can a run-scoped problem be shown WITHOUT ending the run? The
+ * line appears, carries its code, is dismissible, and a dismissal hides one
+ * message, not the channel. The suite pins locale 'de', so expected strings
+ * are the German `problem.*` entries, read as an independent oracle.
  */
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -37,7 +30,6 @@ describe("RunStatus", () => {
     expect(
       screen.getByText("Achtung: Audio wird gerade nicht mehr gespeichert."),
     ).toBeInTheDocument();
-    // The run's own screen is untouched — this is an addition, not a takeover.
     expect(screen.getByText("the transcript so far")).toBeInTheDocument();
   });
 
@@ -72,7 +64,6 @@ describe("RunStatus", () => {
       ),
     ).toBeInTheDocument();
 
-    // Dismissal is the caller clearing the problem — the line goes away.
     rerender(<RunStatus problem={null} onDismiss={() => {}} />);
     expect(screen.queryByText(/Kein Signal vom Mikrofon/)).not.toBeInTheDocument();
 
@@ -104,8 +95,7 @@ describe("RunStatus", () => {
   it("shows the raw code alongside the translated message", () => {
     render(<RunStatus problem={problemOf("MIC_SILENT")} onDismiss={() => {}} />);
     expect(document.querySelector(".run-status__code")?.textContent).toBe("MIC_SILENT");
-    // Outside the pinned `.run-status__message` node — App.test.tsx compares
-    // that node's textContent word-for-word against the translated copy alone.
+    // Outside the pinned `.run-status__message`: App.test.tsx compares that node's text word-for-word.
     expect(document.querySelector(".run-status__message")?.textContent).not.toContain("MIC_SILENT");
   });
 

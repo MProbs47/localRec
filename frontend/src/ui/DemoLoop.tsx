@@ -6,14 +6,12 @@ import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 const DEMO_LINE_KEYS = ["demo.line1", "demo.line2", "demo.line3", "demo.line4"] as const;
 
 /**
- * Types the four demo lines character by character, then holds and loops.
- * The first three lines are `--screen-text`, the fourth `--screen-dim` with a
- * block cursor. Under prefers-reduced-motion the whole block is shown at once
- * with no typing and no blink.
+ * Types the four demo lines, then holds and loops; under prefers-reduced-motion
+ * the whole block shows at once, with no typing and no blink.
  *
- * `demoLines` is resolved via `t()` at render time; the bare `useLocale()`
- * call re-renders on `setLocale()`. The effect keys on `totalChars`, a
- * number, so recomputing it every render does not restart the typewriter.
+ * The bare `useLocale()` re-renders on `setLocale()`. The effect keys on
+ * `totalChars`, a number, so recomputing it every render does not restart the
+ * typewriter.
  */
 export function DemoLoop() {
   const reduced = usePrefersReducedMotion();
@@ -40,7 +38,6 @@ export function DemoLoop() {
     return () => window.clearInterval(id);
   }, [reduced, totalChars]);
 
-  // Map the flat char cursor back onto the four lines.
   let remaining = charCount;
   const shown = demoLines.map((line) => {
     const take = Math.max(0, Math.min(line.length, remaining));

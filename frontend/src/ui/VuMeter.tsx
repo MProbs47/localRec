@@ -1,10 +1,8 @@
 /**
- * The VU-meter: two columns of 18 segments each, filled from the bottom by
- * the *microphone* RMS level, not transcription progress — it must deflect
- * the instant someone speaks. The level comes through a `getLevel` reader
- * rather than a React prop, since a prop would force a re-render on every
- * frame; this component runs its own `requestAnimationFrame` loop and only
- * calls `setState` when the discrete 0–18 fill actually changes.
+ * Two columns of 18 segments, filled from the bottom by the *microphone* RMS
+ * level, not transcription progress. The level comes through `getLevel`, not a
+ * prop (a prop would re-render every frame); `setState` only when the discrete
+ * 0–18 fill changes.
  */
 import { useEffect, useRef, useState } from "react";
 import { t } from "../i18n";
@@ -12,15 +10,10 @@ import { t } from "../i18n";
 export interface VuMeterProps {
   /** Reads the latest smoothed mic level (~0..1). Called once per frame; must be cheap and allocation-free. */
   getLevel: () => number;
-  /** Whether the mic is live. When false the meter shows the resting fill. */
   active: boolean;
-  /** Segments per column (§7: 18). */
   segments?: number;
-  /** Columns (§7: 2). */
   columns?: number;
-  /** Resting fill when inactive (§3: "die untersten zwei"). */
   restingSegments?: number;
-  /** Label under the meter (reference render: "IN"). */
   label?: string;
 }
 
@@ -28,11 +21,7 @@ const DEFAULT_SEGMENTS = 18;
 const DEFAULT_COLUMNS = 2;
 const DEFAULT_RESTING = 2;
 
-/**
- * Maps a roughly-0..1 RMS level to a 0..segments fill. Speech RMS rarely
- * approaches 1.0, so a modest gain + clamp keeps the meter lively without
- * pinning it to the ceiling. Purely visual — no downstream consumer.
- */
+/** Speech RMS rarely approaches 1.0, so a modest gain + clamp keeps the meter lively without pinning it. Visual only. */
 function levelToFill(level: number, segments: number): number {
   const gained = Math.min(1, Math.max(0, level) * 3.2);
   return Math.round(gained * segments);
@@ -51,7 +40,6 @@ export function VuMeter({
 
   useEffect(() => {
     if (!active) {
-      // Return to the resting look and stop the loop entirely.
       setFill(restingSegments);
       return;
     }

@@ -1,12 +1,9 @@
 /**
- * The "Online Meeting" landing screen. Folder-first (KTD-M6): until an
- * output folder is chosen it offers only "Ordner wählen" ("choose folder")
- * — its own gesture, the SAME handler the import path uses — because the
- * later start-click spends its one user gesture on `getDisplayMedia`'s
- * picker and can't also open the folder picker. Once the folder is set, it
- * shows the one-sentence share instruction (plus a headphones/echo aside),
- * and the RecordButton (App's `startMeeting`) does the capture. `hint`
- * surfaces a recoverable retry message without ever becoming an error screen.
+ * The "Online Meeting" landing. Folder-first (KTD-M6): the later start-click
+ * spends its one user gesture on `getDisplayMedia`'s picker and cannot also
+ * open the folder picker, so until a folder is chosen only "choose folder"
+ * is offered (the SAME handler as import). `hint` is a recoverable retry
+ * message, never an error screen.
  */
 
 import { t } from "../i18n";
@@ -18,16 +15,9 @@ export function MeetingView({
   hint,
   languageControl,
 }: {
-  /**
-   * The chosen storage target (`SessionSnapshot.output`) — `output.chosen`
-   * gates the folder-first step (KTD-M6), `output.isFallback` is the
-   * Firefox/Safari fallback-honesty fix, same meaning as
-   * `RecordSetupView.tsx`'s prop doc.
-   */
   output: SessionSnapshot["output"];
   onChooseFolder: () => void;
   hint: string | null;
-  /** The shared transcription-language dropdown (`LanguageSelect`, owned by App) — rendered once the folder is set. */
   languageControl?: React.ReactNode;
 }) {
   if (!output.chosen) {

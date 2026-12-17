@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 /**
- * U12 §7: the VU-meter renders two columns of 18 segments, lights the bottom
- * two at rest, and deflects from the mic level (read through `getLevel`, not a
- * prop) while active. The rAF loop is exercised by stubbing
- * requestAnimationFrame to fire its callback exactly once, so the discrete
- * fill can be asserted without a real animation frame or a runaway loop.
+ * U12 §7: two columns of 18 segments, the bottom two lit at rest, deflecting
+ * from the mic level (via `getLevel`, not a prop) while active.
  */
 
 import { cleanup, render } from "@testing-library/react";
@@ -19,9 +16,7 @@ afterEach(() => {
 
 const litCount = (container: HTMLElement) => container.querySelectorAll(".vu__seg--on").length;
 
-/** Fire the rAF callback exactly once (the loop re-schedules itself, so an
- *  unbounded stub would recurse until the stack blows). One frame is enough to
- *  observe the discrete fill settle. */
+/** rAF fires exactly once: the loop re-schedules itself, so an unbounded stub would recurse until the stack blows. */
 function stubSingleFrame() {
   let fired = false;
   vi.spyOn(window, "requestAnimationFrame").mockImplementation((cb) => {
@@ -63,7 +58,6 @@ describe("VuMeter", () => {
   });
 });
 
-/** The meter only mirrors the mic for sighted users; the recording state is announced elsewhere. */
 describe("VuMeter — decorative", () => {
   it("is hidden from assistive technology and claims no meter role", () => {
     const { container, queryByRole } = render(<VuMeter getLevel={() => 0} active={false} />);

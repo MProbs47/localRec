@@ -9,64 +9,38 @@ import { RecordingDots } from "./RecordingDots";
 import { SpeakerView } from "./SpeakerView";
 
 /**
- * The selectable known-speaker-counts. Up to 8 because AUTO structurally cannot
- * resolve large circles: its 10 % speech-time floor (`minSpeakerShare`) folds
- * every speaker holding less — with 7–8 people several always do. Stating the
- * count disables that floor, so for big meetings the chip is the ONLY reliable
- * path, not a convenience. Beyond 8, meeting audio (far mics, crosstalk) is
- * past what this embedding pipeline can separate honestly.
+ * Up to 8: AUTO structurally cannot resolve large circles, since its 10 %
+ * speech-time floor (`minSpeakerShare`) folds every speaker holding less. A
+ * stated count disables that floor, so for big meetings the chip is the ONLY
+ * reliable path. Beyond 8, meeting audio is past what the embeddings separate.
  */
 const SPEAKER_COUNT_CHOICES = [2, 3, 4, 5, 6, 7, 8] as const;
 
 export interface StoppedScreenProps {
   store: TranscriptStore;
-  /**
-   * The session aggregate's snapshot — this screen reads `.annotation` for
-   * `aligned` (the speaker-labeled result, shows `SpeakerView` instead of the
-   * plain `LiveTranscript`), `status` (the post-hoc annotate stage), `canRun`
-   * (whether recorded audio is parked for on-demand diarization),
-   * `speakerCount` (the user-stated count, null = automatic) and `ranges`
-   * (completed-of-N while a ranged pass is running, null while idle).
-   */
   session: SessionSnapshot;
-  /**
-   * The `DIARIZATION_SKIPPED` `Problem` when diarization was skipped because
-   * it errored (not the empty-transcript case), or null on the clean/empty
-   * skip. `detail` carries only the RAW error text; this component renders
-   * the fallback and the code itself.
-   */
+  /** `detail` carries only the RAW error text; this component renders the fallback and the code. */
   annotationProblem: Problem | null;
-  /** Runs the on-demand diarization. */
   onAnnotate: () => void;
   onSpeakerCountChange: (count: number | null) => void;
   /**
-   * Collects every file the session's sink is holding that never reached a
-   * real chosen folder — either the whole session ran on the OPFS
-   * `FallbackSink`, or a live-mirror `FileSystemAccessSink` degraded to it
-   * mid-session (R7). `undefined`/an empty result renders no section at all.
-   * Called again whenever `annotation` changes: the post-hoc
-   * `-sprecher.txt`/`.srt` files are written to the SAME sink instance only
-   * after annotation finishes, so a one-shot collection at stop would
-   * silently miss them.
+   * Collects files the sink holds that never reached a real chosen folder (a
+   * whole session on the OPFS `FallbackSink`, or a live mirror degraded to it,
+   * R7); empty renders no section. Called again whenever `annotation` changes:
+   * the `-sprecher.txt`/`.srt` files reach the SAME sink only after annotation.
    */
   collectDownloads?: () => Promise<Map<string, Blob>>;
-  /** How long the current speaker step has been running, in ms. */
   annotationElapsedMs?: number;
-  /** SD-2: forwarded straight to `SpeakerView` — `App.tsx` wires it to `controller.renameSpeaker`, which rewrites the exported `-sprecher.*` files. Optional so a caller without persistence (e.g. a story/test) still renders. */
+  /** SD-2: forwarded to `SpeakerView`; `App.tsx` wires it to `controller.renameSpeaker`. */
   onRenameSpeaker?: (speaker: number, name: string) => void;
 }
 
 /**
- * The post-recording/post-import finalize screen. Once the post-hoc
- * annotation is done, the plain transcript is replaced by the
- * speaker-labeled `SpeakerView`. While it runs, the plain transcript stays up
- * with a small progress line above it; on the SD-3 skip, `aligned` stays
- * null and the plain transcript simply remains — no error, no artifact.
- *
- * The speaker-count chips: the user usually KNOWS how many people spoke, and
- * saying so removes the count decision from the clustering. One shared row
- * for all three entry states — first run, retry, correction — the same
- * action with the same knob.
+ * The post-recording/post-import finalize screen. Once annotation is done the
+ * plain transcript is replaced by `SpeakerView`; on the SD-3 skip `aligned`
+ * stays null and the plain transcript remains, no error. The speaker-count
+ * chips are one shared row for first run, retry and correction: the user
+ * usually KNOWS the count, and stating it removes that decision from clustering.
  */
 export function StoppedScreen({
   store,
@@ -162,33 +136,23 @@ export function StoppedScreen({
   );
 }
 
-/** One collected file, with its own object URL — created once per `collectDownloads()` resolution, revoked together (see the effect below). */
 interface DownloadEntry {
   name: string;
   url: string;
 }
 
 /**
- * The end-of-session download affordance for whatever `collectDownloads`
- * hands back. Renders nothing while `collectDownloads` is absent or its
- * result is empty. A component of its own so the object-URL lifecycle —
- * create on every (re-)collect, revoke the PREVIOUS batch on the next
- * collect or on unmount — has one effect to own.
+ * Own component for the object-URL lifecycle: create on every (re-)collect,
+ * revoke the PREVIOUS batch on the next collect or on unmount.
  */
 function DownloadSection({
   collectDownloads,
   annotation,
 }: {
   collectDownloads?: () => Promise<Map<string, Blob>>;
-  /**
-   * How far the speaker step has got, when a ranged pass is running. `total`
-   * is the recording's range count, `done` the ranges finished. `null` while
-   * nothing is running, or when the count is not known yet.
-   */
   annotationRanges?: { done: number; total: number } | null;
-  /** How long the current speaker step has been running, in ms. */
   annotationElapsedMs?: number;
-  /** Re-run the collection whenever this changes — `writeSpeakerTranscripts` (App.tsx) adds the `-sprecher.*` files to the SAME sink only once this reaches 'done'. */
+  /** Re-run the collection on change: `-sprecher.*` files reach the SAME sink only once this is 'done'. */
   annotation: "idle" | "running" | "done" | "skipped";
 }) {
   const [entries, setEntries] = useState<DownloadEntry[]>([]);
@@ -208,9 +172,7 @@ function DownloadSection({
     });
     return () => {
       cancelled = true;
-      // Revokes THIS effect run's own URLs — either superseded by a fresh
-      // collect (annotation changed) or the screen unmounting (a new
-      // recording/import started, or the user navigated away).
+      // Revokes THIS effect run's own URLs (superseded collect, or unmount).
       createdUrls.forEach((url) => {
         URL.revokeObjectURL(url);
       });

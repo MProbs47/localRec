@@ -1,19 +1,9 @@
 /**
- * One persistent, dismissible status line for problems that happen DURING a
- * run, rendered alongside whatever screen is active rather than replacing it.
- * A run that keeps going while no longer saving is the failure this exists to
- * make impossible (R22).
- *
- * Fatal failures keep the full-screen path they already own (`ErrorScreen`,
- * `DeviceScreen`'s `fatalProblem`); this line is only for the "line problem"
- * surface (see `../diagnostics/problem.ts`'s `insertProblem`). Deliberately one
- * line, one state, dismissible: no queue, no severity ladder, no auto-dismiss
- * timer. A second problem replaces the first and un-dismisses the line.
- *
- * Copy and sticky/newest-wins precedence: this component derives the copy
- * (`t('problem.' + code)`, never passed in pre-localized); precedence is
- * decided upstream by `App.tsx`'s `insertProblem` — `RunStatus` itself has no
- * precedence logic, only rendering.
+ * One dismissible status line for problems DURING a run, shown alongside the
+ * active screen (R22: a run that keeps going while no longer saving must be
+ * impossible). Fatal failures keep their full-screen path (`ErrorScreen`). One
+ * line, one state: no queue, no severity ladder, no auto-dismiss; a second
+ * problem replaces the first. Precedence is decided upstream (`insertProblem`).
  */
 
 import { buildStamp } from "../diagnostics/build";
@@ -30,14 +20,11 @@ export function RunStatus({
 }: {
   problem: Problem | null;
   onDismiss: () => void;
-  /** Read when the copy button is clicked, so the copied report carries the entries so far. */
   journal?: Pick<DiagnosticsJournal, "entries">;
 }) {
   if (!problem) return null;
-  // The template literal's type is checked against `StringKey`'s union at
-  // compile time (KTD-E3-adjacent guarantee) — a `ProblemCode` with no
-  // matching `problem.<CODE>` table entry is a compile error here, not a
-  // runtime fallback.
+  // A `ProblemCode` with no `problem.<CODE>` table entry is a compile error
+  // here (checked against `StringKey`), not a runtime fallback.
   const key: StringKey = `problem.${problem.code}`;
   const message = t(key, problem.context);
   return (

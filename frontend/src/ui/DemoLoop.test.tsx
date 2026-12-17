@@ -1,16 +1,8 @@
 // @vitest-environment jsdom
 /**
- * Code-review finding 3: `demoLines` used to be built in a `useMemo(…, [])` —
- * empty dependencies, so the text froze on whatever locale was active at
- * first mount. The language switcher (`LocaleSwitch`) is always visible next
- * to these lines, and they're the most prominent text on the landing screen,
- * so a language switch that leaves them stuck in the old language is the
- * most visible possible miss. Fixed by depending on `useLocale()`'s value.
- *
- * `stubMatchMedia(true)` (reduced-motion ON, same helper shape as
- * `App.test.tsx`'s) makes the typewriter skip straight to the full text
- * (`charCount = totalChars`) with no `setInterval` ticking — the simplest way
- * to assert on the rendered text without fighting real timers.
+ * Regression: `demoLines` was memoised with empty deps and froze on the
+ * first-mount locale. `stubMatchMedia(true)` (reduced motion) renders the full
+ * text at once, with no timer.
  */
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

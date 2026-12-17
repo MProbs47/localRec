@@ -1,27 +1,18 @@
 /**
- * The visible UI-language switcher (KTD17): flag + a native `<select>`,
- * top-right corner of the header. A dropdown, not a cycle button — every
- * language one selection away, listed by its two-letter code.
+ * The UI-language switcher (KTD17): flag + native `<select>`, every language
+ * one selection away by its two-letter code.
  *
- * The flag renders as five tiny inline SVGs — no emoji (renders as plain
- * text on Windows, this app's primary target), no external asset (a second
- * network path this app's offline promise doesn't allow). Kept deliberately
- * minimal — flat stripes/fields, no crests — matching this device's visual
- * language and staying readable at the ~16px this renders at.
- *
- * `en`'s flag is England's St George's Cross, not the Union Jack: the label
- * is "English" (a language), not "United Kingdom" (a state).
+ * Flags are inline SVGs: no emoji (plain text on Windows, the primary target),
+ * no external asset (the offline promise allows no second network path).
+ * `en` is England's St George's Cross, not the Union Jack: the label is a
+ * language, not a state.
  */
 import { type Locale, setLocale, t } from "../i18n";
 import { SUPPORTED } from "../i18n/locale";
 import { writeStoredLocale } from "../i18n/localeStorage";
 import { useLocale } from "../i18n/useLocale";
 
-/**
- * One shared `viewBox` (3∶2, matching every other flag) so no case needs
- * its own scale — the numbers below were chosen to divide evenly into it
- * (30 / 3 = 10, 18 / 3 = 6, 18 / 4 = 4.5).
- */
+/** One shared 3∶2 `viewBox`; the numbers divide evenly into it (30/3, 18/3, 18/4). */
 function Flag({ locale }: { locale: Locale }) {
   const svgProps = {
     viewBox: "0 0 30 18",

@@ -1,13 +1,8 @@
 /**
- * The record-mode setup screen — folder-and-microphone FIRST, start second,
- * so the red button does nothing but START, instantly, with no dialog in the
- * way. The note about what gets written sits BESIDE the button, not under
- * it: the record button overlaps the screen's bottom edge, so a full-width
- * line there is half-hidden behind it.
- *
- * Deliberately the SAME two-state shape and screen language as `MeetingView`
- * and `ImportView`; reuses their `.meeting-view` styling so all three
- * landings read as one device.
+ * Folder-and-microphone FIRST, start second, so the red button only STARTS.
+ * The note sits BESIDE the button: the record button overlaps the screen's
+ * bottom edge and would half-hide a full-width line. Same two-state shape as
+ * `MeetingView`/`ImportView`, reusing their `.meeting-view` styling.
  */
 
 import { t } from "../i18n";
@@ -18,16 +13,9 @@ export function RecordSetupView({
   onChooseFolder,
   languageControl,
 }: {
-  /**
-   * The chosen storage target. `output.chosen` gates the folder-first setup
-   * step. `output.isFallback` is true once the active sink resolved to the
-   * OPFS `FallbackSink` — no folder picker was ever shown, so `output.name`
-   * is `null` for a reason other than a genuine gap. When true, the "ready"
-   * note below must NOT read like a folder was chosen.
-   */
+  /** `isFallback`: the OPFS `FallbackSink` resolved and no picker was shown, so the "ready" note must NOT read like a folder was chosen. */
   output: SessionSnapshot["output"];
   onChooseFolder: () => void;
-  /** The shared transcription-language dropdown (`LanguageSelect`, owned by App) — rendered once the folder is set. */
   languageControl?: React.ReactNode;
 }) {
   if (!output.chosen) {

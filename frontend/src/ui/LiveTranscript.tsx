@@ -1,24 +1,16 @@
 /**
- * The virtualized live transcript display (R2 + R14).
+ * The virtualized live transcript (R2 + R14): `store` via
+ * `useSyncExternalStore`, only the in-view window rendered through
+ * `@tanstack/react-virtual`; rows are `React.memo`-wrapped and keyed by the
+ * store's stable `seq`.
  *
- * Reads `store` via `useSyncExternalStore` and renders only the
- * scrolled-into-view window through `@tanstack/react-virtual`, so tens of
- * thousands of segments stay cheap to render. Each row is
- * `React.memo`-wrapped and keyed by the store's stable `seq`, so a new
- * segment re-renders only the viewport-sized set of rows the virtualizer
- * mounts/updates.
+ * Whisper has no interim tier (KTD-W2): only the finalized log is shown.
+ * Scrolling up pauses auto-scroll and shows `↓ LIVE`;
+ * prefers-reduced-motion makes the scroll instant.
  *
- * Whisper has no interim tier (KTD-W2): nothing finalizes progressively, so
- * there is no second "in progress" tier here, only the finalized log.
- *
- * Auto-scroll follows new finalized segments; scrolling up pauses it and
- * surfaces a `↓ LIVE` button that resumes it. `prefers-reduced-motion` drops
- * the scroll animation to instant.
- *
- * a11y: `.transcript__final` is `aria-live="polite"`. Known, accepted
- * limitation: virtualization means off-screen finalized rows are not in the
- * DOM at all, so a screen reader only ever hears segments that scrolled
- * through the live region while attached.
+ * a11y, known and accepted: `.transcript__final` is `aria-live="polite"`, but
+ * virtualization keeps off-screen rows out of the DOM, so a screen reader only
+ * hears segments that scrolled through while attached.
  */
 
 import { useVirtualizer, type Virtualizer } from "@tanstack/react-virtual";
@@ -37,9 +29,7 @@ import type { TranscriptSegment, TranscriptStore } from "../output/transcriptSto
 import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
 export interface LiveTranscriptProps {
-  /** Store holding the finalized log (R14) — lives outside this component's render path; see `transcriptStore.ts`. */
   store: TranscriptStore;
-  /** Row height (px) fed to the virtualizer's `estimateSize`. Also the deterministic-window knob for tests, since jsdom has no real layout to measure against. */
   rowHeightPx?: number;
   className?: string;
 }
@@ -49,11 +39,8 @@ const DEFAULT_ROW_HEIGHT_PX = 28;
 const AUTO_SCROLL_THRESHOLD_PX = 48;
 const OVERSCAN_ROWS = 8;
 
-// Structural only (layout/scroll, not design — colors/fonts/spacing stay
-// theme.css's job). `flex`+`minHeight:0` is what lets `.transcript__final`
-// actually scroll within whatever height an ancestor gives `.transcript`: a
-// flex child needs `min-height: 0` to shrink below its content size instead
-// of the scrollable area silently growing to fit everything.
+// `flex` + `minHeight: 0` lets `.transcript__final` scroll inside the height an
+// ancestor gives it: a flex child needs `min-height: 0` to shrink below its content.
 const ROOT_STYLE: CSSProperties = {
   display: "flex",
   flexDirection: "column",
@@ -67,13 +54,9 @@ const SCROLL_CONTAINER_STYLE: CSSProperties = {
   minHeight: 0,
 };
 
-// Whisper blocks are multi-line (a whole ~12s window of speech), not the
-// one-liner word-segments the old model produced — so rows MUST be measured,
-// not assumed to be `rowHeightPx` tall, or a 3-line block gets placed in a
-// 1-line slot and consecutive blocks overlap. Falls back to `rowHeightPx`
-// when the environment reports 0 height (jsdom has no layout — keeps the
-// tests' deterministic row window intact); a real browser returns the true
-// wrapped height.
+// Whisper blocks are multi-line, so rows MUST be measured, not assumed
+// `rowHeightPx` tall, or consecutive blocks overlap. Falls back to
+// `rowHeightPx` when the environment reports 0 height (jsdom).
 function measuredHeightOr(element: Element, fallbackPx: number): number {
   const height = element.getBoundingClientRect().height;
   return height > 0 ? height : fallbackPx;
@@ -112,9 +95,8 @@ export function LiveTranscript({
     overscan: OVERSCAN_ROWS,
   });
 
-  // Follows new segments as they finalize, unless the user scrolled up
-  // (handleScroll below). Reduced motion drops the animation, not the
-  // scroll itself — the view must still land at the newest segment.
+  // Follows new segments unless the user scrolled up. Reduced motion drops the
+  // animation, not the scroll: the view must still land at the newest segment.
   useEffect(() => {
     if (!autoScroll || segments.length === 0) return;
     virtualizer.scrollToEnd({ behavior: prefersReducedMotion ? "auto" : "smooth" });
@@ -210,23 +192,16 @@ function TranscriptView({
 
 interface TranscriptRowProps {
   segment: TranscriptSegment;
-  /** The virtualizer's `virtualRow.index` — needed as `data-index` so the virtualizer's dynamic measurement can map the measured element back to its row. */
   index: number;
-  /** The virtualizer's `virtualRow.start` — a plain number, not a `style` object. Deliberate: an inline `style={{...}}` object literal gets a fresh identity on every parent render regardless of whether its *contents* changed, which would defeat `React.memo`'s shallow prop comparison below even for rows whose position didn't move. Primitives compare by value, so memo correctly bails when neither `segment` nor `offsetPx` changed. */
+  /** A plain number, not a `style` object: a fresh object literal per render would defeat `React.memo`'s shallow comparison. */
   offsetPx: number;
-  /** `virtualizer.measureElement` (stable identity) — attached as the row's `ref` so the virtualizer measures its real (wrapped, multi-line) height instead of assuming `rowHeightPx`. */
   measureRef: (element: Element | null) => void;
 }
 
 /**
- * `React.memo`-wrapped so an unrelated new segment (which only changes
- * `segments.length`/the virtualizer's item list, not this row's own
- * `segment`/`offsetPx` props) doesn't re-render every already-mounted row —
- * the store guarantees `segment` keeps its object identity across later
- * appends (`transcriptStore.ts`), so memo's shallow prop comparison
- * actually bails. `data-render-count` is a lightweight, harmless-in-
- * production render counter that makes that bail-out directly assertable
- * in tests without reaching for React internals.
+ * `React.memo` bails out only because the store keeps each `segment`'s object
+ * identity across appends (`transcriptStore.ts`). `data-render-count` makes
+ * that bail-out assertable in tests.
  */
 const TranscriptRow = memo(function TranscriptRow({
   segment,

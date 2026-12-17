@@ -1,17 +1,9 @@
 import { useState } from "react";
 
 /**
- * The copy-a-report affordance shared by `ErrorScreen` and `RunStatus`: puts
- * `report` on the clipboard, with a fallback `<pre>` for hand-selection when
- * the Clipboard API is absent or the write fails. A function `report` is
- * called when the button is clicked, so the copied text reflects the moment
- * of the click, not of the last render; the `<pre>` shows exactly the text
- * that was attempted. `navigator.clipboard` is
- * guarded and `writeText()` never throws.
- *
- * English button labels, deliberately not translated: this is support text
- * a user pastes into an issue, and one wording across every locale is what
- * makes those pastes comparable.
+ * A function `report` is read at click time, not render time; the `<pre>`
+ * shows exactly the text that was attempted. Labels stay English on purpose:
+ * one wording across locales keeps pasted support text comparable.
  */
 export function CopyReportButton({ report }: { report: string | (() => string) }) {
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");

@@ -1,18 +1,8 @@
 /**
- * The landing-page switch between input sources: "Lokale Aufnahme"
- * ("local recording") (mic only), "Online Meeting" (mic + system audio,
- * capable browsers only), and "Datei laden" ("load file") (existing file).
- * Purely presentational and controlled — no
- * state of its own; `App.tsx` owns `mode` and renders this only while
- * `deviceState` is `idle`/`ready`.
- *
- * "Online Meeting" is feature-gated (KTD-M3): offered only when `App.tsx`
- * passes `meetingAvailable`; hidden, never a dead/disabled button, when not.
- *
- * `role="radiogroup"` + `role="radio"` buttons mirrors native `<input
- * type="radio">` semantics for a screen reader without fighting native UA
- * chrome on a segmented control. ArrowLeft/ArrowRight moves the selection
- * across the currently-offered options, the conventional roving behavior.
+ * Landing-page switch between input sources; controlled, no state (`App.tsx`
+ * owns `mode`). "Online Meeting" is feature-gated (KTD-M3): hidden, never a
+ * dead/disabled button. `radiogroup`/`radio` mirrors native radio semantics;
+ * ArrowLeft/Right roves across the offered options.
  */
 import type { KeyboardEvent } from "react";
 import { type StringKey, t } from "../i18n";
@@ -22,20 +12,12 @@ export type Mode = "record" | "import" | "meeting";
 export interface ModeToggleProps {
   value: Mode;
   onChange: (mode: Mode) => void;
-  /**
-   * Whether the "Online Meeting" (system-audio) mode is offered — `App.tsx`
-   * passes `canCaptureSystemAudio()` (KTD-M3). Hidden entirely where false, so
-   * the toggle stays a clean two-way switch on non-Chromium/desktop; defaults
-   * to `false` so a caller that hasn't feature-detected never shows a mode the
-   * environment can't fulfill.
-   */
+  /** Defaults to `false`: a caller that has not feature-detected never shows a mode the environment cannot fulfil (KTD-M3). */
   meetingAvailable?: boolean;
 }
 
-// Keys, not labels, at module scope: `main.tsx` sets the locale only after
-// its static imports (this module among them) have already run, so a
-// module-level `t()` call would freeze on whatever locale was active before
-// that. Labels are resolved via `t()` inside the component, at render time.
+// Keys, not labels, at module scope: `main.tsx` sets the locale after its
+// static imports ran, so a module-level `t()` would freeze on the earlier one.
 const ALL_OPTION_KEYS: { mode: Mode; labelKey: StringKey }[] = [
   { mode: "record", labelKey: "mode.record" },
   { mode: "import", labelKey: "mode.import" },

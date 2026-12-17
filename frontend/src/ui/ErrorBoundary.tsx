@@ -1,11 +1,7 @@
 /**
- * Catches a render throw that would otherwise empty the root into a blank
- * page, and renders a message with the same copy-details affordance the
- * error screen has, so a crash still leaves via the clipboard on machines
- * where DevTools is policy-blocked.
- *
- * A class component on purpose: `componentDidCatch`/`getDerivedStateFromError`
- * have no hook equivalent, which is why this is the one class in the tree.
+ * Catches a render throw that would blank the root and offers the error
+ * screen's copy-details affordance. A class component: the catch hooks have
+ * no hook equivalent.
  */
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { buildStamp } from "../diagnostics/build";
@@ -17,9 +13,7 @@ import { t } from "../i18n";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
-  /** Its entries end the copied report. */
   journal?: DiagnosticsJournal;
-  /** Test seam — called with every caught error. */
   onError?: (error: unknown, info: { componentStack?: string | null }) => void;
 }
 
@@ -32,10 +26,9 @@ interface ErrorBoundaryState {
 }
 
 /**
- * The report is pasted into public issues, so a frame keeps at most its name
- * and `file:line:column` (V8 `at Name (loc)` / `at loc`, Firefox and Safari
- * `Name@loc`). Fail closed: a frame that still shows a directory or URL
- * after shortening loses its location, or the whole line when it has no name.
+ * The report is pasted into public issues: a frame keeps at most its name and
+ * `file:line:column`. Fail closed: a frame that still shows a directory or
+ * URL after shortening loses its location, or the whole line if unnamed.
  */
 function withoutPaths(componentStack: string): string {
   return componentStack
@@ -79,7 +72,6 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     this.props.onError?.(error, info);
   }
 
-  /** Copies the generalized `APP_CRASHED` report (`formatProblemReport`), the same shape every other error surface produces, including the build stamp. */
   #copy = (): void => {
     const details = this.state.details;
     if (!details) return;

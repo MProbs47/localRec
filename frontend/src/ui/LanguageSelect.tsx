@@ -1,29 +1,12 @@
 /**
- * The transcription-language dropdown: shown on all three landing screens
- * (record setup / meeting / import) once the folder is chosen, at the same
- * placement on each so the three landings keep reading as one device.
- *
- * 'de' is the default, and there is deliberately NO "automatic" option:
- * transformers.js has no language detection — a null language hard-defaults
- * to the <|en|> token, so "auto" would silently translate German audio to
- * English (see whisperEngine.ts). The engine still maps a stray 'auto'
- * defensively.
- *
- * One shared value lives in App (session-wide, deliberately NOT reset per
- * recording).
+ * No "automatic" option: transformers.js has no language detection and a null
+ * language defaults to <|en|>, silently translating German audio to English
+ * (whisperEngine.ts). The value lives in App, session-wide, not reset per recording.
  */
 import { type StringKey, t } from "../i18n";
 import type { TranscriptionLanguage } from "../worker/model/transcriptionLanguage";
 
-/**
- * What the selector offers, paired with the i18n key for its label — the
- * codes are Whisper language tokens. Labels are resolved via `t()` inside
- * the component (render time), NOT at module scope: `main.tsx` sets the
- * locale only after its static imports have already run, so a module-level
- * `t()` call would freeze on whatever locale was active before that. Every
- * entry is a language name spoken in its own language — kept byte-identical
- * across all five locale tables, never actually translated.
- */
+/** Labels resolve via `t()` at render time: `main.tsx` sets the locale after its static imports ran. Names stay untranslated. */
 const LANGUAGE_OPTIONS: readonly { value: TranscriptionLanguage; labelKey: StringKey }[] = [
   { value: "de", labelKey: "language.de" },
   { value: "en", labelKey: "language.en" },

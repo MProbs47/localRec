@@ -1,16 +1,11 @@
 /**
- * The speaker-labeled transcript display + rename UI (SD-2). Groups
- * consecutive same-speaker segments into turns using the IDENTICAL rule as
- * `speakerTranscript.ts`'s `formatTranscriptTextWithSpeakers`, so what's
- * shown on screen and what ends up in the exported file never disagree.
+ * The speaker-labeled transcript + rename UI (SD-2). Turns are grouped by the
+ * IDENTICAL rule as `speakerTranscript.ts`'s `formatTranscriptTextWithSpeakers`,
+ * so screen and exported file never disagree. Names are user-correctable
+ * overrides in a local `Map`; `onRenameSpeaker` lets `App.tsx` persist them.
  *
- * Names are user-correctable, not absolute truth: this component keeps a
- * local `Map<number, string>` of overrides so a rename relabels every turn
- * immediately; `onRenameSpeaker` lets `App.tsx` persist the mapping into the
- * export — this component itself does no persistence.
- *
- * SD-3 fallback: a `speaker === null` turn renders with no name label at
- * all, so an all-`null` transcript reads like a plain, speaker-unaware one.
+ * SD-3 fallback: a `speaker === null` turn has no name label, so an all-`null`
+ * transcript reads like a plain one.
  */
 import { type ChangeEvent, useState } from "react";
 import type { AlignedSegment } from "../diarization/align";
@@ -18,9 +13,7 @@ import { t } from "../i18n";
 import { speakerLabel } from "../i18n/speakerLabel";
 
 export interface SpeakerViewProps {
-  /** The aligned diarization result, already ordered by time (see `align.ts`). */
   segments: readonly AlignedSegment[];
-  /** Called with (speaker, newName) when the user renames a speaker via the roster below. Optional — the component works fully without it. */
   onRenameSpeaker?: (speaker: number, name: string) => void;
   className?: string;
 }
@@ -32,11 +25,7 @@ interface Turn {
   text: string;
 }
 
-/**
- * Groups consecutive same-speaker segments into turns — the identical rule
- * `speakerTranscript.ts`'s `formatTranscriptTextWithSpeakers` uses, kept in
- * lockstep on purpose (see file header).
- */
+/** Same rule as `formatTranscriptTextWithSpeakers` (`speakerTranscript.ts`), kept in lockstep on purpose. */
 function groupTurns(segments: readonly AlignedSegment[]): Turn[] {
   const turns: Turn[] = [];
   let current: Turn | null = null;
@@ -54,7 +43,6 @@ function groupTurns(segments: readonly AlignedSegment[]): Turn[] {
   return turns;
 }
 
-/** Distinct non-null speakers, in order of first appearance — the roster the rename controls are built from. */
 function distinctSpeakers(turns: readonly Turn[]): number[] {
   const seen = new Set<number>();
   const order: number[] = [];

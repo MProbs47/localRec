@@ -1,15 +1,9 @@
 // @vitest-environment jsdom
 /**
- * Per the plan's explicitly documented reality boundary (U8): jsdom has
- * no real layout engine, so `@tanstack/react-virtual`'s size measurement
- * (`offsetWidth`/`offsetHeight`) reads 0 for every element unless mocked.
- * These tests fix a deterministic container size (via a prototype-level
- * `offsetHeight`/`offsetWidth` shim scoped to `.transcript__final`, see
- * `beforeAll` below) so the virtualizer computes a bounded, predictable
- * visible window instead of "everything" or "nothing". They deliberately
- * do NOT assert on pixel-exact scroll positions or real scrolling
- * smoothness — that is the plan's declared manual milestone, not something
- * jsdom can prove.
+ * U8 reality boundary: jsdom has no layout engine, so the virtualizer would
+ * measure 0. A prototype-level `offsetHeight`/`offsetWidth` shim scoped to
+ * `.transcript__final` fixes a predictable window; pixel-exact scrolling is a
+ * declared manual milestone.
  */
 
 import { cleanup, render } from "@testing-library/react";
@@ -28,7 +22,7 @@ function seedSegments(store: TranscriptStore, count: number, offset = 0) {
   }
 }
 
-/** Minimal `matchMedia` stub — jsdom doesn't implement it at all (not even a no-op), and `LiveTranscript` reads it for `prefers-reduced-motion` (§9). Reduced motion is stubbed "on" by default in this file so scroll-related assertions don't depend on animation timing. */
+/** jsdom has no `matchMedia`; reduced motion is stubbed "on" so scroll assertions do not depend on animation timing (§9). */
 function stubMatchMedia(matches: boolean) {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -84,8 +78,6 @@ describe("LiveTranscript (U8: virtualized finalized log)", () => {
     const { container } = render(<LiveTranscript store={store} rowHeightPx={ROW_HEIGHT_PX} />);
 
     const rows = container.querySelectorAll(".transcript__row");
-    // VIEWPORT_HEIGHT_PX / ROW_HEIGHT_PX = 10 visible rows, plus overscan
-    // on each side — comfortably bounded, nowhere near 40,000.
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.length).toBeLessThan(100);
   });
@@ -113,10 +105,8 @@ describe("LiveTranscript (U8: virtualized finalized log)", () => {
       const seq = row.getAttribute("data-seq")!;
       const renderCount = row.getAttribute("data-render-count")!;
       if (renderCountsBefore.has(seq)) {
-        // The pre-existing rows must not have re-rendered.
         expect(renderCount).toBe(renderCountsBefore.get(seq));
       } else {
-        // The newly appended row mounted fresh.
         expect(seq).toBe("5");
         expect(renderCount).toBe("1");
       }
@@ -134,7 +124,6 @@ describe("LiveTranscript (U8: virtualized finalized log)", () => {
 
     expect(container.querySelector(".transcript__live-jump")).toBeNull();
 
-    // Simulate the user scrolling far away from the bottom.
     act(() => {
       Object.defineProperty(scrollElement, "scrollTop", { configurable: true, value: 0 });
       Object.defineProperty(scrollElement, "scrollHeight", { configurable: true, value: 5_000 });
@@ -191,7 +180,5 @@ describe("LiveTranscript (U8: virtualized finalized log)", () => {
   });
 });
 
-// Pixel-exact virtualized scroll smoothness at tens of thousands of
-// segments (real browser layout/compositing) is the plan's declared manual
-// milestone (U8 reality boundary) — not reproducible in jsdom and
-// intentionally not attempted here.
+// Pixel-exact scroll smoothness is the plan's declared manual milestone (U8),
+// not reproducible in jsdom.
