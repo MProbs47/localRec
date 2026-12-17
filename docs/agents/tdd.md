@@ -115,8 +115,10 @@ The convention:
 
 This does not break "never edit a test to make code pass" (`CODING_STANDARDS.md`, Tests), and it is not
 the frozen `frontend/src/App.test.tsx` case above: a split changes where a test lives, not what it
-asserts, and no code is being bent onto it. What replaces the empty-diff gate for a split is the proof
-below.
+asserts, and no code is being bent onto it. For a split only, "content-identical" is replaced by the
+three-part proof below; it is not an empty-diff gate. The two limits that force a split are the
+file-length limit of `scripts/check-shape.py` (exceptions in `docs/shape-exceptions.toml`) and Biome's
+`noExcessiveLinesPerFunction` (`maxLines: 50` in `frontend/biome.json`).
 
 A split ticket is done only when **all three** hold. Run from `frontend/`, before the split and again
 after it:
@@ -130,16 +132,22 @@ after it:
    diff /tmp/names-before.txt /tmp/names-after.txt                        # must print nothing
    ```
 
-2. **The number of `expect(` is unchanged.** Tests only move between the affected files, so sum the
-   count over exactly those files (the original plus the new ones):
+2. **The number of `expect(` is unchanged, and no test changed.** Tests only move between the affected
+   files, so count over exactly those files (the original plus the new ones); this is the mechanical
+   check:
 
    ```bash
-   grep -c "expect(" <affected files> | awk -F: '{s+=$2} END{print s}'
+   grep -ho "expect(" <affected files> | wc -l
    ```
+
+   A sum does not prove that each test kept its assertions, so also review the split with
+   `git diff --color-moved=zebra --color-moved-ws=allow-indentation-change`: every line inside an `it`
+   must show as moved. A line that shows as added or removed inside an `it` is a change to a test and
+   fails the proof; the only exceptions are import lines and the call syntax of a helper.
 
 3. **Coverage is unchanged.** `npx vitest run --coverage` (the coverage step of `npm run check`) prints
    a four-line summary — Statements, Branches, Functions, Lines, each with its `( covered/total )`
-   counts. Those totals before and after must be equal; the test count must not shrink either.
+   counts. Those totals before and after must be equal.
 
 ## "Seam" means two different things — do not mix them
 

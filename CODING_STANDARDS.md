@@ -26,6 +26,9 @@ applies here.
   red, stop and report which one and why.
 - Under a **behaviour-equality contract** this is absolute: the existing suite is the oracle the work
   is measured against, and it stays content-identical.
+- Splitting an oversized test file is the one sanctioned restructuring: it may move tests and change
+  import paths and call syntax, never an assertion, a test name, a datum or a mock. It is proven by
+  the recipe in `docs/agents/tdd.md` ("Splitting a test file").
 - A test verifies behaviour through a **public interface**, so it survives a refactor.
 - Its expected value comes from an **independent source** — a known-good literal, a worked example,
   the existing suite's assertions. Never recompute the expectation the way the code does.
