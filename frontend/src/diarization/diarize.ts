@@ -18,7 +18,7 @@ import type { DiarizationEngine } from "./DiarizationEngine";
 import type { SpeakerTimeline, SpeakerTurn } from "./types";
 
 /** 16 kHz — the rate `audio/pcmRangeSource.ts` resamples every range to and the diarization models expect. */
-export const DIARIZATION_SAMPLE_RATE = 16000;
+const DIARIZATION_SAMPLE_RATE = 16000;
 
 /**
  * Default minimum segment duration (ms) to count as "reliable" for defining
@@ -36,7 +36,7 @@ export const DEFAULT_MIN_RELIABLE_DURATION_MS = 1500;
  * amortize more per-call WASM overhead but grow the padded tensor; 16 is a lean
  * middle ground pending on-device tuning.
  */
-export const DEFAULT_EMBED_BATCH_SIZE = 16;
+const DEFAULT_EMBED_BATCH_SIZE = 16;
 
 /**
  * Default `minSpeakerShare` (see `clusterWithDurationGuard`): a phase-1 cluster
@@ -65,7 +65,7 @@ function sliceByMs(
 }
 
 /** One accumulated segment: where it sits on the WHOLE recording's clock, and what it embedded to. */
-export interface AccumulatedSegment {
+interface AccumulatedSegment {
   startMs: number;
   endMs: number;
   embedding: Float32Array;

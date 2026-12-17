@@ -36,7 +36,7 @@ import type {
   TranscriptSegment,
 } from "./transcriptionEngine";
 
-export const MODEL_ID = "onnx-community/whisper-large-v3-turbo";
+const MODEL_ID = "onnx-community/whisper-large-v3-turbo";
 
 /** Immutable commit SHA `MODEL_ID` is pinned to (owner-supplied 2026-09-02). Changing it changes the download URLs, so every installation re-fetches ~1.5 GB once. */
 export const WHISPER_MODEL_REVISION = "360ebcde2559d60bb474678be3c1de9ef347d01a";
@@ -50,7 +50,7 @@ export const WHISPER_MODEL_REVISION = "360ebcde2559d60bb474678be3c1de9ef347d01a"
 export const MAX_CHUNK_LENGTH_S = 29;
 
 /** Overlap between consecutive long-form chunks — matches transformers.js' own long-form example. */
-export const STRIDE_LENGTH_S = 5;
+const STRIDE_LENGTH_S = 5;
 
 /**
  * KTD-W4(c): dtype config — **fp16 encoder + q4f16 decoder**. A full-q4f16
@@ -90,7 +90,7 @@ const BANNED_DECODER_DTYPE = "q8";
  * limit), NOT sharded into `.onnx_data`, so `load()` passes a `.onnx` matcher
  * to the aggregator. Progress is cosmetic and never gates load completion.
  */
-export const WHISPER_MODEL_FILE_COUNT = 2;
+const WHISPER_MODEL_FILE_COUNT = 2;
 
 /** 1s of silence at 16kHz mono — just enough to exercise the pipeline's WebGPU kernels during warm-up (R20 analog). */
 const WARMUP_PCM = new Float32Array(16000);

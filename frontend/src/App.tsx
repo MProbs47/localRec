@@ -36,7 +36,7 @@ import {
 } from "./ui/deviceState";
 import { formatTimer } from "./ui/format";
 import { InfoView } from "./ui/InfoView";
-import { type TranscriptionLanguage } from "./ui/LanguageSelect";
+import type { TranscriptionLanguage } from "./ui/LanguageSelect";
 import { LineInJack } from "./ui/LineInJack";
 import { LocaleSwitch } from "./ui/LocaleSwitch";
 import { type Mode, ModeToggle } from "./ui/ModeToggle";

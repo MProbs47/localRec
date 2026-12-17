@@ -25,11 +25,11 @@ import type { FinalSegment } from "./recordingCoordinator";
 /** 16 kHz mono PCM everywhere (CLAUDE.md) — the fixed sample rate assumed by every ms<->sample conversion below. */
 export const DEFAULT_SAMPLE_RATE = 16_000;
 /** Minimum accumulated audio (ms) before a tick transcribes — "~10-15 s" per plan U4, picked mid-range. */
-export const DEFAULT_WINDOW_MS = 12_000;
+const DEFAULT_WINDOW_MS = 12_000;
 /** Lead-in context (ms) kept after committing, so the NEXT window still has enough trailing audio to correctly transcribe words right at the previous cut. */
 export const DEFAULT_OVERLAP_MS = 2_000;
 /** Scheduler cadence (ms) — how often the driver even CHECKS whether a window's worth of audio has accumulated. Deliberately much shorter than `windowMs` so a tick fires close to the moment enough audio is ready, not up to a whole extra `windowMs` late. */
-export const DEFAULT_TICK_INTERVAL_MS = 1_000;
+const DEFAULT_TICK_INTERVAL_MS = 1_000;
 
 /**
  * Moved to `rangeWindowing.ts` and re-exported here: this driver is still a

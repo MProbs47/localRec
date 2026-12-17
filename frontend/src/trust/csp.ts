@@ -92,7 +92,7 @@ export const CSP_CORE_DIRECTIVES = {
  * `<meta http-equiv>` — per spec it must come from a header. These go into
  * `public/_headers` only, never into `index.html`.
  */
-export const CSP_HEADER_ONLY_DIRECTIVES = {
+const CSP_HEADER_ONLY_DIRECTIVES = {
   "frame-ancestors": ["'none'"],
 } as const satisfies Record<string, readonly string[]>;
 

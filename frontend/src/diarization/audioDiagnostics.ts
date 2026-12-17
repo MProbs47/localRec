@@ -371,7 +371,7 @@ function formatBytes(size: number): string {
 }
 
 /** `h:mm:ss` — the shape a player shows, so the number in the report can be compared against what the user sees without arithmetic. */
-export function formatDuration(seconds: number): string {
+function formatDuration(seconds: number): string {
   const total = Math.round(seconds);
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);

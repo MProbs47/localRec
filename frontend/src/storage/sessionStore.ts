@@ -46,11 +46,11 @@ export interface SegmentRecord {
 }
 
 /** Accumulate up to this many finalized segments before a batch flush. */
-export const DEFAULT_MAX_BATCH_SEGMENTS = 20;
+const DEFAULT_MAX_BATCH_SEGMENTS = 20;
 /** Accumulate up to this many `text.length` code units (a cheap size proxy, see file header) before a batch flush. */
-export const DEFAULT_MAX_BATCH_BYTES = 8 * 1024;
+const DEFAULT_MAX_BATCH_BYTES = 8 * 1024;
 /** Force a batch flush once the oldest pending segment has waited this long, even if the other thresholds aren't hit. */
-export const DEFAULT_MAX_BATCH_INTERVAL_MS = 5000;
+const DEFAULT_MAX_BATCH_INTERVAL_MS = 5000;
 
 const DB_VERSION = 1;
 const SESSIONS_STORE = "sessions";
@@ -129,7 +129,7 @@ export interface SessionStoreOptions {
 }
 
 /** Default production database name. Tests should override via `SessionStoreOptions.dbName` to avoid cross-test state (fake-indexeddb's registry is shared per process). */
-export const DEFAULT_DB_NAME = "meeting-recorder-sessions";
+const DEFAULT_DB_NAME = "meeting-recorder-sessions";
 
 /**
  * An earlier app version persisted a `FileSystemDirectoryHandle` here; the

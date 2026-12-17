@@ -149,8 +149,8 @@ function isNotFoundError(err: unknown): boolean {
  * (see file header for the O(n²)-copy rationale). Lean starting guesses — an
  * explicit hardware-milestone tuning point, not calibrated numbers.
  */
-export const DEFAULT_MAX_APPENDS_PER_COMMIT = 8;
-export const DEFAULT_MAX_COMMIT_INTERVAL_MS = 10_000;
+const DEFAULT_MAX_APPENDS_PER_COMMIT = 8;
+const DEFAULT_MAX_COMMIT_INTERVAL_MS = 10_000;
 
 export interface LiveMirrorCommitOptions {
   /** Commit (close + reopen) the current window after this many appends. */

@@ -30,7 +30,7 @@ import {
   DEFAULT_RANGE_LENGTH_SEC,
   type DecodedSampleLike,
   type PcmRange,
-  PcmRangeReadError,
+  type PcmRangeReadError,
   type PcmRangeSource,
   type RangeSampleReader,
   rangeCountFor,
@@ -78,8 +78,8 @@ export interface MediaInputLike {
   onRead?(listener: (range: { start: number; end: number }) => void): () => void;
 }
 
-export type OpenMediaInput = (file: Blob) => MediaInputLike;
-export type CreateSampleReader = (track: AudioTrackLike) => RangeSampleReader;
+type OpenMediaInput = (file: Blob) => MediaInputLike;
+type CreateSampleReader = (track: AudioTrackLike) => RangeSampleReader;
 
 export interface OpenFileRangeSourceOptions {
   /** Rounded up to the segmentation window; defaults to `DEFAULT_RANGE_LENGTH_SEC`. */

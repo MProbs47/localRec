@@ -43,7 +43,7 @@ export interface FileSystemFileHandleLike {
   getFile(): Promise<PickedFileLike>;
 }
 
-export interface OpenFilePickerOptionsLike {
+interface OpenFilePickerOptionsLike {
   types?: { description?: string; accept: Record<string, string[]> }[];
   multiple?: boolean;
 }

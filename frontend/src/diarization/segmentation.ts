@@ -35,7 +35,7 @@ export const PYANNOTE_SEGMENTATION_MODEL_REVISION = "733a93b6473d019a773298e08ce
 /** pyannote/segmentation-3.0's designed input length — it ingests 10 s of 16 kHz mono (model card). */
 export const SEGMENTATION_WINDOW_SEC = 10;
 /** The rate `audioDecode.ts` resamples to and the model expects. */
-export const SEGMENTATION_SAMPLE_RATE = 16000;
+const SEGMENTATION_SAMPLE_RATE = 16000;
 
 /** One raw region from `post_process_speaker_diarization` — `start`/`end` in SECONDS. */
 export interface RawSpeechRegion {

@@ -42,7 +42,7 @@ export interface DisplayMediaConstraintsLike {
   surfaceSwitching?: "include" | "exclude";
 }
 
-export interface MediaDevicesLike {
+interface MediaDevicesLike {
   getDisplayMedia(constraints: DisplayMediaConstraintsLike): Promise<MediaStreamLike>;
 }
 
@@ -85,7 +85,7 @@ export class SystemAudioError extends Error {
  * permanent failure mode, which is why `'no-audio-track'` stays a
  * first-class, explained outcome instead of a generic error.
  */
-export const DISPLAY_MEDIA_CONSTRAINTS: DisplayMediaConstraintsLike = {
+const DISPLAY_MEDIA_CONSTRAINTS: DisplayMediaConstraintsLike = {
   audio: true,
   video: { displaySurface: "monitor" },
   systemAudio: "include",

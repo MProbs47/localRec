@@ -61,7 +61,7 @@ export function selectRecorderMimeType(
  * much recorded audio a mid-session crash can lose to 5s — durability
  * matters more here than shaving the chunk count further.
  */
-export const RECORDER_TIMESLICE_MS = 5000;
+const RECORDER_TIMESLICE_MS = 5000;
 
 export interface OpusRecorderOptions {
   /** Called with each completed chunk as soon as MediaRecorder emits it. */

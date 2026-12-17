@@ -51,7 +51,7 @@ export interface TranscriptStoreSnapshot {
 type Listener = () => void;
 
 /** R14: the display store's fixed capacity — the newest window it keeps, in segments. */
-export const DISPLAY_CAP = 40_000;
+const DISPLAY_CAP = 40_000;
 
 /** How many of the oldest segments are dropped per eviction, once the length reaches `DISPLAY_CAP + TRIM_CHUNK` — batched so eviction stays amortized O(1) per `append()`, not an O(n) slice on every call. */
 const TRIM_CHUNK = 1_000;

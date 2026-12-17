@@ -60,7 +60,7 @@ export interface RecordingCoordinatorDeps {
   onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
 }
 
-export const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
+const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
 const DEFAULT_BASE_NAME = "transkript";
 
 /**

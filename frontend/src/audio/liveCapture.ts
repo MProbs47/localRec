@@ -19,7 +19,7 @@ import { RingBuffer } from "./ringBuffer";
 /** 5s of backpressure margin (R14) — a stalled read loop loses old audio, not memory. */
 export const RING_BUFFER_CAPACITY_SAMPLES = 16_000 * 5;
 /** How often the feed loop drains the ring buffer into `onPcm` — only runs when a live transcription feed is wired (see the class doc). */
-export const AUDIO_FEED_INTERVAL_MS = 200;
+const AUDIO_FEED_INTERVAL_MS = 200;
 
 /**
  * Mic-silence watch — the three numbers behind `onMicSilence`. A Bluetooth
@@ -37,10 +37,10 @@ export const AUDIO_FEED_INTERVAL_MS = 200;
  * long enough that slow Bluetooth profile switching isn't accused too early,
  * short enough to still save the recording.
  */
-export const MIC_SILENCE_THRESHOLD = 0.004;
-export const MIC_SILENCE_GRACE_MS = 8_000;
+const MIC_SILENCE_THRESHOLD = 0.004;
+const MIC_SILENCE_GRACE_MS = 8_000;
 /** How often the watch samples the monitor while the grace window runs. */
-export const MIC_WATCH_INTERVAL_MS = 250;
+const MIC_WATCH_INTERVAL_MS = 250;
 
 /** Shape posted by the AudioWorklet (`worklet-processor.js`): PCM to the ring buffer, RMS to the VU meter. */
 export interface WorkletMessage {
@@ -49,7 +49,7 @@ export interface WorkletMessage {
 }
 
 /** The narrow slice of `MessagePort` the worklet handler needs. */
-export interface WorkletPortLike {
+interface WorkletPortLike {
   onmessage: ((event: MessageEvent<WorkletMessage>) => void) | null;
   close(): void;
 }
