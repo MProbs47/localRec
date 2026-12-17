@@ -112,7 +112,7 @@ function parseMvhd(view: DataView, start: number, end: number, info: ContainerIn
   if (timescale > 0 && duration > 0 && !unknown) info.durationSeconds = duration / timescale;
 }
 
-/** A plausibility window, not a fourcc allow-list, tells audio from a VisualSampleEntry (video reads 0 channels), so unlisted audio codecs still work. */
+/** A plausibility window, not a fourcc allow-list, tells audio from a VisualSampleEntry (video reads 0 channels), so unlisted audio codecs still work. Layout: reserved(6) dref(2) reserved(8) channelcount(2) samplesize(2) pre_defined(2) reserved(2) samplerate(4, 16.16). */
 function parseAudioSampleEntry(
   view: DataView,
   payloadStart: number,
@@ -176,7 +176,7 @@ function readBoxHeader(ctx: Mp4Walk, offset: number, end: number): Mp4Box | unde
   const type = fourcc(view, offset + 4);
   let headerSize = 8;
   if (size === 1) {
-    // 64-bit largesize (a >4 GiB `mdat`): unhandled, every following box is misread.
+    // 64-bit largesize (a >4 GiB `mdat`): handled, or the walk would misread every following box.
     if (offset + 16 > end) {
       info.notes.push(`64-bit header of box '${type}' is truncated`);
       return undefined;
@@ -243,7 +243,7 @@ export function sniffContainer(bytes: Uint8Array, sliced = false): ContainerInfo
   return info;
 }
 
-/** Probed codec strings, shortest label first so the report line stays one line. */
+/** Probed codec strings, shortest label first so the report line stays one line; `ac-3`/`ec-3` are included because Chromium does not decode them. */
 const PROBED_CODECS: readonly (readonly [label: string, mimeType: string])[] = [
   ["aac-lc", 'audio/mp4; codecs="mp4a.40.2"'],
   ["he-aac", 'audio/mp4; codecs="mp4a.40.5"'],

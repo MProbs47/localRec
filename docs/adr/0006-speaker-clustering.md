@@ -56,5 +56,5 @@ thresholds behave on real meeting recordings cannot be checked under Node and is
 
 ## Measure
 
-A recording with a stated speaker count yields that count, and a real recording no longer clusters into
+A recording with a stated speaker count yields that count, or the smaller count when even the lowest re-cut cannot separate that many voices (never a fabricated speaker), and a real recording no longer clusters into
 far too many speakers.

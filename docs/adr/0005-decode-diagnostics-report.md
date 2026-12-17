@@ -37,10 +37,7 @@
   still work. The first plausible track wins, since `decodeAudioData` decodes only the first.
 - **Codec truth from `esds`.** The object type separates "`mp4a`, looks fine" from xHE-AAC (AOT 42), which
   Chromium does not decode.
-- **`MediaSource.isTypeSupported` is the codec probe, not WebCodecs.** `AudioDecoder.isConfigSupported()`
-  needs a full config that a failed decode never produced. A throwing probe counts as "no".
-- **Plain lines, not JSON.** The report is pasted into an e-mail or chat by someone who cannot open a
-  console.
+- **`MediaSource.isTypeSupported` is the codec probe.** A throwing probe counts as "no".
 - **No file name, ever (C-3).** The report is pasted into a public issue. Only a dot-prefixed extension
   from a closed allowlist (`KNOWN_AUDIO_EXTENSIONS`) is reported, lowercased; an unknown real extension
   falls to "(no extension)", since size and duration still identify the file. An earlier shape check let a
@@ -49,7 +46,17 @@
 
 ## Rejected alternatives
 
-None named in the comments.
+- **`AudioDecoder.isConfigSupported()` (WebCodecs) as the codec probe**: it needs a full config that a
+  failed decode never produced.
+- **JSON output**: the report is pasted into an e-mail or chat by someone who cannot open a console, and
+  it has to survive that trip readable.
+- **A fourcc allow-list to tell audio from video sample entries**: the plausibility window above does the
+  discriminating, so audio codecs nobody listed still work.
+- **A shape-pattern check for the extension** (short, alphanumeric): nothing about its shape tells a short
+  surname (`notes.Meier`) from a real extension; the closed allowlist can only emit known strings.
+- **A header peek instead of a whole-buffer walk**: `moov` may sit at the end of the file.
+- **Trusting `File.type`**: a remuxed track keeps its original codec, so the type can disagree with the
+  bytes (see "Sniff the bytes").
 
 ## Enforced by
 

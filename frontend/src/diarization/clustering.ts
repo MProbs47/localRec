@@ -36,7 +36,7 @@ export function cosineDistance(a: Float32Array, b: Float32Array): number {
 
 function centroidOf(members: readonly number[], embeddings: readonly Float32Array[]): Float32Array {
   const dim = embeddings[0]?.length ?? 0;
-  const c = new Float32Array(dim);
+  const c = new Float32Array(dim); // cosine distance normalizes internally, so no L2 step
   for (const idx of members) {
     const e = embeddings[idx];
     for (let d = 0; d < dim; d++) c[d] += e[d];
@@ -328,7 +328,7 @@ export interface DurationGuardedClusterOptions {
 /**
  * Two-phase (SD-1): cluster the reliable segments to fix count + centroids,
  * then assign EVERY segment to its nearest centroid. Fewer than 2 reliable →
- * cluster everything. `embeddings` must be in segment TIME order (R10).
+ * cluster everything. `embeddings` must be in segment TIME order (R10); `durationsMs[i]` belongs to `embeddings[i]`.
  */
 export function clusterWithDurationGuard(
   embeddings: readonly Float32Array[],
