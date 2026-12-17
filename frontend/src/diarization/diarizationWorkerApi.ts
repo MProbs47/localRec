@@ -1,3 +1,4 @@
+/** The diarization worker's contract, kept apart from the entry file so callers need not import the entry. */
 import type { FinishDiarizationOptions, RangedDiarizerOptions } from "./diarize";
 import type { DiarizationRunToken } from "./runToken";
 import type { SpeakerTimeline } from "./types";

@@ -1,7 +1,8 @@
+/** The transcription worker's contract, kept apart from the entry file so callers need not import the entry. */
 import type { LoadProgressCallback, TranscriptSegment } from "./transcriptionEngine";
 
 /**
- * The one message shape this worker posts to the main thread: a finalized
+ * The one message shape the transcription worker posts to the main thread: a finalized
  * transcript block with its global `[startMs, endMs)` range. There is no
  * `interim` variant (KTD-W2); every block the live
  * driver or file import produces is already final.
@@ -23,7 +24,7 @@ export interface WorkerApi {
   /**
    * Ends the current live session: stops the driver's tick scheduler and
    * runs its final flush (see the ordering note on `stop` in the `api`
-   * object below). No-op if none is running.
+   * object of `transcription.worker.ts`). No-op if none is running.
    */
   stop(): Promise<void>;
   /**
