@@ -1,3 +1,4 @@
+import type { JournalEntry } from "../diagnostics/journal";
 import type { EngineSnapshot } from "../engine/engine";
 import { t } from "../i18n";
 import type { PickedAudioFile } from "../input/audioFileSource";
@@ -81,6 +82,8 @@ export interface DeviceScreenProps {
   onRetryMic: () => void;
   /** Opens the folder picker for the record-mode setup screen (App.tsx's `prepareRecording`). */
   onPrepareRecording: () => void;
+  /** The Diagnostics Journal, read at render time by the error screen's problem report. */
+  journal?: { entries: () => readonly JournalEntry[] };
 }
 
 /**
@@ -119,6 +122,7 @@ export function DeviceScreen({
   onChooseFolder,
   onRetryMic,
   onPrepareRecording,
+  journal,
 }: DeviceScreenProps) {
   // The model load is user-initiated — nothing is fetched until this.
   if (deviceState === "idle") return <IdleScreen onStartDownload={onStartDownload} />;
@@ -132,7 +136,9 @@ export function DeviceScreen({
     );
 
   if (deviceState === "error") {
-    return <ErrorScreen problem={fatalProblem} onStartDownload={onStartDownload} />;
+    return (
+      <ErrorScreen problem={fatalProblem} onStartDownload={onStartDownload} journal={journal} />
+    );
   }
 
   if (deviceState === "recovery") {

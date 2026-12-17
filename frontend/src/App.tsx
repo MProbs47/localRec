@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { canCaptureSystemAudio } from "./audio/systemAudio";
+import type { DiagnosticsJournal } from "./diagnostics/journal";
 import { Engine } from "./engine/engine";
 import { t } from "./i18n";
 import { useLocale } from "./i18n/useLocale";
@@ -53,9 +54,11 @@ export { reportPassGaps } from "./session/sessionController";
 export interface AppProps {
   /** Test seam: a silent clock avoids real setInterval ticks. */
   clock?: Clock;
+  /** Created once above `App` (`main.tsx`); never changes. */
+  journal?: DiagnosticsJournal;
 }
 
-export default function App({ clock = systemClock }: AppProps = {}) {
+export default function App({ clock = systemClock, journal }: AppProps = {}) {
   // Subscribes the whole tree to locale changes: `t()` is a plain module read
   // and re-renders nothing by itself. Return value unused, not a dead call —
   // and no `React.memo` may sit between here and any `t()` text
@@ -98,16 +101,18 @@ export default function App({ clock = systemClock }: AppProps = {}) {
 
   const engineRef = useRef<Engine | null>(null);
   if (engineRef.current === null) {
-    engineRef.current = new Engine();
+    engineRef.current = new Engine({ journal });
   }
   const engine = engineRef.current;
   const engineSnapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
 
-  const reportProblem = useCallback((p: Problem) => {
-    setProblems((prev) => insertProblem(prev, p));
-    // eslint-disable-next-line no-console
-    console.warn("[run]", p.code, p.detail ?? "");
-  }, []);
+  const reportProblem = useCallback(
+    (p: Problem) => {
+      journal?.append("PROBLEM_REPORTED", p.detail ? `${p.code} ${p.detail}` : p.code);
+      setProblems((prev) => insertProblem(prev, p));
+    },
+    [journal],
+  );
 
   const clearProblem = useCallback((code: ProblemCode) => {
     setProblems((prev) => withoutCode(prev, code));
@@ -450,6 +455,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
                   together. */}
               <div className="screen__viewport">
                 <RunStatus
+                  journal={journal}
                   problem={lineProblemOf(problems)}
                   onDismiss={() =>
                     setProblems((prev) => {
@@ -485,6 +491,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
                   onChooseFolder={handleChooseImportFolder}
                   onRetryMic={() => void startRecording()}
                   onPrepareRecording={() => void prepareRecording()}
+                  journal={journal}
                 />
               </div>
             </div>

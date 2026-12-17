@@ -7,6 +7,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
+import { createDiagnosticsJournal } from "../diagnostics/journal";
 import { ErrorBoundary } from "./ErrorBoundary";
 
 afterEach(cleanup);
@@ -150,6 +151,31 @@ describe("ErrorBoundary", () => {
     fireEvent.click(screen.getByRole("button"));
     expect(writeText.mock.calls[0][0] as string).toContain("Error: boom");
     await screen.findByText("Copied");
+
+    vi.unstubAllGlobals();
+  });
+});
+
+describe("ErrorBoundary: the Diagnostics Journal in the crash report", () => {
+  it("ends the copied report with the journal entries", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const journal = createDiagnosticsJournal({ now: () => 0 });
+    journal.append("LIVE_WINDOW_SKIPPED", "decoder busy");
+
+    render(
+      <ErrorBoundary onError={() => {}} journal={journal}>
+        <Shell message="boom" />
+      </ErrorBoundary>,
+    );
+    fireEvent.click(screen.getByRole("button"));
+    await screen.findByText("Copied");
+
+    const lines = (writeText.mock.calls[0][0] as string).split("\n");
+    expect(lines.slice(-2)).toEqual([
+      "--- diagnostics journal ---",
+      "+0ms LIVE_WINDOW_SKIPPED decoder busy",
+    ]);
 
     vi.unstubAllGlobals();
   });

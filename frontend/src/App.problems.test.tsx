@@ -24,6 +24,7 @@ import "@testing-library/jest-dom/vitest";
 import App, { type AppProps, reportPassGaps } from "./App";
 import { LiveCapture } from "./audio/liveCapture";
 import { captureSystemAudio, SystemAudioError } from "./audio/systemAudio";
+import { createDiagnosticsJournal } from "./diagnostics/journal";
 import { AudioDecodeError } from "./diarization/audioDecode";
 import { Engine } from "./engine/engine";
 import type { Clock } from "./runtime/clock";
@@ -369,8 +370,8 @@ function renderApp(props: Partial<AppProps> = {}) {
   return render(<App clock={silentClock} {...props} />);
 }
 
-async function reachReady() {
-  renderApp();
+async function reachReady(props: Partial<AppProps> = {}) {
+  renderApp(props);
   await flush();
   fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
   act(() => latestEngine().setStatus("ready", { progress: 1 }));
@@ -1013,5 +1014,57 @@ describe("MODEL_LOAD_FAILED without an engine error", () => {
       "Modell konnte nicht geladen werden.",
     );
     expect(document.querySelector(".first-run__error-code")?.textContent).toBe("MODEL_LOAD_FAILED");
+  });
+});
+
+describe("Diagnostics Journal: every reported Problem is recorded", () => {
+  function stubClipboard() {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    return writeText;
+  }
+
+  it("records a degraded Problem and shows it in the report copied from the status line", async () => {
+    const journal = createDiagnosticsJournal({ now: () => 0 });
+    await reachReady({ journal });
+    act(() => {
+      latestCoordinator().deps.onPersistenceFailure?.({
+        what: "audio",
+        error: new Error("disk gone"),
+      });
+    });
+    await expectRunStatus(
+      "Achtung: Audio wird gerade nicht mehr gespeichert.",
+      "AUDIO_WRITE_FAILED",
+    );
+
+    const writeText = stubClipboard();
+    fireEvent.click(screen.getByRole("button", { name: "Copy error details" }));
+
+    const codes = journal.entries().map((entry) => entry.code);
+    expect(codes).toContain("PROBLEM_REPORTED");
+    const lines = (writeText.mock.calls[0][0] as string).split("\n");
+    expect(lines).toContain("--- diagnostics journal ---");
+    expect(lines.some((line) => /^\+0ms PROBLEM_REPORTED AUDIO_WRITE_FAILED\b/.test(line))).toBe(
+      true,
+    );
+  });
+
+  it("shows the journal in the report copied from the error screen", async () => {
+    const journal = createDiagnosticsJournal({ now: () => 0 });
+    renderApp({ journal });
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+    act(() => latestEngine().setStatus("failed", { error: "network down" }));
+    await waitFor(() => expect(deviceState()).toBe("error"));
+
+    const writeText = stubClipboard();
+    fireEvent.click(screen.getByRole("button", { name: "Copy error details" }));
+
+    const lines = (writeText.mock.calls[0][0] as string).split("\n");
+    expect(lines).toContain("--- diagnostics journal ---");
+    expect(lines.some((line) => /^\+0ms PROBLEM_REPORTED MODEL_LOAD_FAILED\b/.test(line))).toBe(
+      true,
+    );
   });
 });

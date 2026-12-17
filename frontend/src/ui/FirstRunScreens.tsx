@@ -1,4 +1,5 @@
 import { buildStamp } from "../diagnostics/build";
+import type { JournalEntry } from "../diagnostics/journal";
 import { formatProblemReport } from "../diagnostics/report";
 import { t } from "../i18n";
 import type { ImportPhase } from "../session/importPipeline";
@@ -80,9 +81,11 @@ export function ImportingScreen({
 export function ErrorScreen({
   problem,
   onStartDownload,
+  journal,
 }: {
   problem: Problem | null;
   onStartDownload: () => void;
+  journal?: { entries: () => readonly JournalEntry[] };
 }) {
   // Defensive: `DeviceScreen` only routes here while `fatalProblemOf(problems)`
   // is non-null, so this should not happen in practice — mirrors the shape of
@@ -120,7 +123,12 @@ export function ErrorScreen({
       <p className="first-run__error-code">{problem.code}</p>
       <p className="first-run__error-detail">{message}</p>
       <CopyReportButton
-        report={formatProblemReport(problem, { build: buildStamp, userAgent: navigator.userAgent })}
+        report={formatProblemReport(
+          problem,
+          { build: buildStamp, userAgent: navigator.userAgent },
+          undefined,
+          journal?.entries(),
+        )}
       />
       {/* A transient model-download blip must not brick the session — offer
           a retry (only for model-load failures, not import errors). */}

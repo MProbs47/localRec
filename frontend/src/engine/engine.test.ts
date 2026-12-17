@@ -5,6 +5,7 @@
 // and a fake diarization api. Mirrors `liveCapture.test.ts`'s fake-structural-
 // interface pattern one layer up.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createDiagnosticsJournal, type DiagnosticsJournal } from "../diagnostics/journal";
 import type { TranscriptMessage } from "../worker/transcription.worker";
 import { Engine, type EngineDeps, type WorkerLike } from "./engine";
 
@@ -80,6 +81,7 @@ function buildEngine(overrides?: {
   hasWebGpu?: () => boolean;
   diarizationWatchdogMs?: number;
   diarizationFinishWatchdogMs?: number;
+  journal?: DiagnosticsJournal;
 }) {
   const transcriptionWorker = fakeWorker();
   const transcriptionApi = overrides?.transcriptionApi ?? fakeTranscriptionApi();
@@ -113,6 +115,7 @@ function buildEngine(overrides?: {
     hasWebGpu: overrides?.hasWebGpu ?? (() => true),
     diarizationWatchdogMs: overrides?.diarizationWatchdogMs,
     diarizationFinishWatchdogMs: overrides?.diarizationFinishWatchdogMs,
+    journal: overrides?.journal,
   };
   const engine = new Engine(deps);
   return {
@@ -585,8 +588,8 @@ describe("Engine live control + stop-ordering invariant", () => {
   it("(#10a) a rejecting feedAudio is caught and logged at most once per live session", async () => {
     const transcriptionApi = fakeTranscriptionApi();
     transcriptionApi.feedAudio.mockRejectedValue(new Error("worker gone"));
-    const { engine } = buildEngine({ transcriptionApi });
-    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const journal = createDiagnosticsJournal({ now: () => 0 });
+    const { engine } = buildEngine({ transcriptionApi, journal });
 
     engine.startLive();
     engine.feedAudio(new Float32Array([1]));
@@ -596,12 +599,9 @@ describe("Engine live control + stop-ordering invariant", () => {
     await Promise.resolve();
     await Promise.resolve();
 
-    const feedAudioErrorLines = consoleError.mock.calls.filter(([line]) =>
-      String(line).includes("feedAudio"),
-    );
-    expect(feedAudioErrorLines).toHaveLength(1);
-
-    consoleError.mockRestore();
+    expect(journal.entries()).toEqual([
+      { code: "PCM_CHUNK_REJECTED", detail: "worker gone", offsetMs: 0 },
+    ]);
   });
 });
 
@@ -724,15 +724,16 @@ describe("Engine diarization model prefetch", () => {
   it("stays ready when the prefetch fails, and says so without throwing", async () => {
     const diarizationApi = fakeDiarizationApi();
     diarizationApi.initialize.mockRejectedValue(new Error("offline"));
-    const info = vi.spyOn(console, "info").mockImplementation(() => {});
-    const { engine } = buildEngine({ diarizationApi });
+    const journal = createDiagnosticsJournal({ now: () => 0 });
+    const { engine } = buildEngine({ diarizationApi, journal });
 
     engine.load();
     await drain();
 
     expect(engine.getSnapshot()).toEqual({ status: "ready", progress: 0, error: null });
-    expect(info).toHaveBeenCalled();
-    info.mockRestore();
+    expect(journal.entries()).toEqual([
+      { code: "MODEL_PREFETCH_FAILED", detail: "offline", offsetMs: 0 },
+    ]);
   });
 
   it("does not prefetch when the download itself failed", async () => {

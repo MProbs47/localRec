@@ -9,6 +9,7 @@
  */
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { buildStamp } from "../diagnostics/build";
+import type { DiagnosticsJournal } from "../diagnostics/journal";
 import { fileAndPosition, showsPathOrUrl } from "../diagnostics/location";
 import { formatProblemReport } from "../diagnostics/report";
 import { t } from "../i18n";
@@ -16,6 +17,8 @@ import { problemOf } from "../session/problem";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
+  /** Its entries end the copied report. */
+  journal?: DiagnosticsJournal;
   /** Test seam — called with every caught error. */
   onError?: (error: unknown, info: { componentStack?: string | null }) => void;
 }
@@ -85,10 +88,15 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       ? `${details}\ncomponent stack:${withoutPaths(componentStack)}`
       : details;
     const problem = problemOf("APP_CRASHED", { detail });
-    const report = formatProblemReport(problem, {
-      build: buildStamp,
-      userAgent: typeof navigator === "object" ? navigator.userAgent : "unknown",
-    });
+    const report = formatProblemReport(
+      problem,
+      {
+        build: buildStamp,
+        userAgent: typeof navigator === "object" ? navigator.userAgent : "unknown",
+      },
+      undefined,
+      this.props.journal?.entries(),
+    );
     void navigator.clipboard
       ?.writeText(report)
       .then(() => this.setState({ copied: true }))

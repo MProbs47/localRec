@@ -19,6 +19,7 @@ import "@fontsource/jetbrains-mono/latin-ext-400.css";
 import "@fontsource/jetbrains-mono/latin-500.css";
 import "@fontsource/jetbrains-mono/latin-ext-500.css";
 import App from "./App";
+import { createDiagnosticsJournal } from "./diagnostics/journal";
 import { getLocale, resolveLocale, setLocale, subscribeLocale } from "./i18n";
 import { readStoredLocale } from "./i18n/localeStorage";
 import { ErrorBoundary } from "./ui/ErrorBoundary";
@@ -71,8 +72,12 @@ const isPhone =
 // Without an error boundary, a throw during render would empty the root into
 // a blank page — indistinguishable from a crashed browser. Wraps BOTH views:
 // a phone can render wrong too, and its whole job is to be readable.
+const journal = createDiagnosticsJournal();
+
 createRoot(rootElement).render(
   <StrictMode>
-    <ErrorBoundary>{isPhone ? <MobileView /> : <App />}</ErrorBoundary>
+    <ErrorBoundary journal={journal}>
+      {isPhone ? <MobileView /> : <App journal={journal} />}
+    </ErrorBoundary>
   </StrictMode>,
 );

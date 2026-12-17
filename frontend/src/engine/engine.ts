@@ -12,6 +12,7 @@
  * so `EngineDeps` injects the worker factory and Comlink-wrap step.
  */
 import * as Comlink from "comlink";
+import type { DiagnosticsJournal } from "../diagnostics/journal";
 import type { DiarizationWorkerApi } from "../diarization/diarization.worker";
 import { t } from "../i18n";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
@@ -89,6 +90,12 @@ export interface EngineDeps {
   diarizationWatchdogMs?: number;
   /** How long the whole-recording `finishDiarization` clustering step may go unanswered before it is called stuck; defaults to `DIARIZATION_FINISH_WATCHDOG_MS`. Separate from `diarizationWatchdogMs` — see that constant's doc comment for why clustering needs its own, larger budget. Injected so a test need not wait thirty minutes. */
   diarizationFinishWatchdogMs?: number;
+  /** Where the Engine records its two diagnostic events (`PCM_CHUNK_REJECTED`, `MODEL_PREFETCH_FAILED`). Absent: the Engine records nothing. */
+  journal?: DiagnosticsJournal;
+}
+
+function reasonMessage(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
 }
 
 function defaultCreateTranscriptionWorker(): WorkerLike {
@@ -177,10 +184,13 @@ export class Engine {
   #loadSettled = true;
   #stallTimer: ReturnType<typeof setTimeout> | undefined;
 
-  /** `feedAudio` fires once per PCM chunk — logs at most once per live session, so a wedged/dead worker doesn't spam the console per-chunk. Reset at the start of each `startLive()`. */
+  /** `feedAudio` fires once per PCM chunk — journals a rejection at most once per live session, so a wedged/dead worker doesn't flood the journal per-chunk. Reset at the start of each `startLive()`. */
   #feedAudioErrorLogged = false;
 
+  readonly #journal: DiagnosticsJournal | undefined;
+
   constructor(deps: EngineDeps = {}) {
+    this.#journal = deps.journal;
     this.#createDiarizationWorker = deps.createDiarizationWorker ?? defaultCreateDiarizationWorker;
     this.#wrapDiarizationApi = deps.wrapDiarizationApi ?? defaultWrapDiarizationApi;
     this.#hasWebGpu = deps.hasWebGpu ?? defaultHasWebGpu;
@@ -344,8 +354,8 @@ export class Engine {
    * identity, like `LiveCapture#getLevel`) so `liveCapture.start({ onPcm:
    * engine.feedAudio })` never needs a fresh closure per render.
    *
-   * This fires once per audio chunk, so logging every failure would spam
-   * the console; `#feedAudioErrorLogged` caps it at one line per session.
+   * This fires once per audio chunk, so journaling every failure would
+   * flood the journal; `#feedAudioErrorLogged` caps it at one entry per session.
    */
   feedAudio = (chunk: Float32Array): void => {
     this.#transcriptionApi
@@ -353,11 +363,7 @@ export class Engine {
       .catch((error: unknown) => {
         if (this.#feedAudioErrorLogged) return;
         this.#feedAudioErrorLogged = true;
-        // eslint-disable-next-line no-console
-        console.error(
-          "[engine] feedAudio failed (further failures this session are suppressed):",
-          error,
-        );
+        this.#journal?.append("PCM_CHUNK_REJECTED", reasonMessage(error));
       });
   };
 
@@ -393,7 +399,7 @@ export class Engine {
    * going offline would hit a raw network error.
    *
    * Deliberately does not gate readiness: fires AFTER `#finishLoad`
-   * publishes `ready`, and a failure is swallowed with an info log (SD-3 —
+   * publishes `ready`, and a failure is swallowed with a journal entry (SD-3 —
    * an optional feature must never keep the app from starting). The lazy
    * path in `diarizationRun.ts` remains the fallback if this prefetch fails.
    */
@@ -406,12 +412,9 @@ export class Engine {
     this.diarizer()
       .initialize(() => {})
       .catch((error: unknown) => {
-        console.info(
-          "[engine] diarization model prefetch failed — the app stays usable, but " +
-            "speaker detection now needs the network on its first run (offline it " +
-            "will report SD-3 instead):",
-          error,
-        );
+        // The app stays usable; speaker detection then needs the network on
+        // its first run (offline it reports SD-3 instead).
+        this.#journal?.append("MODEL_PREFETCH_FAILED", reasonMessage(error));
       });
   }
 
