@@ -61,7 +61,7 @@ Fifteen blocks, one per folder of the frontend source, except where noted. Which
 | session | One Recording's Run: Ranges, Seams, Gaps, recording coordinator, import pipeline, Problem raising |
 | entry | The two web-worker entry files, one per worker; compose lower blocks, imported by none |
 | engine | Main-thread facade (Comlink) over both workers |
-| output | Writers for txt, srt, speaker transcript and audio file |
+| output | Transcript store and the writers for txt, srt, speaker transcript and audio file |
 | diarization | Speaker segmentation, embedding, clustering, alignment into the Speaker Timeline |
 | transcription | Whisper engine, engine contract, progress, ORT WASM paths (the model part of the worker folder) |
 | audio | Capture, ring buffer, resampling, PCM Range sources |
@@ -74,7 +74,7 @@ Fifteen blocks, one per folder of the frontend source, except where noted. Which
 
 **Layering.** Main thread: app, then ui, then session, then engine, output, audio and the leaves. Worker threads: entry, then session, diarization, transcription and storage. Leaves (audio, i18n, storage, runtime, input, transcription) import nothing; nothing imports entry, ui or app, except app importing ui.
 
-**Known departures.** The architecture check reports 24 violations today (13 in production code, 11 in tests), found by running it against this table. The owner decided not to allow any of them: each group of violations is a ticket that removes it, and until those are done the check is expected to fail. No shared "domain" block exists; a type lives with its owner.
+**Known departures.** The architecture check reported 24 violations when this table was written (13 in production code, 11 in tests). The owner decided not to allow any of them: each group of violations is a ticket that removes it. No shared "domain" block exists; a type lives with its owner.
 
 ## 6. Runtime view
 

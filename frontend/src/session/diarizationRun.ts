@@ -11,8 +11,8 @@
  */
 import { type AlignedSegment, alignTranscript, type TimedTextSegment } from "../diarization/align";
 import type { ClusterOptions } from "../diarization/clustering";
-import { DEFAULT_CLUSTER_THRESHOLD } from "../diarization/clusterThreshold";
 import type { FinishDiarizationOptions } from "../diarization/diarize";
+import { DEFAULT_CLUSTER_THRESHOLD } from "../diarization/diarize";
 import type { SpeakerTimeline } from "../diarization/types";
 
 /**

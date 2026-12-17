@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TimedTextSegment } from "../diarization/align";
-import { DEFAULT_CLUSTER_THRESHOLD } from "../diarization/clusterThreshold";
 import type { FinishDiarizationOptions } from "../diarization/diarize";
+import { DEFAULT_CLUSTER_THRESHOLD } from "../diarization/diarize";
 import type { SpeakerTimeline } from "../diarization/types";
 import {
   diarizationFallback,
