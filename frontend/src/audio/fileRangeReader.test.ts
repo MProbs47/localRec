@@ -373,9 +373,7 @@ describe("openFileRangeSource: track lookup failures", () => {
     expect(disposed.count).toBe(1);
   });
 
-  it("rethrows an already-coded error unchanged, without a report and without disposing the input", async () => {
-    // Pins today's behaviour: the rethrow branch skips `fail`, so the opened
-    // input is NOT disposed and no `diagnose` runs for it.
+  it("disposes the input and attaches the report when the track lookup throws an already-coded error", async () => {
     const coded = new AudioDecodeError("AUDIO_NO_AUDIO_TRACK", "already coded");
     const { input, disposed } = fakeInput(null, {
       getPrimaryAudioTrack: async () => {
@@ -386,10 +384,23 @@ describe("openFileRangeSource: track lookup failures", () => {
 
     const error = await failureOf(input, { diagnose });
 
-    expect(error).toBe(coded);
-    expect(error.details).toBeUndefined();
-    expect(failures).toEqual([]);
-    expect(disposed.count).toBe(0);
+    expect(error.code).toBe("AUDIO_NO_AUDIO_TRACK");
+    expect(error.message).toBe(coded.message);
+    expect(error.cause).toBe(coded);
+    expect(error.details).toBe("the report");
+    expect(failures).toHaveLength(1);
+    expect(failures[0].code).toBe("AUDIO_NO_AUDIO_TRACK");
+    expect(disposed.count).toBe(1);
+  });
+
+  it("reports a missing audio track exactly once", async () => {
+    const { input, disposed } = fakeInput(null);
+    const { diagnose, failures } = recordingDiagnose();
+
+    await failureOf(input, { diagnose });
+
+    expect(failures).toHaveLength(1);
+    expect(disposed.count).toBe(1);
   });
 });
 

@@ -207,15 +207,23 @@ export async function openFileRangeSource(
     await attachScanProgress(input, options.onScanProgress);
     track = await input.getPrimaryAudioTrack();
     if (track) codecNote = await describeCodec(track);
-    if (!track) {
-      return fail("AUDIO_NO_AUDIO_TRACK", "the file carries no primary audio track");
-    }
-    durationSec = await track.computeDuration();
+    durationSec = track ? await track.computeDuration() : 0;
   } catch (cause) {
     // The demuxers are assertion-heavy: a malformed container escapes as an
-    // untyped error unless the whole open sequence is wrapped.
-    if (cause instanceof AudioDecodeError) throw cause;
+    // untyped error unless the whole open sequence is wrapped. Every failure
+    // here goes through `fail` once, so the input is disposed and the report
+    // attached. An already-coded error keeps its code and message (the
+    // constructor's `code: ` prefix is stripped so `fail` does not double it)
+    // and becomes the `cause`.
+    if (cause instanceof AudioDecodeError) {
+      return fail(cause.code, cause.message.slice(`${cause.code}: `.length), cause);
+    }
     return fail("AUDIO_DECODE_REJECTED", describeThrown(cause), cause);
+  }
+
+  // Outside the `try`: `fail` throws, and inside it that throw would be caught above.
+  if (!track) {
+    return fail("AUDIO_NO_AUDIO_TRACK", "the file carries no primary audio track");
   }
 
   if (!(durationSec > 0)) {
