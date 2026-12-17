@@ -42,7 +42,7 @@ class StaleRunError extends Error {
   }
 }
 
-/** A fresh session's speaker stage — the single definition of that reset, reached only through `begin()` below. */
+/** A fresh session's speaker stage — the single definition of that reset, reached through `begin()` below and the controller's initial snapshot. */
 export const INITIAL_ANNOTATION: AnnotationState = {
   status: "idle",
   aligned: null,
@@ -52,11 +52,12 @@ export const INITIAL_ANNOTATION: AnnotationState = {
 };
 
 /** What the speaker stage needs from the controller: the run it belongs to, where its state is published, and the collaborators it drives. */
-export interface SpeakerStageHost {
+interface SpeakerStageHost {
   runToken(): RunToken;
   annotation(): AnnotationState;
   publish(annotation: AnnotationState): void;
   sink(): FileSink | null;
+  /** The transcript currently on screen, as the aligner wants it. Empty when nothing was transcribed. */
   transcript(): TimedTextSegment[];
   diarizer(): Diarizer;
   onProblem(problem: Problem): void;
@@ -79,7 +80,7 @@ export class SpeakerStage {
    * keyed by 0-based speaker index. A swappable `SpeakerNameResolver`
    * (`#speakerNameResolver`) reads through this, so both the FIRST write in
    * `#applyAnnotation` and a later `renameSpeaker()` rewrite resolve names
-   * identically. Reset per run in `#beginSession` — a rename never survives
+   * identically. Reset per run in `begin()` — a rename never survives
    * into a new Recording's speakers, which don't share indices with the old
    * ones.
    */
@@ -150,7 +151,7 @@ export class SpeakerStage {
    * The "recognise the speakers" intent: runs diarization on the audio a
    * finished run parked (also the retry/re-run). The refusal is spoken, not
    * silent: a second pass is refused with `ANNOTATION_BUSY` because one ORT
-   * session cannot serve two. `#beginSession` resets `annotation.status`
+   * session cannot serve two. `begin()` resets `annotation.status`
    * per session, so a replaced session no longer blocks a new pass — the
    * run token, not this flag, decides whose writes land.
    */
@@ -367,7 +368,7 @@ export class SpeakerStage {
     });
   }
 
-  /** Parks the finished run's audio for the on-demand button, and, when there WAS a pass, applies its speaker half. A throw here must still land in `#runImport`'s `.catch`. */
+  /** Parks the finished run's audio for the on-demand button, and, when there WAS a pass, applies its speaker half. A throw here must still reach the caller's catch (the controller's import run). */
   settleAnnotation(audio: Blob, pass: PostHocRunResult | null, token: RunToken): void {
     try {
       // Staleness must be checked BEFORE anything is parked, or a superseded pass's audio
