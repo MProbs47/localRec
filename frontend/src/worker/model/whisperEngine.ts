@@ -100,7 +100,7 @@ interface AsrCallOptions {
   chunk_length_s: number;
   stride_length_s: number;
   return_timestamps: true;
-  /** A Whisper language code, or `null` (`TranscribeOptions.language: 'auto'`) — CAUTION: transformers.js has no language detection; `null` hard-defaults to the `<|en|>` token ("TODO: Implement language detection" in its Whisper modeling source), which effectively translates non-English speech. */
+  /** A Whisper language code, or `null` (`TranscribeOptions.language: 'auto'`) — CAUTION: transformers.js has no language detection; `null` hard-defaults to the `<|en|>` token (its Whisper modeling source carries an open note that language detection is not implemented), which effectively translates non-English speech. */
   language: string | null;
   task: "transcribe" | "translate";
 }
@@ -233,8 +233,8 @@ export class WhisperEngine implements TranscriptionEngine {
     // installed 4.2.0 source for this unit). Reporting 0 before and 1
     // after is honest; fabricating a fake mid-progress tick would not be.
     // 'auto' → null. CAUTION: this is NOT per-window detection. transformers.js
-    // has never implemented Whisper's language detection ("TODO: Implement
-    // language detection" in modeling_whisper.js) — null falls back to the
+    // has never implemented Whisper's language detection (modeling_whisper.js
+    // carries an open note that it is not implemented) — null falls back to the
     // <|en|> token, which on non-English audio effectively translates instead
     // of transcribing. Hence App.tsx defaults to 'de', not 'auto'.
     const language = opts?.language ?? "de";

@@ -215,7 +215,9 @@ function DownloadSection({
       // Revokes THIS effect run's own URLs — either superseded by a fresh
       // collect (annotation changed) or the screen unmounting (a new
       // recording/import started, or the user navigated away).
-      createdUrls.forEach((url) => URL.revokeObjectURL(url));
+      createdUrls.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
     };
   }, [collectDownloads, annotation]);
 

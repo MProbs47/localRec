@@ -527,7 +527,9 @@ export function clusterWithDurationGuard(
         : options.clustering,
     );
     const raw = new Array<number | undefined>(n).fill(undefined);
-    voiced.forEach((i, j) => (raw[i] = voicedLabels[j]));
+    voiced.forEach((i, j) => {
+      raw[i] = voicedLabels[j];
+    });
     return relabelByFirstAppearance(inheritFromNearestLabelled(raw));
   }
 

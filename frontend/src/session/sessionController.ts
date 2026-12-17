@@ -847,7 +847,9 @@ export class SessionController {
       mic = await this.#getUserMedia();
     } catch {
       this.#deps.onProblem(problemOf("MEETING_START_FAILED"));
-      system.getTracks().forEach((track) => track.stop());
+      system.getTracks().forEach((track) => {
+        track.stop();
+      });
       return "mic-denied";
     }
 

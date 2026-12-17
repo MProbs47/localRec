@@ -174,7 +174,9 @@ export function createRangedDiarizer(
           sliceByMs(pcm, segments[i].startMs, segments[i].endMs, sampleRate),
         );
         const embs = await engine.embedBatch(slices);
-        chunk.forEach((i, k) => (embeddings[i] = embs[k]));
+        chunk.forEach((i, k) => {
+          embeddings[i] = embs[k];
+        });
       }
 
       for (let i = 0; i < segments.length; i++) {

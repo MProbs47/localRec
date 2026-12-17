@@ -297,9 +297,13 @@ export class LiveCapture {
     this.#worklet?.port.close();
     this.#worklet?.disconnect();
     this.#worklet = null;
-    this.#mic?.getTracks().forEach((track) => track.stop());
+    this.#mic?.getTracks().forEach((track) => {
+      track.stop();
+    });
     this.#mic = null;
-    this.#system?.getTracks().forEach((track) => track.stop());
+    this.#system?.getTracks().forEach((track) => {
+      track.stop();
+    });
     this.#system = null;
     void this.#ctx?.close();
     this.#ctx = null;

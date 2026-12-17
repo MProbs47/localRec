@@ -200,7 +200,7 @@ export class Engine {
     // Attached once, here, so it's live before the first `load()`/`start()`.
     this.#onMessage = (event) => {
       const message = (event as MessageEvent<TranscriptMessage>).data;
-      if (!message || message.type !== "final") return;
+      if (message?.type !== "final") return;
       for (const listener of this.#segmentListeners) listener(message);
     };
     this.#transcriptionWorker.addEventListener("message", this.#onMessage);
