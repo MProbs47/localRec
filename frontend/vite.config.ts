@@ -349,7 +349,7 @@ function buildOutputGuard(outDir = "dist"): Plugin {
 
       if (largest) {
         const pct = ((largest.bytes / CLOUDFLARE_PAGES_MAX_FILE_BYTES) * 100).toFixed(1);
-        console.log(
+        this.info(
           `\nlargest file: ${largest.path} — ${largest.bytes.toLocaleString("en-US")} B ` +
             `(${pct} % of Cloudflare's per-file limit)`,
         );
