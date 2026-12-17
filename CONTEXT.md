@@ -179,6 +179,10 @@ _Avoid_: error, failure (a Gap is a recorded outcome, not an exception)
 A run- or app-scoped fault, reported through exactly one channel instead of an ad-hoc error object or a UI-local flag. It carries a `code` — a stable identifier such as `MODEL_LOAD_FAILED` or `IMPORT_FAILED` — and a severity: *fatal* ends the Run and takes over the screen, most others are reported as a line alongside a Run that keeps going, and a skipped speaker pass gets its own slot next to the result it concerns. A shipped code is never renamed, because it lives in bug reports and support conversations that outlive the build it was reported from. UI copy lives in the UI, keyed off the code — the module itself carries no i18n.
 _Avoid_: error, exception (a Problem is a recorded outcome with a code, not a thrown value)
 
+**Diagnostics Journal**:
+A bounded, in-memory list of field facts that are not Problems — a skipped live window, a refused cache write, an escaped worker error, the speaker-pass numbers. Each entry is a code from a closed list, a short technical detail and the time since the app started; at most 200 are kept, the oldest drop first. It differs from a Problem in who sees it: a Problem is shown to the user and carries a severity, while a journal entry is shown nowhere and is only ever read in the copy-paste report. It never holds transcript text, audio, a file name or a path. Contract: `docs/specs/diagnostics-journal.md`.
+_Avoid_: log, console (the point is that a user can reach it), Problem (a journal entry has no severity and no screen)
+
 ### Transcript & persistence
 
 **Segment**:
