@@ -298,8 +298,6 @@ export class RecordingCoordinator {
     try {
       await writer.close();
     } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error(`[recording] ${what} writer close failed on stop:`, error);
       this.#deps.onPersistenceFailure?.({ what, error });
     }
   }
@@ -356,11 +354,6 @@ export class RecordingCoordinator {
         // Deliberately no closeSession retry on this path — leaving it `active` makes it
         // a crash candidate `recovery.ts` surfaces next launch, which is
         // correct when the tail couldn't be persisted.
-        // eslint-disable-next-line no-console
-        console.error(
-          "[recording] durable flush/close failed on stop — session left recoverable:",
-          error,
-        );
         this.#deps.onPersistenceFailure?.({ what: "transcript", error });
       }
     }
@@ -370,9 +363,8 @@ export class RecordingCoordinator {
     // must still let the phase settle below, not brick the record button.
     try {
       await this.#deps.wakeLock?.stop();
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error("[recording] wake lock release failed on stop:", error);
+    } catch {
+      // Deliberately swallowed: nothing to report and nothing to retry — the phase settles below.
     }
 
     // Settled: `stopped` allows a fresh `start()` (the coordinator is reused

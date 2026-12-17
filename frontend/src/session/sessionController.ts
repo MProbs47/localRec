@@ -251,9 +251,7 @@ export class SessionController {
       sessionStore: deps.sessionStore,
       wakeLock: deps.wakeLock,
       // A recording that is no longer being written says so while it happens.
-      onPersistenceFailure: ({ what, error }) => {
-        // eslint-disable-next-line no-console
-        console.error(`[persist] ${what} write failed:`, error);
+      onPersistenceFailure: ({ what }) => {
         // Degraded severity keeps this from being pushed off the line by a
         // lesser problem. No `detail`: persistence errors may carry
         // filesystem paths, and the report is built for public pasting.
@@ -330,11 +328,9 @@ export class SessionController {
     this.#forCurrentRun(token, () => this.#publishAnnotation(patch));
   }
 
-  /** The discard boundary: a pass whose session was replaced is absorbed and logged here; anything else keeps travelling, because a real failure is still a failure. */
+  /** The discard boundary: a pass whose session was replaced is absorbed here, silently; anything else keeps travelling, because a real failure is still a failure. */
   #discardIfSuperseded(error: unknown): void {
     if (!(error instanceof StaleRunError)) throw error;
-    // eslint-disable-next-line no-console
-    console.warn("[session]", (error as Error).message);
   }
 
   /** A progress touch from inside a running pass. Its `StaleRunError` is absorbed right here, not thrown outward: this runs inside `postHocRun`'s range loop, which would otherwise count it as a failed range. */
@@ -665,8 +661,6 @@ export class SessionController {
         // Reporting and the status are ONE effect: a discarded pass must not put its reason on the new screen.
         this.#forCurrentRun(token, () => {
           if (result.error) {
-            // eslint-disable-next-line no-console
-            console.error("[diarization] skipped — error in runDiarization:", result.error);
             const message =
               result.error instanceof Error ? result.error.message : String(result.error);
             // RAW message only — the localized fallback lives in `StoppedScreen`.
@@ -926,9 +920,7 @@ export class SessionController {
   async #readRecordedAudio(): Promise<Blob | null> {
     try {
       return (await this.#coordinator.readRecordedAudio()) ?? null;
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error("[recording] the written .webm could not be read back:", error);
+    } catch {
       this.#deps.onProblem(problemOf("RECORDING_UNREADABLE"));
       return null;
     }
@@ -993,8 +985,6 @@ export class SessionController {
           } else {
             this.#deps.onProblem(problemOf("IMPORT_FAILED", { detail: error.message }));
           }
-          // eslint-disable-next-line no-console
-          console.error("[import] decode failed:", error.message, error.cause, "\n", error.details);
         } else {
           this.#deps.onProblem(
             problemOf("IMPORT_FAILED", {
