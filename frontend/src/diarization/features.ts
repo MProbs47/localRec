@@ -87,13 +87,10 @@ export function hammingWindow(n: number): Float64Array {
   return w;
 }
 
-export interface MelFilterbankOptions {
-  numMelBins: number;
-  fftSize: number;
-  sampleRate: number;
-  lowFreqHz: number;
-  highFreqHz: number;
-}
+export type MelFilterbankOptions = Pick<
+  FbankConfig,
+  "numMelBins" | "sampleRate" | "lowFreqHz" | "highFreqHz"
+> & { fftSize: number };
 
 /** Weight of the triangle (`left`, `center`, `right`, in mel) at `mel`. */
 function triangleWeight(mel: number, left: number, center: number, right: number): number {
