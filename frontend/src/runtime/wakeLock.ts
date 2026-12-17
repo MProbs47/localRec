@@ -1,81 +1,44 @@
 /**
- * Keeps the screen awake for the duration of a recording session via the
- * Screen Wake Lock API (R14). The browser silently releases a held lock
- * whenever the tab is backgrounded (spec behavior, not a bug) — the app
- * must notice and re-request it once foregrounded again, or a long session
- * loses the lock the first time the user checks another tab.
- *
- * `navigator.wakeLock` is browser-only and doesn't exist in Node/Vitest, so
- * the real API is reached only through a narrow, injectable interface
- * (`WakeLockProviderLike`/`WakeLockSentinelLike`), making
- * `WakeLockController`'s re-request/no-double-hold/release logic fully
- * testable against a fake provider.
- *
- * `handleVisibilityChange('visible')` only re-requests when the session
- * still wants the lock held AND it isn't currently held — that combination
- * avoids double-holding while still recovering from the OS's silent
- * release. Concurrent calls are coalesced onto the same in-flight request.
+ * Screen Wake Lock for a recording session (R14). The browser silently releases the lock when the tab is
+ * backgrounded, so it must be re-requested on `visible` or a long session loses it. Concurrent acquires
+ * coalesce onto one in-flight request; re-request only when wanted AND not held (no double hold).
  */
 
-/**
- * The exact structural slice of the real `WakeLockSentinel` this file
- * depends on — just enough to check "is it still held" and "release it",
- * nothing else (no `type`/`addEventListener`, since nothing here needs
- * them; keeps the fake in `wakeLock.test.ts` minimal too).
- */
 export interface WakeLockSentinelLike {
   readonly released: boolean;
   release(): Promise<void>;
 }
 
-/** The exact structural slice of the real `navigator.wakeLock` this file depends on. */
 export interface WakeLockProviderLike {
   request(type: "screen"): Promise<WakeLockSentinelLike>;
 }
 
-/**
- * Owns one recording session's wake lock lifecycle: acquire at `start()`,
- * re-acquire on `handleVisibilityChange('visible')` if the OS silently
- * dropped it, release cleanly at `stop()`. Holds no browser API reference
- * directly — everything goes through the injected `WakeLockProviderLike`.
- */
 export class WakeLockController {
   readonly #provider: WakeLockProviderLike;
   #sentinel: WakeLockSentinelLike | null = null;
   #sessionActive = false;
-  /** In-flight `request()` call, if any — lets concurrent acquire attempts (e.g. a visibilitychange flicker) coalesce onto the same request instead of firing a second one. */
   #acquiring: Promise<void> | null = null;
 
   constructor(provider: WakeLockProviderLike) {
     this.#provider = provider;
   }
 
-  /** True while a sentinel is held and the browser hasn't (yet) released it. */
   get isHeld(): boolean {
     return this.#sentinel !== null && !this.#sentinel.released;
   }
 
-  /** Marks the session as wanting the lock held and requests it once. Safe to call even if already held (e.g. a caller re-invoking `start()`) — `#acquire()` itself avoids duplicate concurrent requests, and a second `start()` while already held just re-marks the intent. */
   async start(): Promise<void> {
     this.#sessionActive = true;
     if (this.isHeld) return;
     await this.#acquire();
   }
 
-  /**
-   * Call on `visibilitychange` transitions. Only reacts to `'visible'`
-   * (there's nothing to do on `'hidden'` — the OS releases the lock on its
-   * own), and only re-requests if the session still wants the lock held
-   * AND it isn't currently held — the combination that prevents both a
-   * missed re-acquire and a double-hold.
-   */
   async handleVisibilityChange(state: "visible" | "hidden"): Promise<void> {
     if (state !== "visible" || !this.#sessionActive) return;
     if (this.isHeld) return;
     await this.#acquire();
   }
 
-  /** Releases the held sentinel (if any) and clears session intent, so a later `handleVisibilityChange('visible')` won't re-acquire. Safe to call when nothing is held. */
   async stop(): Promise<void> {
     this.#sessionActive = false;
     const sentinel = this.#sentinel;
@@ -91,12 +54,8 @@ export class WakeLockController {
       return;
     }
     const requestPromise = this.#provider.request("screen").then(async (sentinel) => {
-      // Guard the async gap: `stop()` (or a `handleVisibilityChange('hidden')`
-      // + `stop()`) may have cleared `#sessionActive` while `request('screen')`
-      // was still in flight (start -> immediate stop). If the session no
-      // longer wants the lock, release the just-granted sentinel immediately
-      // and never store it — otherwise a lock would stay held with no session,
-      // and nothing would ever free it (screen stuck on).
+      // `stop()` may have run while the request was in flight: release the granted sentinel
+      // at once, or nothing would ever free it (screen stuck on).
       if (!this.#sessionActive) {
         if (!sentinel.released) await sentinel.release();
         return;
@@ -110,15 +69,8 @@ export class WakeLockController {
   }
 }
 
-// --- Real Wake Lock access point (manual milestone, not unit-tested) ------
-//
-// `navigator.wakeLock` only exists in a real browser (and only securely,
-// over HTTPS/localhost) — there is no Wake Lock API in Node/Vitest, so this
-// is never exercised by an automated test in this repo. Reached through
-// `globalThis` rather than the ambient DOM identifier since this file is
-// imported by `tsconfig.node.json`-typechecked tests without the "DOM" lib.
-
-/** Returns the real browser wake lock provider, or `null` if the API isn't available (older Safari/Firefox, or a non-secure context) — callers should treat `null` as "screen may turn off", not as an error (KTD/CLAUDE.md: never a hard failure over an optional durability feature). */
+// Via `globalThis`: tsconfig.node.json-typechecked tests import this file without the "DOM" lib.
+/** `null` (older Safari/Firefox, insecure context) means "screen may turn off", never a hard failure. Manual milestone, not unit-tested. */
 export function getBrowserWakeLockProvider(): WakeLockProviderLike | null {
   const nav = (globalThis as unknown as { navigator?: { wakeLock?: WakeLockProviderLike } })
     .navigator;

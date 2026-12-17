@@ -1,62 +1,37 @@
 /**
- * Append-only IndexedDB persistence for the two record kinds needed to
- * survive a crash (R8, R16, KTD6): a `SessionRecord` marker per recording
- * session, and one `SegmentRecord` per finalized transcript segment. OPFS
- * audio persistence is a separate concern (KTD8) — losing one must not
- * corrupt the other.
- *
- * Dedup is a storage-layer invariant, not caller discipline (R16): the
- * `segments` store's primary key is the compound `[sessionId, seq]`, and
- * every write is a `put()` upsert on it, so re-appending the same pair
- * silently overwrites instead of duplicating — this is what makes
- * `recovery.ts`'s "resume is idempotent" hold without it de-duplicating
- * anything itself.
- *
- * Batch policy: segments accumulate in memory and flush to one read-write
- * transaction once `maxBatchSegments`, `maxBatchBytes`, or
- * `maxBatchIntervalMs` is hit — the interval bounds how long a slow
- * session's trickle of segments can sit unflushed, the other two bound
- * transaction count during a fast run. `flush()` also advances
- * `heartbeatAt`/`lastSegmentSeq`; `heartbeat()` covers the no-segments case.
- *
- * Reality boundary: IndexedDB doesn't exist in Node/Vitest.
- * `sessionStore.test.ts` uses `fake-indexeddb/auto` so batch rhythm, dedup,
- * and query logic run for real in tests. Ambient DOM `IDBDatabase`/... types
- * are unavailable under `tsconfig.node.json`; the narrow `IDB*Like`
- * interfaces below cover exactly the surface used.
+ * Append-only IndexedDB persistence of a session marker plus one record per finalized segment (R8, R16,
+ * KTD6). OPFS audio is a separate concern (KTD8): losing one must not corrupt the other. Dedup is a
+ * storage invariant (R16): primary key `[sessionId, seq]`, every write a `put()` upsert. Batching and
+ * the structural `IDB*Like` surface: see ADR-0010.
  */
 
 export interface SessionRecord {
   id: string;
   status: "active" | "closed";
-  /** Last time this session's storage was known-durably-written to (see `flush()`/`heartbeat()`) — the crash-freshness signal, not a liveness ping. */
+  /** Last durable write (`flush()`/`heartbeat()`): the crash-freshness signal. */
   heartbeatAt: number;
-  /** Highest `seq` durably flushed for this session so far; `-1` means none yet. */
+  /** `-1` means none flushed yet. */
   lastSegmentSeq: number;
   createdAt: number;
 }
 
 export interface SegmentRecord {
   sessionId: string;
-  /** Monotone per-session sequence number, assigned by the caller (deterministic, not random — the dedup key together with `sessionId`). */
+  /** Caller-assigned and deterministic: with `sessionId` it is the dedup key. */
   seq: number;
   text: string;
   startMs: number;
   endMs: number;
 }
 
-/** Accumulate up to this many finalized segments before a batch flush. */
 const DEFAULT_MAX_BATCH_SEGMENTS = 20;
-/** Accumulate up to this many `text.length` code units (a cheap size proxy, see file header) before a batch flush. */
+/** `text.length` code units, a cheap size proxy. */
 const DEFAULT_MAX_BATCH_BYTES = 8 * 1024;
-/** Force a batch flush once the oldest pending segment has waited this long, even if the other thresholds aren't hit. */
 const DEFAULT_MAX_BATCH_INTERVAL_MS = 5000;
 
 const DB_VERSION = 1;
 const SESSIONS_STORE = "sessions";
 const SEGMENTS_STORE = "segments";
-
-// --- Narrow structural IndexedDB surface (see file header) ---------------
 
 interface IDBRequestLike<T> {
   onsuccess: (() => void) | null;
@@ -73,7 +48,7 @@ interface IDBObjectStoreLike {
   put(value: unknown): IDBRequestLike<unknown>;
   get(key: unknown): IDBRequestLike<unknown>;
   getAll(query?: unknown): IDBRequestLike<unknown[]>;
-  /** Empties the whole store — the S2 (privacy hardening, F2) wipe's only use of this surface. */
+  /** S2 (privacy hardening, F2) wipe. */
   clear(): IDBRequestLike<undefined>;
 }
 
@@ -119,24 +94,18 @@ function promisifyRequest<T>(request: IDBRequestLike<T>): Promise<T> {
 }
 
 export interface SessionStoreOptions {
-  /** Database name — override per test for isolation; production callers should just use the default. */
   dbName?: string;
   maxBatchSegments?: number;
   maxBatchBytes?: number;
   maxBatchIntervalMs?: number;
-  /** Called once per actual `IDBDatabase.transaction()` call — an injectable spy for batch-rhythm tests. */
+  /** Spy for batch-rhythm tests: once per `transaction()`. */
   onTransaction?: () => void;
 }
 
-/** Default production database name. Tests should override via `SessionStoreOptions.dbName` to avoid cross-test state (fake-indexeddb's registry is shared per process). */
+/** Tests override `dbName`: fake-indexeddb's registry is shared per process. */
 const DEFAULT_DB_NAME = "meeting-recorder-sessions";
 
-/**
- * An earlier app version persisted a `FileSystemDirectoryHandle` here; the
- * code that wrote it is gone, but a browser that ran that version can still
- * have this database on disk. "Delete all recordings" must mean everything,
- * so `deleteAllSessions` cleans it up too.
- */
+/** An earlier version stored a directory handle here; "Delete all recordings" must still remove it. */
 const LEGACY_OUTPUT_HANDLE_DB_NAME = "meeting-recorder-output-handle";
 
 export class SessionStore {
@@ -169,7 +138,6 @@ export class SessionStore {
             db.createObjectStore(SESSIONS_STORE, { keyPath: "id" });
           }
           if (!db.objectStoreNames.contains(SEGMENTS_STORE)) {
-            // Compound primary key — the dedup mechanism, see file header.
             db.createObjectStore(SEGMENTS_STORE, { keyPath: ["sessionId", "seq"] });
           }
         };
@@ -180,7 +148,6 @@ export class SessionStore {
     return this.#dbPromise;
   }
 
-  /** Creates a new session record with `status: 'active'` — the crash-candidate state until a matching `closeSession()`. */
   async createSession(id: string, now: number): Promise<void> {
     await this.#putSession({
       id,
@@ -191,18 +158,14 @@ export class SessionStore {
     });
   }
 
-  /** Clean stop: marks the session `status: 'closed'` so the next start's crash-candidate scan (`recovery.ts`) skips it. No-op if the session doesn't exist. */
+  /** Clean stop; `recovery.ts` skips closed sessions. */
   async closeSession(id: string, now: number): Promise<void> {
     const existing = await this.getSession(id);
     if (!existing) return;
     await this.#putSession({ ...existing, status: "closed", heartbeatAt: now });
   }
 
-  /**
-   * Explicit liveness ping for stretches with no finalized segments to flush
-   * (e.g. a long silence), independent of the batch rhythm. No-op if the
-   * session doesn't exist.
-   */
+  /** For stretches with no segments to flush (long silence). */
   async heartbeat(id: string, now: number): Promise<void> {
     const existing = await this.getSession(id);
     if (!existing) return;
@@ -219,13 +182,11 @@ export class SessionStore {
     return promisifyRequest(request);
   }
 
-  /** All sessions with `status: 'active'` — the crash-candidate set `recovery.ts` scans on startup. */
   async listActiveSessions(): Promise<SessionRecord[]> {
     const all = await this.#getAllSessions();
     return all.filter((session) => session.status === "active");
   }
 
-  /** All segments for one session, ascending by `seq` (the compound-key ordering already sorts this way). */
   async listSegments(sessionId: string): Promise<SegmentRecord[]> {
     const db = await this.#open();
     this.#onTransaction?.();
@@ -235,13 +196,7 @@ export class SessionStore {
     return promisifyRequest(request);
   }
 
-  /**
-   * Enqueues one finalized segment and flushes the pending batch once any
-   * threshold is hit (see file header). `now` is the caller's clock reading
-   * (no internal `Date.now()`) —
-   * both for the "how long has the oldest pending item waited" threshold and
-   * as the `heartbeatAt` value a resulting flush would write.
-   */
+  /** `now` is the caller's clock (no internal `Date.now()`). */
   appendSegment(segment: SegmentRecord, now: number): Promise<void> {
     this.#pendingSegments.push(segment);
     this.#pendingBytes += segment.text.length;
@@ -257,15 +212,7 @@ export class SessionStore {
     return Promise.resolve();
   }
 
-  /**
-   * Force-flushes any pending segments in exactly one read-write transaction
-   * spanning both stores: every pending segment is `put()` (upsert on the
-   * compound key — never duplicates), and each touched session's
-   * `lastSegmentSeq`/`heartbeatAt` advances accordingly. No-op if nothing is
-   * pending. Safe to call speculatively (e.g. a periodic safety-net timer or
-   * a clean-stop path that wants to guarantee no trailing segment is left
-   * unflushed).
-   */
+  /** One read-write transaction over both stores; no-op when nothing is pending, safe to call speculatively. */
   async flush(now: number): Promise<void> {
     if (this.#pendingSegments.length === 0) return;
     const batch = this.#pendingSegments;
@@ -310,10 +257,8 @@ export class SessionStore {
         tx.onerror = () => reject(tx.error ?? new Error("sessionStore flush transaction failed"));
       });
     } catch (error) {
-      // The write failed (quota, eviction, closed db). Re-queue the batch
-      // AHEAD of anything appended during the await and restore the counters,
-      // then surface the error so the caller keeps the session `active`
-      // instead of marking it closed with an unpersisted tail.
+      // Re-queue AHEAD of segments appended during the await, then rethrow so the caller keeps the
+      // session `active` rather than closing it with an unpersisted tail.
       this.#pendingSegments = batch.concat(this.#pendingSegments);
       this.#pendingBytes += batch.reduce((sum, s) => sum + s.text.length, 0);
       if (this.#oldestPendingAt === null) this.#oldestPendingAt = now;
@@ -321,12 +266,7 @@ export class SessionStore {
     }
   }
 
-  /**
-   * The in-app "Alle Aufnahmen löschen" ("delete all recordings") wipe:
-   * empties BOTH object stores in one transaction, and drops any not-yet-
-   * flushed in-memory batch first — without that ordering, a `flush()`
-   * racing this call would resurrect the very segments just cleared.
-   */
+  /** "Alle Aufnahmen löschen": drop the pending batch FIRST, or a racing `flush()` resurrects cleared segments. */
   async deleteAllSessions(): Promise<void> {
     this.#pendingSegments = [];
     this.#pendingBytes = 0;
@@ -345,7 +285,7 @@ export class SessionStore {
     await this.#deleteLegacyOutputHandleDb();
   }
 
-  /** Best-effort — a missing (most browsers, every fresh install) or failing legacy database must never turn "delete everything" into a failed wipe. */
+  /** Best-effort: a missing or failing legacy database must never fail the wipe. */
   async #deleteLegacyOutputHandleDb(): Promise<void> {
     try {
       await new Promise<void>((resolve, reject) => {
@@ -354,9 +294,7 @@ export class SessionStore {
         request.onerror = () =>
           reject(request.error ?? new Error("legacy output-handle db delete failed"));
       });
-    } catch {
-      // Best-effort by design: the wipe still succeeds (see the doc comment above).
-    }
+    } catch {}
   }
 
   async #getAllSessions(): Promise<SessionRecord[]> {

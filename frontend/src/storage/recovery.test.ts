@@ -1,16 +1,4 @@
-// TEST-FIRST (plan U6 execution note: "Recovery-Logik TEST-FIRST" — no
-// test+impl in the same step for this file). Written against `recovery.ts`
-// before that module existed; run once to confirm every test below fails
-// red (module-not-found), THEN `recovery.ts` was implemented to turn them
-// green. See this unit's report for the actual red-run transcript.
-//
-// Covers AE2 + the plan's U6 recovery invariants: (1) a crash candidate
-// (status still 'active', no clean close) is detected on next start: (2)
-// recovery restores up to `lastSegmentSeq` without duplicating, and a
-// second resume is idempotent; (3) a clean stop never offers recovery.
-// Uses `fake-indexeddb` (Reality boundary, see `sessionStore.ts`'s header)
-// so these invariants run against a real IndexedDB implementation, not a
-// hand-rolled mock of `SessionStore`.
+// Real IndexedDB via `fake-indexeddb`, not a mock of `SessionStore` (AE2, U6 recovery invariants).
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { findCrashCandidates, recoverSession } from "./recovery";
@@ -18,10 +6,7 @@ import { type SegmentRecord, SessionStore } from "./sessionStore";
 
 let dbCounter = 0;
 function freshStore() {
-  // Small batch thresholds so appended segments are durably flushed
-  // immediately within each test, without needing to force `flush()`
-  // everywhere — these tests are about recovery, not batch rhythm (that's
-  // `sessionStore.test.ts`'s job).
+  // maxBatchSegments: 1 flushes every append; batch rhythm is `sessionStore.test.ts`'s job.
   return new SessionStore({ dbName: `recovery-test-${dbCounter++}`, maxBatchSegments: 1 });
 }
 
@@ -34,7 +19,6 @@ describe("findCrashCandidates (AE2, test scenario 1)", () => {
     const store = freshStore();
     await store.createSession("crashed-1", 1000);
     await store.appendSegment(segment("crashed-1", 0), 1000);
-    // No closeSession() call — simulates an abort/crash mid-recording.
 
     const candidates = await findCrashCandidates(store);
     expect(candidates.map((s) => s.id)).toEqual(["crashed-1"]);
@@ -71,7 +55,6 @@ describe("recoverSession (test scenario 2: restore to lastSegmentSeq, no duplica
     await store.appendSegment(segment("crashed-3", 0), 1000);
     await store.appendSegment(segment("crashed-3", 1), 1100);
     await store.appendSegment(segment("crashed-3", 2), 1200);
-    // Crash: no closeSession().
 
     const outcome = await recoverSession(store, "crashed-3", 5000);
     expect(outcome).not.toBeNull();
@@ -91,7 +74,6 @@ describe("recoverSession (test scenario 2: restore to lastSegmentSeq, no duplica
     const persisted = await store.getSession("crashed-4");
     expect(persisted?.status).toBe("closed");
 
-    // No longer offered as a crash candidate after being recovered.
     expect((await findCrashCandidates(store)).map((s) => s.id)).not.toContain("crashed-4");
   });
 });
@@ -131,7 +113,6 @@ describe("recoverSession (test scenario 2: restore to lastSegmentSeq, no duplica
   it("resuming an empty (no segments yet) crashed session restores an empty, non-erroring segment list", async () => {
     const store = freshStore();
     await store.createSession("crashed-7", 1000);
-    // Crash immediately, before any segment was ever finalized.
 
     const outcome = await recoverSession(store, "crashed-7", 5000);
     expect(outcome!.segments).toEqual([]);
@@ -140,31 +121,21 @@ describe("recoverSession (test scenario 2: restore to lastSegmentSeq, no duplica
 });
 
 describe("crash-loss window: only FLUSHED segments survive (#14)", () => {
-  // The prior tests all use maxBatchSegments:1, so every append is durable
-  // immediately and the in-memory batch is never exercised. Production buffers
-  // up to 20 segments / 5 s before flushing (sessionStore header) — so a crash
-  // with a partially-filled batch is the REAL torn-write window. This locks
-  // that behavior: unflushed segments are lost; flushed ones recover, and the
-  // session is still offered as a crash candidate.
+  // Pins the real torn-write window: the other tests flush every append, production batches.
   it("segments still batched in memory when the app dies are lost; flushed ones recover", async () => {
     const dbName = `recovery-tornwrite-${dbCounter++}`;
-    // A production-like threshold so appends buffer in memory instead of
-    // flushing one-per-append. High interval too, so nothing age-flushes.
     const live = new SessionStore({ dbName, maxBatchSegments: 20, maxBatchIntervalMs: 1_000_000 });
     await live.createSession("crashed", 1000);
     await live.appendSegment(segment("crashed", 0), 1000);
     await live.appendSegment(segment("crashed", 1), 1100);
-    await live.flush(1200); // seq 0,1 durably persisted (a batch boundary)
-    await live.appendSegment(segment("crashed", 2), 1300); // stays in the in-memory batch — never flushed
-    // Crash: the app process dies. `live`'s pending seq-2 vanishes with it.
+    await live.flush(1200);
+    await live.appendSegment(segment("crashed", 2), 1300); // never flushed: lost with the process
 
-    // Next launch: a fresh store instance over the SAME database.
     const relaunch = new SessionStore({ dbName, maxBatchSegments: 20 });
     const candidates = await findCrashCandidates(relaunch);
-    expect(candidates.map((s) => s.id)).toEqual(["crashed"]); // still active → offered for recovery
+    expect(candidates.map((s) => s.id)).toEqual(["crashed"]);
 
     const outcome = await recoverSession(relaunch, "crashed", 5000);
-    // seq 2 was only ever in memory → gone; the flushed 0,1 recover intact.
     expect(outcome!.segments.map((s) => s.seq)).toEqual([0, 1]);
     expect(outcome!.session.lastSegmentSeq).toBe(1);
   });

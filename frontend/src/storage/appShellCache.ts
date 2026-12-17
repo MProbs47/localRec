@@ -1,47 +1,28 @@
 /**
- * The "and really new" half of `App.tsx`'s «Löschen & neu laden» ("clear &
- * reload") engraving: drops the PWA's cached app shell and the service
- * worker holding it, so the reload right after fetches the current build
- * from the network. Only the app shell goes — the Whisper/pyannote/WeSpeaker
- * models and the ONNX-Runtime WASM backend stay, listed in
- * `KEPT_CACHE_NAMES` (KTD5: nothing this app has ever cached should be one
- * click from a re-download). The service worker is unregistered, not just
- * the caches emptied — an active worker keeps its precache manifest in
- * memory and would keep answering for entries that no longer exist. Every
- * step is best-effort and independently guarded, so this never throws.
+ * «Löschen & neu laden»: drops the app shell and unregisters the service worker (an active one would keep
+ * answering from its in-memory precache manifest). Models and the WASM backend stay (KTD5). Every step is
+ * best-effort, so this never throws.
  */
 import { ORT_MODEL_CACHE_NAME } from "./ortModelCache";
 
-/**
- * Cache Storage entries that survive the wipe, by name: `onnx-runtime-wasm`
- * (must stay byte-identical to `vite.config.ts`'s `runtimeCaching`
- * `cacheName`, asserted by `vite.config.test.ts`), `transformers-cache`
- * (transformers.js' own store — Whisper + pyannote segmentation), and
- * `ort-model-cache` (the WeSpeaker embedder; constant owned by
- * `ortModelCache.ts`). None is stale-able — every entry is content-hashed or
- * an immutable model revision, so keeping them can never serve an old build.
- */
+/** `onnx-runtime-wasm` must match `vite.config.ts`'s `cacheName` (`vite.config.test.ts` asserts it). None can go stale: content-hashed or immutable revisions. */
 export const KEPT_CACHE_NAMES: readonly string[] = [
   "onnx-runtime-wasm",
   "transformers-cache",
   ORT_MODEL_CACHE_NAME,
 ];
 
-/** The slice of `CacheStorage` this module needs — list the caches, delete some of them. */
 export interface CacheStorageLike {
   keys(): Promise<string[]>;
   delete(cacheName: string): Promise<boolean>;
 }
 
-/** The slice of `ServiceWorkerContainer` this module needs. */
 export interface ServiceWorkerContainerLike {
   getRegistrations(): Promise<{ unregister(): Promise<boolean> }[]>;
 }
 
 export interface AppShellCacheDeps {
-  /** Defaults to `globalThis.caches` (absent in jsdom/tests → no-op). */
   caches?: CacheStorageLike;
-  /** Defaults to `globalThis.navigator.serviceWorker` (absent in jsdom/tests → no-op). */
   serviceWorker?: ServiceWorkerContainerLike;
 }
 
@@ -55,11 +36,6 @@ function defaultDeps(): AppShellCacheDeps {
   return { caches: scope.caches, serviceWorker: scope.navigator?.serviceWorker };
 }
 
-/**
- * Deletes every Cache Storage entry except `KEPT_CACHE_NAMES` and unregisters
- * this origin's service workers. Resolves (never rejects) in every case,
- * including browsers that have neither API — see the file header.
- */
 export async function clearAppShellCache(deps: AppShellCacheDeps = {}): Promise<void> {
   const defaults = defaultDeps();
   const cacheStorage = deps.caches ?? defaults.caches;
@@ -86,8 +62,7 @@ export async function clearAppShellCache(deps: AppShellCacheDeps = {}): Promise<
         registrations.map((registration) => registration.unregister().catch(() => false)),
       );
     } catch {
-      // No service worker support, or the container refused — the cache wipe
-      // above still stands, and the reload happens either way.
+      // The cache wipe above still stands; the reload happens either way.
     }
   }
 }
