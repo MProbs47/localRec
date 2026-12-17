@@ -23,24 +23,21 @@ import { type Clock, systemClock } from "./runtime/clock";
 import { getBrowserWakeLockProvider, WakeLockController } from "./runtime/wakeLock";
 import { SessionController } from "./session/sessionController";
 import { clearAppShellCache } from "./storage/appShellCache";
-import { findCrashCandidates, recoverSession } from "./storage/recovery";
-import { type SessionRecord, SessionStore } from "./storage/sessionStore";
+import { SessionStore } from "./storage/sessionStore";
+import { DeviceFoot, DeviceHead } from "./ui/DeviceFrame";
 import { DeviceScreen } from "./ui/DeviceScreen";
 import {
   canRecord as projectCanRecord,
   projectDeviceState,
   showsRestControls,
 } from "./ui/deviceState";
-import { formatTimer } from "./ui/format";
 import { InfoView } from "./ui/InfoView";
-import { LineInJack } from "./ui/LineInJack";
-import { LocaleSwitch } from "./ui/LocaleSwitch";
 import { type Mode, ModeToggle } from "./ui/ModeToggle";
 import { RecordButton } from "./ui/RecordButton";
 import { RunStatus } from "./ui/RunStatus";
-import { Steps } from "./ui/Steps";
 import { VuMeter } from "./ui/VuMeter";
 import { useProblemChannel } from "./useProblemChannel";
+import { useRecoveryOffer } from "./useRecoveryOffer";
 import { useRunClocks } from "./useRunClocks";
 import type { TranscriptionLanguage } from "./worker/model/transcriptionLanguage";
 import "./ui/theme.css";
@@ -63,7 +60,6 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
   useLocale();
 
   const [infoOpen, setInfoOpen] = useState(false);
-  const [recoveryCandidate, setRecoveryCandidate] = useState<SessionRecord | null>(null);
   const [mode, setMode] = useState<Mode>("record");
   const meetingAvailable = useMemo(() => canCaptureSystemAudio(), []);
   const [meetingHint, setMeetingHint] = useState<string | null>(null);
@@ -88,8 +84,8 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
   // picker's await without re-rendering the screen being clicked through.
   const parkedImportRef = useRef<PickedAudioFile | null>(null);
 
-  // Set at dispatch regardless of outcome; checked by the mount scan below
-  // before it lands a recovery offer.
+  // Set at dispatch regardless of outcome; checked by the mount scan in
+  // `useRecoveryOffer` before it lands a recovery offer.
   const recoveryConsumedRef = useRef(false);
 
   const engineRef = useRef<Engine | null>(null);
@@ -117,6 +113,13 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
   }
   const controller = controllerRef.current;
   const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
+
+  const { recoveryCandidate, resolveRecovery } = useRecoveryOffer(
+    sessionStoreRef.current,
+    controller,
+    reportProblem,
+    recoveryConsumedRef,
+  );
 
   const deviceState = projectDeviceState({
     engineStatus: engineSnapshot.status,
@@ -187,36 +190,6 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
   }, [engineSnapshot.status, engineSnapshot.error, reportProblem]);
 
   useEffect(() => {
-    const store = sessionStoreRef.current;
-    if (!store) return;
-    let cancelled = false;
-
-    void findCrashCandidates(store)
-      .then((candidates) => {
-        if (cancelled || candidates.length === 0) return;
-        if (recoveryConsumedRef.current) return;
-        // Arrival guard: the async lookup can resolve after a recording has
-        // already begun. The latch and this guard defend different facts:
-        // the latch says "this user has already started something", the
-        // guard says "a session is running right now".
-        if (controller.getSnapshot().phase !== "idle") return;
-        setRecoveryCandidate(candidates[0]);
-      })
-      .catch((error: unknown) => {
-        reportProblem(
-          problemOf("RECOVERY_SCAN_FAILED", {
-            context: { error: error instanceof Error ? error.message : String(error) },
-          }),
-        );
-      });
-
-    return () => {
-      cancelled = true;
-    };
-    // Both identities are stable, so this still runs once per mount.
-  }, [reportProblem, controller]);
-
-  useEffect(() => {
     const wakeLock = wakeLockRef.current;
     if (!wakeLock) return;
     const onVisibility = () =>
@@ -277,27 +250,6 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
     setMeetingHint(t("meeting.captureFailedHint"));
   }, [controller, mode, language, startable]);
 
-  const resolveRecovery = useCallback(
-    async (action: "recover" | "discard") => {
-      const store = sessionStoreRef.current;
-      const candidate = recoveryCandidate;
-      setRecoveryCandidate(null);
-      if (store && candidate) {
-        if (action === "recover") {
-          const outcome = await recoverSession(store, candidate.id, Date.now());
-          if (outcome) {
-            controller.adoptRecoveredTranscript(
-              outcome.segments.map((s) => ({ text: s.text, startMs: s.startMs, endMs: s.endMs })),
-            );
-          }
-        } else {
-          await store.closeSession(candidate.id, Date.now());
-        }
-      }
-    },
-    [recoveryCandidate, controller],
-  );
-
   const toggleRecording = useCallback(() => {
     if (recording) {
       void controller.stop();
@@ -326,27 +278,7 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
 
   return (
     <main className="device" data-state={deviceState}>
-      {/* ── Head: title + subtitle left, mic + LED right ─────────────────── */}
-      <header className="device__head">
-        <div className="device__title-block">
-          <h1 className="device__title">
-            {t("header.brandLocal")}
-            <span className="device__title-rec">{t("header.brandRec")}</span>
-          </h1>
-          <div className="device__hairline" role="presentation" />
-          <p className="device__subtitle">{t("header.subtitleTagline")}</p>
-          <p className="device__subtitle">{t("header.subtitleFlightMode")}</p>
-        </div>
-        <div className="device__head-right">
-          <div className="device__head-actions">
-            <LocaleSwitch />
-          </div>
-          <div className="device__mic">
-            <span className="mic-grille" aria-hidden="true" />
-            <span className="led" aria-hidden="true" />
-          </div>
-        </div>
-      </header>
+      <DeviceHead />
 
       {/* ── Stage: display frame (page-centered), VU as overlay on the panel ─ */}
       <section className="stage">
@@ -452,27 +384,14 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
         </div>
       </section>
 
-      {/* ── Foot: steps + jack left, timer + status right ─────────────────── */}
-      <footer className="device__foot">
-        <div className="foot__left">
-          <LineInJack />
-          <Steps
-            deviceState={deviceState}
-            modelReady={engineSnapshot.status === "ready"}
-            finalizing={session.finalizing}
-            output={session.output}
-            mode={mode}
-            annotation={session.annotation.status}
-          />
-        </div>
-        <div className="foot__right">
-          {recording && <span className="device__rec">{t("device.recBadge")}</span>}
-          <span className="device__timer">
-            {formatTimer(recording || deviceState === "stopped" ? elapsedMs : 0)}
-          </span>
-          <span className="device__status">{t("device.status")}</span>
-        </div>
-      </footer>
+      <DeviceFoot
+        deviceState={deviceState}
+        modelReady={engineSnapshot.status === "ready"}
+        session={session}
+        mode={mode}
+        recording={recording}
+        elapsedMs={elapsedMs}
+      />
 
       {infoOpen && <InfoView onClose={() => setInfoOpen(false)} />}
     </main>
