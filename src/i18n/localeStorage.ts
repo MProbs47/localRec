@@ -1,4 +1,4 @@
-import { SUPPORTED, type Locale } from './locale';
+import { SUPPORTED, type Locale } from "./locale";
 
 /**
  * `localStorage` persistence for the UI-locale switcher (KTD17, U4 part b).
@@ -21,10 +21,10 @@ import { SUPPORTED, type Locale } from './locale';
  * the switch from flipping — the browser-language default (R2) is always
  * the fallback, both at startup and if a write fails mid-session.
  */
-const STORAGE_KEY = 'meeting-recorder-locale';
+const STORAGE_KEY = "meeting-recorder-locale";
 
 function isLocale(value: unknown): value is Locale {
-  return typeof value === 'string' && (SUPPORTED as readonly string[]).includes(value);
+  return typeof value === "string" && (SUPPORTED as readonly string[]).includes(value);
 }
 
 /**

@@ -26,7 +26,7 @@
  * stay listed in `appShellCache.ts`'s `KEPT_CACHE_NAMES` — a wipe here would
  * silently break the airplane-mode guarantee for speaker detection.
  */
-export const ORT_MODEL_CACHE_NAME = 'ort-model-cache';
+export const ORT_MODEL_CACHE_NAME = "ort-model-cache";
 
 /** The slice of `Response` this module reads. */
 export interface ModelResponseLike {
@@ -69,13 +69,16 @@ interface GlobalWithCaches {
  * the network — storing them on the way through so the next run needs no
  * network. Rejects only when the download itself fails.
  */
-export async function fetchOrtModelCached(url: string, deps: OrtModelCacheDeps = {}): Promise<ArrayBuffer> {
+export async function fetchOrtModelCached(
+  url: string,
+  deps: OrtModelCacheDeps = {},
+): Promise<ArrayBuffer> {
   const scope = globalThis as unknown as GlobalWithCaches;
   const cacheStorage = deps.caches ?? scope.caches;
   const fetchImpl = deps.fetchImpl ?? scope.fetch?.bind(globalThis);
   const warn = deps.warn ?? ((message: string, error: unknown) => console.warn(message, error));
 
-  if (!fetchImpl) throw new Error('ortModelCache: no fetch available');
+  if (!fetchImpl) throw new Error("ortModelCache: no fetch available");
 
   // `open` can reject (private mode with storage disabled, a locked profile) —
   // that is a reason to skip caching, never a reason to skip the model.
@@ -112,7 +115,10 @@ export async function fetchOrtModelCached(url: string, deps: OrtModelCacheDeps =
     } catch (error) {
       // The model works this run; only the offline guarantee is lost. Loud on
       // purpose — this is the exact silent failure this module was written for.
-      warn(`[ortModelCache] could not store ${url} — it will be downloaded again next time:`, error);
+      warn(
+        `[ortModelCache] could not store ${url} — it will be downloaded again next time:`,
+        error,
+      );
     }
   }
 

@@ -10,14 +10,14 @@
  * recomputes them. Cue numbering (1, 2, 3, ...) is this writer's own
  * concern, independent of any store-assigned `seq`.
  */
-import type { TranscriptSegment } from '../ui/transcriptStore';
-import type { AppendableFile } from './fileSink';
+import type { TranscriptSegment } from "../ui/transcriptStore";
+import type { AppendableFile } from "./fileSink";
 
 /** Everything `srtWriter.ts` needs from a finalized segment. */
-export type SrtSegment = Pick<TranscriptSegment, 'text' | 'startMs' | 'endMs'>;
+export type SrtSegment = Pick<TranscriptSegment, "text" | "startMs" | "endMs">;
 
 function pad(value: number, length: number): string {
-  return String(value).padStart(length, '0');
+  return String(value).padStart(length, "0");
 }
 
 /**
@@ -42,7 +42,7 @@ export function formatSrtTimestamp(ms: number): string {
  * everything numbered after it — early.
  */
 function collapseNewlines(text: string): string {
-  return text.replace(/[\r\n]+/g, ' ');
+  return text.replace(/[\r\n]+/g, " ");
 }
 
 /**
@@ -62,7 +62,7 @@ export function formatSrtCue(cueNumber: number, segment: SrtSegment): string {
  * null-speaker whitespace-only segment can't slip past one and not the
  * other and break SD-3's byte-identical equality.
  */
-export function hasCueText(segment: Pick<SrtSegment, 'text'>): boolean {
+export function hasCueText(segment: Pick<SrtSegment, "text">): boolean {
   return segment.text.trim().length > 0;
 }
 
@@ -78,7 +78,7 @@ export function formatSrt(segments: readonly SrtSegment[]): string {
   return segments
     .filter(hasCueText)
     .map((segment, index) => formatSrtCue(index + 1, segment))
-    .join('');
+    .join("");
 }
 
 const encoder = new TextEncoder();

@@ -1,10 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { mapToLocalSegments, PyannoteSegmenter, type RawSpeechRegion, type RunSegmentation } from './segmentation';
+import { describe, expect, it } from "vitest";
+import {
+  mapToLocalSegments,
+  PyannoteSegmenter,
+  type RawSpeechRegion,
+  type RunSegmentation,
+} from "./segmentation";
 
 const SR = 16000;
 
-describe('mapToLocalSegments', () => {
-  it('scales seconds → ms, sorts by start, and drops non-positive-length regions', () => {
+describe("mapToLocalSegments", () => {
+  it("scales seconds → ms, sorts by start, and drops non-positive-length regions", () => {
     const raw: RawSpeechRegion[] = [
       { start: 2.0, end: 3.5 },
       { start: 0.0, end: 1.0 },
@@ -17,13 +22,13 @@ describe('mapToLocalSegments', () => {
     ]);
   });
 
-  it('returns [] for no regions', () => {
+  it("returns [] for no regions", () => {
     expect(mapToLocalSegments([])).toEqual([]);
   });
 });
 
-describe('PyannoteSegmenter', () => {
-  it('runs the injected model over a single window and maps its output (recording ≤ one window)', async () => {
+describe("PyannoteSegmenter", () => {
+  it("runs the injected model over a single window and maps its output (recording ≤ one window)", async () => {
     // A 10 s recording is exactly one window — regions within it pass through.
     const segmenter = new PyannoteSegmenter(
       async () => [
@@ -39,7 +44,7 @@ describe('PyannoteSegmenter', () => {
     ]);
   });
 
-  it('slices into consecutive 10 s windows and offsets each window’s regions to global time', async () => {
+  it("slices into consecutive 10 s windows and offsets each window’s regions to global time", async () => {
     const windowLengths: number[] = [];
     const run: RunSegmentation = async (pcm) => {
       windowLengths.push(pcm.length);
@@ -56,7 +61,7 @@ describe('PyannoteSegmenter', () => {
     ]);
   });
 
-  it('clamps regions to the real audio length so the zero-padded tail emits nothing beyond the end', async () => {
+  it("clamps regions to the real audio length so the zero-padded tail emits nothing beyond the end", async () => {
     const run: RunSegmentation = async () => [{ start: 0, end: 10 }]; // a full-window region every window
     const segmenter = new PyannoteSegmenter(run, 10, SR);
     // 15 s → window 0 (0–10 s) + window 1 (10–20 s, padded); the second region clamps to the 15 s end.
@@ -65,5 +70,4 @@ describe('PyannoteSegmenter', () => {
       { startMs: 10000, endMs: 15000 },
     ]);
   });
-
 });

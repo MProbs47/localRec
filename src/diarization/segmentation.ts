@@ -24,13 +24,13 @@
  * regions starves the downstream clustering of the evidence its thresholds
  * are calibrated on.
  */
-import type { LocalSpeechSegment } from './DiarizationEngine';
+import type { LocalSpeechSegment } from "./DiarizationEngine";
 
 /** transformers.js pyannote model+processor ONNX repo (non-gated). */
-export const PYANNOTE_SEGMENTATION_MODEL_ID = 'onnx-community/pyannote-segmentation-3.0';
+export const PYANNOTE_SEGMENTATION_MODEL_ID = "onnx-community/pyannote-segmentation-3.0";
 
 /** Immutable commit SHA `PYANNOTE_SEGMENTATION_MODEL_ID` is pinned to (owner-supplied 2026-09-02); changing it makes every installation re-fetch the model once. */
-export const PYANNOTE_SEGMENTATION_MODEL_REVISION = '733a93b6473d019a773298e08cefa686894b1854';
+export const PYANNOTE_SEGMENTATION_MODEL_REVISION = "733a93b6473d019a773298e08cefa686894b1854";
 
 /** pyannote/segmentation-3.0's designed input length — it ingests 10 s of 16 kHz mono (model card). */
 export const SEGMENTATION_WINDOW_SEC = 10;
@@ -87,7 +87,10 @@ export class PyannoteSegmenter {
         // Offset window-local seconds to global time, and clamp to the real
         // audio length so a region the model emits into a zero-padded tail
         // (last window) collapses to zero length and is dropped by the mapper.
-        regions.push({ start: Math.min(r.start + offsetSec, maxSec), end: Math.min(r.end + offsetSec, maxSec) });
+        regions.push({
+          start: Math.min(r.start + offsetSec, maxSec),
+          end: Math.min(r.end + offsetSec, maxSec),
+        });
       }
     }
     return mapToLocalSegments(regions);

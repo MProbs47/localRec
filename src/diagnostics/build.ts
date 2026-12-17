@@ -9,4 +9,5 @@
 declare const __LOCALREC_BUILD__: string | undefined;
 
 /** `'<shortSha> (<YYYY-MM-DD>)'` in a real build; `'dev'` everywhere else (dev server, every test run). */
-export const buildStamp: string = typeof __LOCALREC_BUILD__ === 'string' ? __LOCALREC_BUILD__ : 'dev';
+export const buildStamp: string =
+  typeof __LOCALREC_BUILD__ === "string" ? __LOCALREC_BUILD__ : "dev";

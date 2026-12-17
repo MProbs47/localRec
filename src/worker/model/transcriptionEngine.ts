@@ -28,7 +28,7 @@ export interface TranscribeOptions {
    */
   language?: string;
   /** Default `'transcribe'` (same-language text). `'translate'` always outputs English. */
-  task?: 'transcribe' | 'translate';
+  task?: "transcribe" | "translate";
   /**
    * Best-effort progress hook for a single long-form `transcribe()` call.
    * NOT a guarantee of smooth 0..1 ticks — see `whisperEngine.ts` for why

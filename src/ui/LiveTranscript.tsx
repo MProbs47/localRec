@@ -20,11 +20,19 @@
  * DOM at all, so a screen reader only ever hears segments that scrolled
  * through the live region while attached.
  */
-import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import { useVirtualizer } from '@tanstack/react-virtual';
-import { t } from '../i18n';
-import { usePrefersReducedMotion } from './usePrefersReducedMotion';
-import type { TranscriptSegment, TranscriptStore } from './transcriptStore';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
+import { useVirtualizer } from "@tanstack/react-virtual";
+import { t } from "../i18n";
+import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
+import type { TranscriptSegment, TranscriptStore } from "./transcriptStore";
 
 export interface LiveTranscriptProps {
   /** Store holding the finalized log (R14) — lives outside this component's render path; see `transcriptStore.ts`. */
@@ -45,19 +53,23 @@ const OVERSCAN_ROWS = 8;
 // flex child needs `min-height: 0` to shrink below its content size instead
 // of the scrollable area silently growing to fit everything.
 const ROOT_STYLE: CSSProperties = {
-  display: 'flex',
-  flexDirection: 'column',
-  height: '100%',
+  display: "flex",
+  flexDirection: "column",
+  height: "100%",
 };
 
 const SCROLL_CONTAINER_STYLE: CSSProperties = {
-  position: 'relative',
-  overflowY: 'auto',
-  flex: '1 1 auto',
+  position: "relative",
+  overflowY: "auto",
+  flex: "1 1 auto",
   minHeight: 0,
 };
 
-export function LiveTranscript({ store, rowHeightPx = DEFAULT_ROW_HEIGHT_PX, className }: LiveTranscriptProps) {
+export function LiveTranscript({
+  store,
+  rowHeightPx = DEFAULT_ROW_HEIGHT_PX,
+  className,
+}: LiveTranscriptProps) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot);
   const segments = snapshot.segments;
 
@@ -96,7 +108,7 @@ export function LiveTranscript({ store, rowHeightPx = DEFAULT_ROW_HEIGHT_PX, cla
   // scroll itself — the view must still land at the newest segment.
   useEffect(() => {
     if (!autoScroll || segments.length === 0) return;
-    virtualizer.scrollToEnd({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+    virtualizer.scrollToEnd({ behavior: prefersReducedMotion ? "auto" : "smooth" });
   }, [segments.length, autoScroll, virtualizer, prefersReducedMotion]);
 
   const handleScroll = useCallback(() => {
@@ -108,13 +120,17 @@ export function LiveTranscript({ store, rowHeightPx = DEFAULT_ROW_HEIGHT_PX, cla
 
   const jumpToLive = useCallback(() => {
     setAutoScroll(true);
-    virtualizer.scrollToEnd({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+    virtualizer.scrollToEnd({ behavior: prefersReducedMotion ? "auto" : "smooth" });
   }, [virtualizer, prefersReducedMotion]);
 
   const virtualItems = virtualizer.getVirtualItems();
-  const rootClassName = ['transcript', prefersReducedMotion && 'transcript--reduced-motion', className]
+  const rootClassName = [
+    "transcript",
+    prefersReducedMotion && "transcript--reduced-motion",
+    className,
+  ]
     .filter(Boolean)
-    .join(' ');
+    .join(" ");
 
   return (
     <div className={rootClassName} style={ROOT_STYLE}>
@@ -125,7 +141,7 @@ export function LiveTranscript({ store, rowHeightPx = DEFAULT_ROW_HEIGHT_PX, cla
         aria-live="polite"
         style={SCROLL_CONTAINER_STYLE}
       >
-        <div style={{ height: virtualizer.getTotalSize(), position: 'relative', width: '100%' }}>
+        <div style={{ height: virtualizer.getTotalSize(), position: "relative", width: "100%" }}>
           {virtualItems.map((virtualRow) => {
             const segment = segments[virtualRow.index];
             if (!segment) return null;
@@ -144,7 +160,7 @@ export function LiveTranscript({ store, rowHeightPx = DEFAULT_ROW_HEIGHT_PX, cla
 
       {!autoScroll && (
         <button type="button" className="transcript__live-jump" onClick={jumpToLive}>
-          {t('transcript.jumpToLive')}
+          {t("transcript.jumpToLive")}
         </button>
       )}
     </div>
@@ -171,14 +187,19 @@ interface TranscriptRowProps {
  * production render counter that makes that bail-out directly assertable
  * in tests without reaching for React internals.
  */
-const TranscriptRow = memo(function TranscriptRow({ segment, index, offsetPx, measureRef }: TranscriptRowProps) {
+const TranscriptRow = memo(function TranscriptRow({
+  segment,
+  index,
+  offsetPx,
+  measureRef,
+}: TranscriptRowProps) {
   const renderCount = useRef(0);
   renderCount.current += 1;
   const style: CSSProperties = {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
-    width: '100%',
+    width: "100%",
     transform: `translateY(${offsetPx}px)`,
   };
   return (

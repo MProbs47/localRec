@@ -9,13 +9,13 @@
  * not the classic WeSpeaker `feats`/`embs` — hardcoding either would produce
  * a runtime "missing in feeds" error that SD-3-skips diarization silently.
  */
-import { computeFbank, WESPEAKER_FBANK, type FbankConfig } from './features';
+import { computeFbank, WESPEAKER_FBANK, type FbankConfig } from "./features";
 
 /** onnx-community mirror of the WeSpeaker r-vector model (CC-BY-4.0, non-gated). */
-export const WESPEAKER_MODEL_ID = 'onnx-community/wespeaker-voxceleb-resnet34-LM';
+export const WESPEAKER_MODEL_ID = "onnx-community/wespeaker-voxceleb-resnet34-LM";
 
 /** Immutable commit SHA `WESPEAKER_MODEL_ID` is pinned to (owner-supplied 2026-09-02); changing it makes every installation re-fetch the model once. */
-export const WESPEAKER_MODEL_REVISION = '6a61a1833ff2583aabeba044f5c8221f00b67ceb';
+export const WESPEAKER_MODEL_REVISION = "6a61a1833ff2583aabeba044f5c8221f00b67ceb";
 /** ResNet34-LM embedding dimension. */
 export const WESPEAKER_EMBEDDING_DIM = 256;
 
@@ -74,7 +74,11 @@ export class WeSpeakerEmbedder implements EmbedderLike {
   readonly #createTensor: CreateFloat32Tensor;
   readonly #fbankConfig: FbankConfig;
 
-  constructor(session: OrtSessionLike, createTensor: CreateFloat32Tensor, fbankConfig: FbankConfig = WESPEAKER_FBANK) {
+  constructor(
+    session: OrtSessionLike,
+    createTensor: CreateFloat32Tensor,
+    fbankConfig: FbankConfig = WESPEAKER_FBANK,
+  ) {
     this.#session = session;
     this.#createTensor = createTensor;
     this.#fbankConfig = fbankConfig;

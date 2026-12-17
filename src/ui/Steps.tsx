@@ -1,7 +1,7 @@
-import type { DeviceState } from './deviceState';
-import { t } from '../i18n';
-import type { Mode } from './ModeToggle';
-import type { SessionSnapshot } from '../session/sessionController';
+import type { DeviceState } from "./deviceState";
+import { t } from "../i18n";
+import type { Mode } from "./ModeToggle";
+import type { SessionSnapshot } from "../session/sessionController";
 
 interface StepsProps {
   deviceState: DeviceState;
@@ -16,11 +16,11 @@ interface StepsProps {
    * "im Browser gespeichert" ("saved in the browser") variant, before AND
    * after the stop.
    */
-  output: SessionSnapshot['output'];
+  output: SessionSnapshot["output"];
   /** Which landing mode the checklist should describe — record vs. import share the same visual language but different step labels. */
   mode: Mode;
   /** The annotate-stage status, so step 03 doesn't show "Fertig ✓" ("done") while diarization is still running. */
-  annotation: 'idle' | 'running' | 'done' | 'skipped';
+  annotation: "idle" | "running" | "done" | "skipped";
 }
 
 /**
@@ -42,14 +42,14 @@ export function Steps({
   mode,
   annotation,
 }: StepsProps) {
-  const isImport = mode === 'import';
+  const isImport = mode === "import";
 
-  if (deviceState === 'stopped') {
+  if (deviceState === "stopped") {
     const savedLabel = output.isFallback
-      ? t('steps.savedFallback')
+      ? t("steps.savedFallback")
       : output.name
-        ? t('steps.savedIn', { folder: output.name })
-        : t('steps.saved');
+        ? t("steps.savedIn", { folder: output.name })
+        : t("steps.saved");
     // Step 03 reflects the annotate stage so it never shows "Fertig ✓" ("done")
     // while diarization is still running.
     // The trailing ellipsis is this list's own in-progress typography (see
@@ -58,17 +58,21 @@ export function Steps({
     // `annotation.detecting` key, which `StoppedScreen` renders with
     // animated `<RecordingDots />` instead. One key, each site's own decoration.
     const step03 =
-      annotation === 'running'
-        ? { label: `${t('annotation.detecting')} …`, done: false, active: true }
-        : annotation === 'done'
-          ? { label: t('steps.speakersDetected'), done: true, active: false }
-          : { label: t('steps.finishedSaved'), done: !finalizing, active: false };
+      annotation === "running"
+        ? { label: `${t("annotation.detecting")} …`, done: false, active: true }
+        : annotation === "done"
+          ? { label: t("steps.speakersDetected"), done: true, active: false }
+          : { label: t("steps.finishedSaved"), done: !finalizing, active: false };
     return (
       <div className="steps" aria-hidden="true">
-        <StepRow num="01" label={isImport ? t('steps.transcriptionDone') : t('steps.recordingStopped')} done />
+        <StepRow
+          num="01"
+          label={isImport ? t("steps.transcriptionDone") : t("steps.recordingStopped")}
+          done
+        />
         <StepRow
           num="02"
-          label={finalizing ? t('steps.saving') : savedLabel}
+          label={finalizing ? t("steps.saving") : savedLabel}
           done={!finalizing}
           active={finalizing}
         />
@@ -81,52 +85,52 @@ export function Steps({
   // checks, no active marker: a ✓ on "Speicherort" ("storage location")
   // while the model is still unloaded would read as inconsistent on the
   // very first screen.
-  const showStatus = deviceState !== 'idle';
-  const ready = deviceState === 'ready';
+  const showStatus = deviceState !== "idle";
+  const ready = deviceState === "ready";
   // The shared "Speicherort" ("storage location") step-02 label, swapped for
   // honest fallback wording instead of the folder-implying default.
-  const locationSetLabel = output.isFallback ? t('steps.locationFallback') : t('steps.locationSet');
+  const locationSetLabel = output.isFallback ? t("steps.locationFallback") : t("steps.locationSet");
 
   if (isImport) {
     // Import setup + progress: folder is chosen BEFORE the file, and step 03
     // turns into the running transcription while `importing`.
-    const transcribing = deviceState === 'importing';
+    const transcribing = deviceState === "importing";
     return (
       <div className="steps" aria-hidden="true">
-        <StepRow num="01" label={t('steps.modelLoaded')} done={showStatus && modelReady} />
+        <StepRow num="01" label={t("steps.modelLoaded")} done={showStatus && modelReady} />
         <StepRow
           num="02"
-          label={showStatus && output.chosen ? locationSetLabel : t('steps.locationChooseFolder')}
+          label={showStatus && output.chosen ? locationSetLabel : t("steps.locationChooseFolder")}
           done={showStatus && output.chosen}
           active={ready && !output.chosen}
         />
         <StepRow
           num="03"
-          label={transcribing ? t('steps.transcribingFile') : t('steps.pickAndTranscribe')}
+          label={transcribing ? t("steps.transcribingFile") : t("steps.pickAndTranscribe")}
           active={transcribing || (ready && output.chosen)}
         />
       </div>
     );
   }
 
-  if (mode === 'meeting') {
+  if (mode === "meeting") {
     // Meeting setup: folder-first like import (KTD-M6), then the start-click
     // captures mic + system audio. After stop, the recording runs through the
     // shared post-hoc pipeline (`deviceState === 'importing'`) — step 03
     // shows that work.
-    const transcribing = deviceState === 'importing';
+    const transcribing = deviceState === "importing";
     return (
       <div className="steps" aria-hidden="true">
-        <StepRow num="01" label={t('steps.modelLoaded')} done={showStatus && modelReady} />
+        <StepRow num="01" label={t("steps.modelLoaded")} done={showStatus && modelReady} />
         <StepRow
           num="02"
-          label={showStatus && output.chosen ? locationSetLabel : t('steps.locationChooseFolder')}
+          label={showStatus && output.chosen ? locationSetLabel : t("steps.locationChooseFolder")}
           done={showStatus && output.chosen}
           active={ready && !output.chosen}
         />
         <StepRow
           num="03"
-          label={transcribing ? t('steps.meetingTranscribing') : t('steps.recordMeeting')}
+          label={transcribing ? t("steps.meetingTranscribing") : t("steps.recordMeeting")}
           active={transcribing || (ready && output.chosen)}
         />
       </div>
@@ -135,14 +139,14 @@ export function Steps({
 
   return (
     <div className="steps" aria-hidden="true">
-      <StepRow num="01" label={t('steps.modelLoaded')} done={showStatus && modelReady} />
+      <StepRow num="01" label={t("steps.modelLoaded")} done={showStatus && modelReady} />
       <StepRow
         num="02"
-        label={showStatus && output.chosen ? locationSetLabel : t('steps.locationChooseAtStart')}
+        label={showStatus && output.chosen ? locationSetLabel : t("steps.locationChooseAtStart")}
         done={showStatus && output.chosen}
         active={ready && !output.chosen}
       />
-      <StepRow num="03" label={t('steps.recording')} active={ready && output.chosen} />
+      <StepRow num="03" label={t("steps.recording")} active={ready && output.chosen} />
     </div>
   );
 }
@@ -163,7 +167,7 @@ function StepRow({
     <div className="step">
       {active ? <span className="step__marker" /> : <span className="step__num">{num}</span>}
       <span>{label}</span>
-      <span className="step__check">{done ? '✓' : ''}</span>
+      <span className="step__check">{done ? "✓" : ""}</span>
     </div>
   );
 }

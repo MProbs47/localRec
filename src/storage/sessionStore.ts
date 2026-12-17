@@ -28,7 +28,7 @@
 
 export interface SessionRecord {
   id: string;
-  status: 'active' | 'closed';
+  status: "active" | "closed";
   /** Last time this session's storage was known-durably-written to (see `flush()`/`heartbeat()`) — the crash-freshness signal, not a liveness ping. */
   heartbeatAt: number;
   /** Highest `seq` durably flushed for this session so far; `-1` means none yet. */
@@ -53,8 +53,8 @@ export const DEFAULT_MAX_BATCH_BYTES = 8 * 1024;
 export const DEFAULT_MAX_BATCH_INTERVAL_MS = 5000;
 
 const DB_VERSION = 1;
-const SESSIONS_STORE = 'sessions';
-const SEGMENTS_STORE = 'segments';
+const SESSIONS_STORE = "sessions";
+const SEGMENTS_STORE = "segments";
 
 // --- Narrow structural IndexedDB surface (see file header) ---------------
 
@@ -85,7 +85,7 @@ interface IDBTransactionLike {
 }
 
 interface IDBDatabaseLike {
-  transaction(storeNames: string[], mode: 'readonly' | 'readwrite'): IDBTransactionLike;
+  transaction(storeNames: string[], mode: "readonly" | "readwrite"): IDBTransactionLike;
   createObjectStore(name: string, options: { keyPath: string | string[] }): IDBObjectStoreLike;
   readonly objectStoreNames: IDBIndexNamesLike;
 }
@@ -114,7 +114,7 @@ function getIDBKeyRange(): IDBKeyRangeStaticLike {
 function promisifyRequest<T>(request: IDBRequestLike<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('sessionStore request failed'));
+    request.onerror = () => reject(request.error ?? new Error("sessionStore request failed"));
   });
 }
 
@@ -129,7 +129,7 @@ export interface SessionStoreOptions {
 }
 
 /** Default production database name. Tests should override via `SessionStoreOptions.dbName` to avoid cross-test state (fake-indexeddb's registry is shared per process). */
-export const DEFAULT_DB_NAME = 'meeting-recorder-sessions';
+export const DEFAULT_DB_NAME = "meeting-recorder-sessions";
 
 /**
  * An earlier app version persisted a `FileSystemDirectoryHandle` here; the
@@ -137,7 +137,7 @@ export const DEFAULT_DB_NAME = 'meeting-recorder-sessions';
  * have this database on disk. "Delete all recordings" must mean everything,
  * so `deleteAllSessions` cleans it up too.
  */
-const LEGACY_OUTPUT_HANDLE_DB_NAME = 'meeting-recorder-output-handle';
+const LEGACY_OUTPUT_HANDLE_DB_NAME = "meeting-recorder-output-handle";
 
 export class SessionStore {
   readonly #dbName: string;
@@ -166,15 +166,15 @@ export class SessionStore {
         request.onupgradeneeded = () => {
           const db = request.result;
           if (!db.objectStoreNames.contains(SESSIONS_STORE)) {
-            db.createObjectStore(SESSIONS_STORE, { keyPath: 'id' });
+            db.createObjectStore(SESSIONS_STORE, { keyPath: "id" });
           }
           if (!db.objectStoreNames.contains(SEGMENTS_STORE)) {
             // Compound primary key — the dedup mechanism, see file header.
-            db.createObjectStore(SEGMENTS_STORE, { keyPath: ['sessionId', 'seq'] });
+            db.createObjectStore(SEGMENTS_STORE, { keyPath: ["sessionId", "seq"] });
           }
         };
         request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error ?? new Error('sessionStore open failed'));
+        request.onerror = () => reject(request.error ?? new Error("sessionStore open failed"));
       });
     }
     return this.#dbPromise;
@@ -182,14 +182,20 @@ export class SessionStore {
 
   /** Creates a new session record with `status: 'active'` — the crash-candidate state until a matching `closeSession()`. */
   async createSession(id: string, now: number): Promise<void> {
-    await this.#putSession({ id, status: 'active', heartbeatAt: now, lastSegmentSeq: -1, createdAt: now });
+    await this.#putSession({
+      id,
+      status: "active",
+      heartbeatAt: now,
+      lastSegmentSeq: -1,
+      createdAt: now,
+    });
   }
 
   /** Clean stop: marks the session `status: 'closed'` so the next start's crash-candidate scan (`recovery.ts`) skips it. No-op if the session doesn't exist. */
   async closeSession(id: string, now: number): Promise<void> {
     const existing = await this.getSession(id);
     if (!existing) return;
-    await this.#putSession({ ...existing, status: 'closed', heartbeatAt: now });
+    await this.#putSession({ ...existing, status: "closed", heartbeatAt: now });
   }
 
   /**
@@ -206,22 +212,24 @@ export class SessionStore {
   async getSession(id: string): Promise<SessionRecord | undefined> {
     const db = await this.#open();
     this.#onTransaction?.();
-    const tx = db.transaction([SESSIONS_STORE], 'readonly');
-    const request = tx.objectStore(SESSIONS_STORE).get(id) as IDBRequestLike<SessionRecord | undefined>;
+    const tx = db.transaction([SESSIONS_STORE], "readonly");
+    const request = tx.objectStore(SESSIONS_STORE).get(id) as IDBRequestLike<
+      SessionRecord | undefined
+    >;
     return promisifyRequest(request);
   }
 
   /** All sessions with `status: 'active'` — the crash-candidate set `recovery.ts` scans on startup. */
   async listActiveSessions(): Promise<SessionRecord[]> {
     const all = await this.#getAllSessions();
-    return all.filter((session) => session.status === 'active');
+    return all.filter((session) => session.status === "active");
   }
 
   /** All segments for one session, ascending by `seq` (the compound-key ordering already sorts this way). */
   async listSegments(sessionId: string): Promise<SegmentRecord[]> {
     const db = await this.#open();
     this.#onTransaction?.();
-    const tx = db.transaction([SEGMENTS_STORE], 'readonly');
+    const tx = db.transaction([SEGMENTS_STORE], "readonly");
     const range = getIDBKeyRange().bound([sessionId, -Infinity], [sessionId, Infinity]);
     const request = tx.objectStore(SEGMENTS_STORE).getAll(range) as IDBRequestLike<SegmentRecord[]>;
     return promisifyRequest(request);
@@ -269,14 +277,15 @@ export class SessionStore {
       const maxSeqBySession = new Map<string, number>();
       for (const segment of batch) {
         const current = maxSeqBySession.get(segment.sessionId);
-        if (current === undefined || segment.seq > current) maxSeqBySession.set(segment.sessionId, segment.seq);
+        if (current === undefined || segment.seq > current)
+          maxSeqBySession.set(segment.sessionId, segment.seq);
       }
 
       const db = await this.#open();
       this.#onTransaction?.(); // exactly once per batch, regardless of batch size
 
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction([SEGMENTS_STORE, SESSIONS_STORE], 'readwrite');
+        const tx = db.transaction([SEGMENTS_STORE, SESSIONS_STORE], "readwrite");
         const segmentsStore = tx.objectStore(SEGMENTS_STORE);
         const sessionsStore = tx.objectStore(SESSIONS_STORE);
 
@@ -298,7 +307,7 @@ export class SessionStore {
         }
 
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error ?? new Error('sessionStore flush transaction failed'));
+        tx.onerror = () => reject(tx.error ?? new Error("sessionStore flush transaction failed"));
       });
     } catch (error) {
       // The write failed (quota, eviction, closed db). Re-queue the batch
@@ -326,11 +335,11 @@ export class SessionStore {
     const db = await this.#open();
     this.#onTransaction?.();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([SESSIONS_STORE, SEGMENTS_STORE], 'readwrite');
+      const tx = db.transaction([SESSIONS_STORE, SEGMENTS_STORE], "readwrite");
       tx.objectStore(SESSIONS_STORE).clear();
       tx.objectStore(SEGMENTS_STORE).clear();
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('sessionStore deleteAllSessions failed'));
+      tx.onerror = () => reject(tx.error ?? new Error("sessionStore deleteAllSessions failed"));
     });
 
     await this.#deleteLegacyOutputHandleDb();
@@ -342,18 +351,22 @@ export class SessionStore {
       await new Promise<void>((resolve, reject) => {
         const request = getIndexedDB().deleteDatabase(LEGACY_OUTPUT_HANDLE_DB_NAME);
         request.onsuccess = () => resolve();
-        request.onerror = () => reject(request.error ?? new Error('legacy output-handle db delete failed'));
+        request.onerror = () =>
+          reject(request.error ?? new Error("legacy output-handle db delete failed"));
       });
     } catch (error) {
       // eslint-disable-next-line no-console
-      console.warn('[storage] legacy output-handle db delete failed (best-effort, wipe still succeeds):', error);
+      console.warn(
+        "[storage] legacy output-handle db delete failed (best-effort, wipe still succeeds):",
+        error,
+      );
     }
   }
 
   async #getAllSessions(): Promise<SessionRecord[]> {
     const db = await this.#open();
     this.#onTransaction?.();
-    const tx = db.transaction([SESSIONS_STORE], 'readonly');
+    const tx = db.transaction([SESSIONS_STORE], "readonly");
     const request = tx.objectStore(SESSIONS_STORE).getAll() as IDBRequestLike<SessionRecord[]>;
     return promisifyRequest(request);
   }
@@ -362,10 +375,10 @@ export class SessionStore {
     const db = await this.#open();
     this.#onTransaction?.();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction([SESSIONS_STORE], 'readwrite');
+      const tx = db.transaction([SESSIONS_STORE], "readwrite");
       tx.objectStore(SESSIONS_STORE).put(record);
       tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error ?? new Error('sessionStore write transaction failed'));
+      tx.onerror = () => reject(tx.error ?? new Error("sessionStore write transaction failed"));
     });
   }
 }

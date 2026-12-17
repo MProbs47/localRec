@@ -13,7 +13,7 @@
   flex-direction: column;
   /* Notch above, home indicator below — the column doesn't stop at the glass edge. */
   padding: calc(20px + env(safe-area-inset-top, 0px)) 20px
-           calc(28px + env(safe-area-inset-bottom, 0px));
+    calc(28px + env(safe-area-inset-bottom, 0px));
   gap: 26px;
 }
 
@@ -21,7 +21,9 @@
    Its own inner spacing rather than four siblings sharing the column's 26px
    gap, since the hairline belongs to the wordmark (slightly more space above
    it than below, like on the device) — a shared gap can't express that. */
-.mobile__head { display: block; }
+.mobile__head {
+  display: block;
+}
 
 /* Own class rather than `.device__title`, so a future desktop tweak doesn't
    move this view too (and vice versa). */
@@ -33,7 +35,9 @@
   line-height: 0.92;
   font-size: clamp(44px, 15vw, 64px);
 }
-.mobile__rec { color: var(--signal); }
+.mobile__rec {
+  color: var(--signal);
+}
 
 .mobile__rule {
   height: var(--hairline);
@@ -51,7 +55,9 @@
   line-height: 1.3;
   font-size: 17px;
 }
-.mobile__lead + .mobile__lead { margin-top: 6px; }
+.mobile__lead + .mobile__lead {
+  margin-top: 6px;
+}
 
 /* ── The display: this view's signature — same double bezel as desktop
    (`--bezel`/`--mat`/`--radius-panel`) running the real `DemoLoop`, not a
@@ -120,5 +126,10 @@
   line-height: 1.45;
   color: var(--ink);
 }
-.mobile__fact:first-child { border-top: none; padding-top: 0; }
-.mobile__fact:last-child { padding-bottom: 0; }
+.mobile__fact:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+.mobile__fact:last-child {
+  padding-bottom: 0;
+}

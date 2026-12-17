@@ -11,11 +11,11 @@ export const ALLOWED_I18N_IMPORTERS = [
   // `t()` here labels a TRANSCRIPT GAP MARKER (the text inserted where a range
   // failed to decode) — transcript content, not UI copy. A structural
   // pre-existing exception, not a violation to "fix" by this ticket.
-  'src/session/postHocRun.ts',
+  "src/session/postHocRun.ts",
   // Legacy UI copy that still lives inside the engine layer. Its own future
   // worksite (moving it out is not in scope here); left in place and named,
   // not silently allowed.
-  'src/engine/engine.ts',
+  "src/engine/engine.ts",
 ] as const;
 
 /** One scanned file: a path relative to the repo root, POSIX separators, plus its text. */
@@ -37,7 +37,10 @@ const I18N_IMPORT_PATTERN =
 
 /** Every scanned file that imports from `../i18n`, sorted. */
 export function findI18nImporters(files: readonly ScannedI18nFile[]): string[] {
-  return files.filter((file) => I18N_IMPORT_PATTERN.test(file.text)).map((file) => file.path).sort();
+  return files
+    .filter((file) => I18N_IMPORT_PATTERN.test(file.text))
+    .map((file) => file.path)
+    .sort();
 }
 
 /**
@@ -48,10 +51,10 @@ export function findI18nImporters(files: readonly ScannedI18nFile[]): string[] {
 export function checkI18nBoundary(files: readonly ScannedI18nFile[]): string[] {
   const found = findI18nImporters(files);
   const expected = [...ALLOWED_I18N_IMPORTERS].sort();
-  if (found.join(',') === expected.join(',')) return [];
+  if (found.join(",") === expected.join(",")) return [];
   return [
     `src/session, src/engine and src/diagnostics import i18n in an unexpected set of files: expected ` +
-      `[${expected.join(', ')}], found [${found.join(', ')}]. A new import means UI copy leaked into a ` +
+      `[${expected.join(", ")}], found [${found.join(", ")}]. A new import means UI copy leaked into a ` +
       "layer that's supposed to speak only ProblemCode/context; a missing one means this allowlist is stale.",
   ];
 }

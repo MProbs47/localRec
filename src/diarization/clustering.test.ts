@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
   cosineDistance,
   clusterEmbeddings,
@@ -6,40 +6,40 @@ import {
   type ClusterDiagnostics,
   type ClusterOptions,
   type DurationGuardedClusterOptions,
-} from './clustering';
-import { DEFAULT_MIN_RELIABLE_DURATION_MS, DEFAULT_MIN_SPEAKER_SHARE } from './diarize';
-import { DEFAULT_CLUSTER_THRESHOLD } from '../session/diarizationRun';
+} from "./clustering";
+import { DEFAULT_MIN_RELIABLE_DURATION_MS, DEFAULT_MIN_SPEAKER_SHARE } from "./diarize";
+import { DEFAULT_CLUSTER_THRESHOLD } from "../session/diarizationRun";
 
 const v = (...xs: number[]) => new Float32Array(xs);
 
-describe('cosineDistance', () => {
-  it('is 0 for identical direction, 1 for orthogonal, 2 for opposite', () => {
+describe("cosineDistance", () => {
+  it("is 0 for identical direction, 1 for orthogonal, 2 for opposite", () => {
     expect(cosineDistance(v(1, 0), v(1, 0))).toBeCloseTo(0);
     expect(cosineDistance(v(1, 0), v(0, 1))).toBeCloseTo(1);
     expect(cosineDistance(v(1, 0), v(-1, 0))).toBeCloseTo(2);
   });
 
-  it('ignores magnitude (direction only)', () => {
+  it("ignores magnitude (direction only)", () => {
     expect(cosineDistance(v(2, 0), v(9, 0))).toBeCloseTo(0);
   });
 
-  it('treats a zero-norm vector as maximally ambiguous (distance 1, never NaN)', () => {
+  it("treats a zero-norm vector as maximally ambiguous (distance 1, never NaN)", () => {
     const d = cosineDistance(v(0, 0), v(1, 1));
     expect(Number.isNaN(d)).toBe(false);
     expect(d).toBe(1);
   });
 });
 
-describe('clusterEmbeddings', () => {
-  it('returns [] for empty input and [0] for a single embedding', () => {
-    expect(clusterEmbeddings([], { mode: 'auto', distanceThreshold: 0.5 })).toEqual([]);
-    expect(clusterEmbeddings([v(1, 0)], { mode: 'auto', distanceThreshold: 0.5 })).toEqual([0]);
+describe("clusterEmbeddings", () => {
+  it("returns [] for empty input and [0] for a single embedding", () => {
+    expect(clusterEmbeddings([], { mode: "auto", distanceThreshold: 0.5 })).toEqual([]);
+    expect(clusterEmbeddings([v(1, 0)], { mode: "auto", distanceThreshold: 0.5 })).toEqual([0]);
   });
 
-  it('groups two clearly separated speaker clusters (auto)', () => {
+  it("groups two clearly separated speaker clusters (auto)", () => {
     // Two tight groups around orthogonal directions.
     const embeddings = [v(1, 0.01), v(0.99, 0), v(0, 1), v(0.01, 0.99)];
-    const labels = clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: 0.5 });
+    const labels = clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: 0.5 });
     // First two share a label, last two share a different label.
     expect(labels[0]).toBe(labels[1]);
     expect(labels[2]).toBe(labels[3]);
@@ -48,41 +48,41 @@ describe('clusterEmbeddings', () => {
     expect(new Set(labels).size).toBe(2);
   });
 
-  it('labels by first appearance: first cluster is always 0', () => {
+  it("labels by first appearance: first cluster is always 0", () => {
     const embeddings = [v(0, 1), v(0.01, 0.99), v(1, 0), v(0.99, 0.01)];
-    const labels = clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: 0.5 });
+    const labels = clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: 0.5 });
     expect(labels[0]).toBe(0);
     // The first embedding that doesn't match cluster 0 becomes 1.
     expect(labels[2]).toBe(1);
   });
 
-  it('threshold controls the speaker count: tighter → more clusters', () => {
+  it("threshold controls the speaker count: tighter → more clusters", () => {
     const embeddings = [v(1, 0), v(0.7, 0.7), v(0, 1)];
-    const loose = clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: 0.9 });
-    const tight = clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: 0.1 });
+    const loose = clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: 0.9 });
+    const tight = clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: 0.1 });
     expect(new Set(loose).size).toBeLessThanOrEqual(new Set(tight).size);
     expect(new Set(tight).size).toBe(3);
   });
 
-  it('fixed-k mode yields exactly k clusters', () => {
+  it("fixed-k mode yields exactly k clusters", () => {
     const embeddings = [v(1, 0), v(0.9, 0.1), v(0, 1), v(0.1, 0.9), v(-1, 0)];
-    const labels = clusterEmbeddings(embeddings, { mode: 'fixed', k: 2 });
+    const labels = clusterEmbeddings(embeddings, { mode: "fixed", k: 2 });
     expect(new Set(labels).size).toBe(2);
   });
 
-  it('fixed-k clamps k to [1, n]', () => {
+  it("fixed-k clamps k to [1, n]", () => {
     const embeddings = [v(1, 0), v(0, 1)];
-    expect(new Set(clusterEmbeddings(embeddings, { mode: 'fixed', k: 99 })).size).toBe(2);
-    expect(new Set(clusterEmbeddings(embeddings, { mode: 'fixed', k: 0 })).size).toBe(1);
+    expect(new Set(clusterEmbeddings(embeddings, { mode: "fixed", k: 99 })).size).toBe(2);
+    expect(new Set(clusterEmbeddings(embeddings, { mode: "fixed", k: 0 })).size).toBe(1);
   });
 
-  it('a single speaker collapses to one cluster (auto)', () => {
+  it("a single speaker collapses to one cluster (auto)", () => {
     const embeddings = [v(1, 0), v(0.99, 0.02), v(0.98, 0.01)];
-    const options: ClusterOptions = { mode: 'auto', distanceThreshold: 0.3 };
+    const options: ClusterOptions = { mode: "auto", distanceThreshold: 0.3 };
     expect(new Set(clusterEmbeddings(embeddings, options)).size).toBe(1);
   });
 
-  it('minClusterSize absorbs small clusters into the nearest large one (pyannote-style singleton cleanup)', () => {
+  it("minClusterSize absorbs small clusters into the nearest large one (pyannote-style singleton cleanup)", () => {
     // Two large speakers (12 each) plus two outlier segments a tight threshold
     // leaves as their own clusters — the short-interjection failure mode.
     const A = Array.from({ length: 12 }, () => v(1, 0));
@@ -92,33 +92,41 @@ describe('clusterEmbeddings', () => {
     const embeddings = [...A, C, ...B, D]; // A:0-11, C:12, B:13-24, D:25
 
     // Without min_cluster_size: C and D survive as spurious singleton speakers.
-    const withoutMin = clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: 0.05 });
+    const withoutMin = clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: 0.05 });
     expect(new Set(withoutMin).size).toBeGreaterThan(2);
 
     // With min_cluster_size=12: the singletons fold into the nearest large
     // cluster by centroid distance → exactly two speakers.
-    const withMin = clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: 0.05, minClusterSize: 12 });
+    const withMin = clusterEmbeddings(embeddings, {
+      mode: "auto",
+      distanceThreshold: 0.05,
+      minClusterSize: 12,
+    });
     expect(new Set(withMin).size).toBe(2);
     expect(withMin[12]).toBe(withMin[0]); // C absorbed into A
     expect(withMin[25]).toBe(withMin[13]); // D absorbed into B
   });
 
-  it('minClusterSize is a no-op when no cluster reaches the size (nothing to absorb into)', () => {
+  it("minClusterSize is a no-op when no cluster reaches the size (nothing to absorb into)", () => {
     const embeddings = [v(1, 0), v(0, 1), v(-1, 0)];
-    const labels = clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: 0.05, minClusterSize: 12 });
+    const labels = clusterEmbeddings(embeddings, {
+      mode: "auto",
+      distanceThreshold: 0.05,
+      minClusterSize: 12,
+    });
     expect(new Set(labels).size).toBe(3); // all small, no large cluster → unchanged
   });
 });
 
-describe('clusterWithDurationGuard', () => {
-  it('only the long segments define speakers; short noisy segments attach to the nearest instead of forming their own', () => {
+describe("clusterWithDurationGuard", () => {
+  it("only the long segments define speakers; short noisy segments attach to the nearest instead of forming their own", () => {
     // 6 reliable (2 s) segments cleanly split A/B, plus 2 short (100 ms) outliers.
     const A = v(1, 0);
     const B = v(0, 1);
     const embeddings = [A, A, A, B, B, B, v(0.9, 0.1), v(0.1, 0.9)];
     const durationsMs = [2000, 2000, 2000, 2000, 2000, 2000, 100, 100];
     const labels = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: 0.5 },
+      clustering: { mode: "auto", distanceThreshold: 0.5 },
       minReliableDurationMs: 1000,
     });
     // The two short outliers did NOT create a third speaker.
@@ -127,31 +135,36 @@ describe('clusterWithDurationGuard', () => {
     expect(labels[7]).toBe(labels[3]); // short [0.1,0.9] → B's speaker
   });
 
-  it('the speaker count comes from the reliable segments only — many short outliers cannot inflate it', () => {
+  it("the speaker count comes from the reliable segments only — many short outliers cannot inflate it", () => {
     const long = Array.from({ length: 8 }, (_, i) => (i < 4 ? v(1, 0) : v(0, 1))); // 4×A, 4×B
     // 20 short outliers scattered around — with plain clustering these would explode the count.
     const short = Array.from({ length: 20 }, (_, i) => v(1, 0.3 + i * 0.03));
     const embeddings = [...long, ...short];
     const durationsMs = [...long.map(() => 2000), ...short.map(() => 120)];
     const labels = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: 0.5 },
+      clustering: { mode: "auto", distanceThreshold: 0.5 },
       minReliableDurationMs: 1000,
     });
     expect(new Set(labels).size).toBe(2);
   });
 
-  it('falls back to clustering everything when there are fewer than 2 reliable segments', () => {
+  it("falls back to clustering everything when there are fewer than 2 reliable segments", () => {
     const embeddings = [v(1, 0), v(0, 1)];
     const durationsMs = [100, 100]; // both too short → no reliable set → fallback
     const labels = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: 0.5 },
+      clustering: { mode: "auto", distanceThreshold: 0.5 },
       minReliableDurationMs: 1000,
     });
     expect(new Set(labels).size).toBe(2); // fallback clusters both (orthogonal → 2 speakers)
   });
 
-  it('returns [] for empty input', () => {
-    expect(clusterWithDurationGuard([], [], { clustering: { mode: 'auto', distanceThreshold: 0.5 }, minReliableDurationMs: 1000 })).toEqual([]);
+  it("returns [] for empty input", () => {
+    expect(
+      clusterWithDurationGuard([], [], {
+        clustering: { mode: "auto", distanceThreshold: 0.5 },
+        minReliableDurationMs: 1000,
+      }),
+    ).toEqual([]);
   });
 
   /**
@@ -164,14 +177,14 @@ describe('clusterWithDurationGuard', () => {
    * defaults (`runDiarization`'s threshold + `diarize`'s reliability gate) on
    * exactly that lopsided population.
    */
-  it('keeps a minority speaker with few reliable segments (production defaults, no min_cluster_size)', () => {
+  it("keeps a minority speaker with few reliable segments (production defaults, no min_cluster_size)", () => {
     // Two clearly separated directions: 15 turns for the dominant speaker, 8 for the other.
     const dominant = Array.from({ length: 15 }, (_, i) => v(1, 0.02 * (i % 3)));
     const minority = Array.from({ length: 8 }, (_, i) => v(0.02 * (i % 3), 1));
     const embeddings = [...dominant, ...minority];
     const durationsMs = embeddings.map(() => 3000); // all reliable
     const labels = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
+      clustering: { mode: "auto", distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
     });
     expect(new Set(labels).size).toBe(2);
@@ -179,7 +192,11 @@ describe('clusterWithDurationGuard', () => {
     // And this is what used to happen — kept as the explicit contrast, so the
     // reason the knob is off in production stays visible.
     const collapsed = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD, minClusterSize: 12 },
+      clustering: {
+        mode: "auto",
+        distanceThreshold: DEFAULT_CLUSTER_THRESHOLD,
+        minClusterSize: 12,
+      },
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
     });
     expect(new Set(collapsed).size).toBe(1);
@@ -191,7 +208,7 @@ describe('clusterWithDurationGuard', () => {
  * hardware test 01's second run found 3 speakers for 2 people (the opposite
  * failure of the collapse above). See `DEFAULT_MIN_SPEAKER_SHARE`.
  */
-describe('clusterWithDurationGuard: minSpeakerShare', () => {
+describe("clusterWithDurationGuard: minSpeakerShare", () => {
   // Three directions, but the third holds only ~4 % of the speech time.
   const dominant = Array.from({ length: 10 }, (_, i) => v(1, 0.02 * (i % 3), 0));
   const second = Array.from({ length: 6 }, (_, i) => v(0.02 * (i % 3), 1, 0));
@@ -199,23 +216,23 @@ describe('clusterWithDurationGuard: minSpeakerShare', () => {
   const embeddings = [...dominant, ...second, ...artifact];
   const durationsMs = [...dominant.map(() => 6000), ...second.map(() => 5000), 2000];
 
-  it('folds a speaker holding less than the share into its nearest neighbour', () => {
+  it("folds a speaker holding less than the share into its nearest neighbour", () => {
     const labels = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
+      clustering: { mode: "auto", distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
       minSpeakerShare: DEFAULT_MIN_SPEAKER_SHARE,
     });
     expect(new Set(labels).size).toBe(2); // the 2 real voices; the artifact joins one
   });
 
-  it('keeps a real minority speaker that clears the share', () => {
+  it("keeps a real minority speaker that clears the share", () => {
     // Same shapes, but the third voice now holds ~25 % of the speech.
     const realThird = Array.from({ length: 5 }, (_, i) => v(0, 0.02 * (i % 3), 1));
     const labels = clusterWithDurationGuard(
       [...dominant, ...second, ...realThird],
       [...dominant.map(() => 6000), ...second.map(() => 5000), ...realThird.map(() => 6000)],
       {
-        clustering: { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
+        clustering: { mode: "auto", distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
         minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
         minSpeakerShare: DEFAULT_MIN_SPEAKER_SHARE,
       },
@@ -223,25 +240,25 @@ describe('clusterWithDurationGuard: minSpeakerShare', () => {
     expect(new Set(labels).size).toBe(3);
   });
 
-  it('never collapses everything when no cluster clears the share (all equally quiet)', () => {
+  it("never collapses everything when no cluster clears the share (all equally quiet)", () => {
     const labels = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
+      clustering: { mode: "auto", distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
       minSpeakerShare: 0.99, // nothing can clear this
     });
     expect(new Set(labels).size).toBe(3); // unchanged rather than arbitrarily merged
   });
 
-  it('is a no-op when omitted (opt-in)', () => {
+  it("is a no-op when omitted (opt-in)", () => {
     const labels = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
+      clustering: { mode: "auto", distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
     });
     expect(new Set(labels).size).toBe(3);
   });
 });
 
-describe('clusterWithDurationGuard: knownSpeakerCount', () => {
+describe("clusterWithDurationGuard: knownSpeakerCount", () => {
   const guard = (
     embeddings: Float32Array[],
     durationsMs: number[],
@@ -249,13 +266,13 @@ describe('clusterWithDurationGuard: knownSpeakerCount', () => {
     distanceThreshold = DEFAULT_CLUSTER_THRESHOLD,
   ) =>
     clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold },
+      clustering: { mode: "auto", distanceThreshold },
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
       minSpeakerShare: DEFAULT_MIN_SPEAKER_SHARE,
       knownSpeakerCount,
     });
 
-  it('overrides the share floor: a quiet real speaker survives when the user said 2', () => {
+  it("overrides the share floor: a quiet real speaker survives when the user said 2", () => {
     // Hardware round 4's shape: second voice holds ~7 % — the floor alone folds it.
     const loud = Array.from({ length: 10 }, (_, i) => v(1, 0.02 * (i % 3), 0));
     const quiet = Array.from({ length: 2 }, (_, i) => v(0.02 * (i % 3), 1, 0));
@@ -265,7 +282,7 @@ describe('clusterWithDurationGuard: knownSpeakerCount', () => {
     expect(new Set(guard(embeddings, durationsMs, 2)).size).toBe(2); // user knows better
   });
 
-  it('folds by speech time, not merge distance: k=2 keeps the two voices and folds the artifact (the fixed-k trap)', () => {
+  it("folds by speech time, not merge distance: k=2 keeps the two voices and folds the artifact (the fixed-k trap)", () => {
     // Two real voices closer to EACH OTHER (orthogonal, d=1) than either is to
     // a far-off artifact cluster (opposite-ish hemisphere, d≈1.5+). Plain
     // agglomerative-to-k merges the closest pair first — the two voices — and
@@ -274,9 +291,13 @@ describe('clusterWithDurationGuard: knownSpeakerCount', () => {
     const voiceB = Array.from({ length: 5 }, (_, i) => v(0.02 * (i % 2), 1, 0));
     const artifact = Array.from({ length: 2 }, () => v(-0.6, -1, 0));
     const embeddings = [...voiceA, ...voiceB, ...artifact];
-    const durationsMs = [...voiceA.map(() => 20000), ...voiceB.map(() => 15000), ...artifact.map(() => 2000)];
+    const durationsMs = [
+      ...voiceA.map(() => 20000),
+      ...voiceB.map(() => 15000),
+      ...artifact.map(() => 2000),
+    ];
 
-    const trap = clusterEmbeddings(embeddings, { mode: 'fixed', k: 2 });
+    const trap = clusterEmbeddings(embeddings, { mode: "fixed", k: 2 });
     expect(trap[0]).toBe(trap[voiceA.length]); // the trap is real: fixed-k merges A+B
 
     const labels = guard(embeddings, durationsMs, 2, 0.45); // threshold separates A/B/artifact
@@ -285,7 +306,7 @@ describe('clusterWithDurationGuard: knownSpeakerCount', () => {
     expect(labels[voiceA.length + voiceB.length]).toBe(labels[0]); // artifact folded into its nearest voice (A)
   });
 
-  it('re-cuts at lower thresholds when the default cut under-counts (round 5: merge cliff)', () => {
+  it("re-cuts at lower thresholds when the default cut under-counts (round 5: merge cliff)", () => {
     // Two voices whose average distance sits just UNDER the threshold — the
     // auto cut merges them, but the user said 2 and a lower cut separates them.
     const voiceA = Array.from({ length: 6 }, (_, i) => v(1, 0.28 + 0.01 * (i % 2), 0));
@@ -296,7 +317,7 @@ describe('clusterWithDurationGuard: knownSpeakerCount', () => {
     expect(new Set(guard(embeddings, durationsMs, 2, 0.5)).size).toBe(2); // re-cut finds them
   });
 
-  it('never fabricates: identical voices stay one speaker even when the user says 3', () => {
+  it("never fabricates: identical voices stay one speaker even when the user says 3", () => {
     const embeddings = Array.from({ length: 8 }, () => v(1, 0.1, 0));
     const durationsMs = embeddings.map(() => 10000);
     expect(new Set(guard(embeddings, durationsMs, 3)).size).toBe(1);
@@ -310,25 +331,25 @@ describe('clusterWithDurationGuard: knownSpeakerCount', () => {
  * them to centroid 0 — an arbitrary speaker presented as a determination. They
  * inherit their temporal neighbour's speaker instead.
  */
-describe('clusterWithDurationGuard: segments with no embedding signal (R10)', () => {
+describe("clusterWithDurationGuard: segments with no embedding signal (R10)", () => {
   const A = v(1, 0);
   const B = v(0, 1);
   const zero = v(0, 0);
 
   const guard = (embeddings: Float32Array[], durationsMs: number[]) =>
     clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: 0.5 },
+      clustering: { mode: "auto", distanceThreshold: 0.5 },
       minReliableDurationMs: 1000,
     });
 
-  it('does not hand a zero embedding to speaker 0 by tie-break', () => {
+  it("does not hand a zero embedding to speaker 0 by tie-break", () => {
     // A speaks first (→ label 0), then B; the fragment sits inside B's stretch.
     const labels = guard([A, A, A, B, B, B, zero], [2000, 2000, 2000, 2000, 2000, 2000, 20]);
     expect(labels[0]).toBe(0); // A is speaker 0 — so 0 is what the tie-break used to produce
     expect(labels[6]).not.toBe(labels[0]);
   });
 
-  it('inherits the speaker of the temporally nearest segment that has signal', () => {
+  it("inherits the speaker of the temporally nearest segment that has signal", () => {
     const trailing = guard([A, A, A, B, B, B, zero], [2000, 2000, 2000, 2000, 2000, 2000, 20]);
     expect(trailing[6]).toBe(trailing[5]);
 
@@ -341,7 +362,7 @@ describe('clusterWithDurationGuard: segments with no embedding signal (R10)', ()
     expect(between[3]).toBe(between[2]);
   });
 
-  it('several zero embeddings do not collapse into one speaker', () => {
+  it("several zero embeddings do not collapse into one speaker", () => {
     const labels = guard(
       [A, A, A, zero, B, B, B, zero],
       [2000, 2000, 2000, 20, 2000, 2000, 2000, 20],
@@ -352,7 +373,7 @@ describe('clusterWithDurationGuard: segments with no embedding signal (R10)', ()
     expect(labels[3]).not.toBe(labels[7]);
   });
 
-  it('a run without a single zero embedding is labelled exactly as before', () => {
+  it("a run without a single zero embedding is labelled exactly as before", () => {
     // Characterization lock: the fixture from the duration-guard suite above,
     // with the labels the pre-change implementation produced.
     const labels = guard(
@@ -362,7 +383,7 @@ describe('clusterWithDurationGuard: segments with no embedding signal (R10)', ()
     expect(labels).toEqual([0, 0, 0, 1, 1, 1, 0, 1]);
   });
 
-  it('falls back to one speaker when nothing anywhere carries signal', () => {
+  it("falls back to one speaker when nothing anywhere carries signal", () => {
     const labels = guard([zero, zero, zero], [20, 20, 20]);
     expect(labels).toEqual([0, 0, 0]);
   });
@@ -376,11 +397,11 @@ describe('clusterWithDurationGuard: segments with no embedding signal (R10)', ()
  * the implementation that preceded the change, across cuts deep enough that the
  * merge ORDER (and its strict-`<` tie-break) decides the outcome.
  */
-describe('clusterEmbeddings: bounded cost at long-recording scale', () => {
+describe("clusterEmbeddings: bounded cost at long-recording scale", () => {
   /** Deterministic generator, so the fixture is reproducible rather than random. */
   const lcg = (seed: number) => {
     let s = seed >>> 0;
-    return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
   };
 
   /** `count` embeddings leaning on `axis`, with enough noise that the groups genuinely overlap. */
@@ -397,46 +418,139 @@ describe('clusterEmbeddings: bounded cost at long-recording scale', () => {
   const twoTight = [v(1, 0.01), v(0.99, 0), v(0, 1), v(0.01, 0.99)];
   const chain = [v(1, 0), v(0.7, 0.7), v(0, 1)];
   const small = [v(1, 0, 0), v(0.99, 0.01, 0), v(0.98, 0, 0.01), v(0, 1, 0), v(0, 0, 1)];
-  const messy = [...spread(9, 4, 0, 1), ...spread(7, 4, 1, 2), ...spread(5, 4, 2, 3), ...spread(3, 4, 3, 4)];
+  const messy = [
+    ...spread(9, 4, 0, 1),
+    ...spread(7, 4, 1, 2),
+    ...spread(5, 4, 2, 3),
+    ...spread(3, 4, 3, 4),
+  ];
   const messyDurations = messy.map((_, i) => (i % 4 === 0 ? 400 : 2500));
 
   const guard = (options: Partial<DurationGuardedClusterOptions>) =>
     clusterWithDurationGuard(messy, messyDurations, {
-      clustering: { mode: 'auto', distanceThreshold: 0.35 },
+      clustering: { mode: "auto", distanceThreshold: 0.35 },
       minReliableDurationMs: 1500,
       ...options,
     });
 
   const cases: [string, number[], () => number[]][] = [
-    ['two tight groups, auto', [0, 0, 1, 1], () => clusterEmbeddings(twoTight, { mode: 'auto', distanceThreshold: 0.5 })],
-    ['two tight groups, k=1', [0, 0, 0, 0], () => clusterEmbeddings(twoTight, { mode: 'fixed', k: 1 })],
-    ['two tight groups, k=3', [0, 0, 1, 2], () => clusterEmbeddings(twoTight, { mode: 'fixed', k: 3 })],
-    ['chain, loose threshold', [0, 0, 0], () => clusterEmbeddings(chain, { mode: 'auto', distanceThreshold: 0.9 })],
-    ['chain, tight threshold', [0, 1, 2], () => clusterEmbeddings(chain, { mode: 'auto', distanceThreshold: 0.2 })],
-    ['minClusterSize absorption', [0, 0, 0, 0, 0], () => clusterEmbeddings(small, { mode: 'auto', distanceThreshold: 0.5, minClusterSize: 2 })],
-    ['minClusterSize off', [0, 0, 0, 1, 2], () => clusterEmbeddings(small, { mode: 'auto', distanceThreshold: 0.5 })],
+    [
+      "two tight groups, auto",
+      [0, 0, 1, 1],
+      () => clusterEmbeddings(twoTight, { mode: "auto", distanceThreshold: 0.5 }),
+    ],
+    [
+      "two tight groups, k=1",
+      [0, 0, 0, 0],
+      () => clusterEmbeddings(twoTight, { mode: "fixed", k: 1 }),
+    ],
+    [
+      "two tight groups, k=3",
+      [0, 0, 1, 2],
+      () => clusterEmbeddings(twoTight, { mode: "fixed", k: 3 }),
+    ],
+    [
+      "chain, loose threshold",
+      [0, 0, 0],
+      () => clusterEmbeddings(chain, { mode: "auto", distanceThreshold: 0.9 }),
+    ],
+    [
+      "chain, tight threshold",
+      [0, 1, 2],
+      () => clusterEmbeddings(chain, { mode: "auto", distanceThreshold: 0.2 }),
+    ],
+    [
+      "minClusterSize absorption",
+      [0, 0, 0, 0, 0],
+      () => clusterEmbeddings(small, { mode: "auto", distanceThreshold: 0.5, minClusterSize: 2 }),
+    ],
+    [
+      "minClusterSize off",
+      [0, 0, 0, 1, 2],
+      () => clusterEmbeddings(small, { mode: "auto", distanceThreshold: 0.5 }),
+    ],
     // The overlapping population, cut at every depth from "barely merged" to
     // "everything is one speaker" — this is where merge order actually decides.
-    ['messy, threshold 0.08', [0, 1, 0, 1, 2, 1, 0, 0, 1, 3, 3, 3, 3, 4, 5, 3, 6, 7, 6, 7, 7, 8, 8, 8], () => clusterEmbeddings(messy, { mode: 'auto', distanceThreshold: 0.08 })],
-    ['messy, threshold 0.12', [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3], () => clusterEmbeddings(messy, { mode: 'auto', distanceThreshold: 0.12 })],
-    ['messy, threshold 0.35', [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3], () => clusterEmbeddings(messy, { mode: 'auto', distanceThreshold: 0.35 })],
-    ['messy, threshold 0.6 (all one)', new Array(24).fill(0), () => clusterEmbeddings(messy, { mode: 'auto', distanceThreshold: 0.6 })],
-    ['messy, k=2', [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], () => clusterEmbeddings(messy, { mode: 'fixed', k: 2 })],
-    ['messy, k=3', [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0, 0], () => clusterEmbeddings(messy, { mode: 'fixed', k: 3 })],
-    ['messy, k=5', [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 3, 2, 3, 3, 4, 4, 4], () => clusterEmbeddings(messy, { mode: 'fixed', k: 5 })],
-    ['messy, k=8', [0, 1, 0, 1, 2, 1, 0, 0, 1, 3, 3, 3, 3, 3, 4, 3, 5, 6, 5, 6, 6, 7, 7, 7], () => clusterEmbeddings(messy, { mode: 'fixed', k: 8 })],
-    ['messy, k=12', [0, 1, 0, 2, 3, 1, 0, 0, 2, 4, 4, 4, 4, 5, 6, 4, 7, 8, 7, 9, 9, 10, 11, 11], () => clusterEmbeddings(messy, { mode: 'fixed', k: 12 })],
-    ['messy, k=18', [0, 1, 0, 2, 3, 1, 4, 0, 2, 5, 6, 7, 8, 9, 10, 5, 11, 12, 11, 13, 14, 15, 16, 17], () => clusterEmbeddings(messy, { mode: 'fixed', k: 18 })],
-    ['messy, minClusterSize 6', [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], () => clusterEmbeddings(messy, { mode: 'auto', distanceThreshold: 0.35, minClusterSize: 6 })],
+    [
+      "messy, threshold 0.08",
+      [0, 1, 0, 1, 2, 1, 0, 0, 1, 3, 3, 3, 3, 4, 5, 3, 6, 7, 6, 7, 7, 8, 8, 8],
+      () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.08 }),
+    ],
+    [
+      "messy, threshold 0.12",
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+      () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.12 }),
+    ],
+    [
+      "messy, threshold 0.35",
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+      () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.35 }),
+    ],
+    [
+      "messy, threshold 0.6 (all one)",
+      new Array(24).fill(0),
+      () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.6 }),
+    ],
+    [
+      "messy, k=2",
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+      () => clusterEmbeddings(messy, { mode: "fixed", k: 2 }),
+    ],
+    [
+      "messy, k=3",
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 0, 0, 0],
+      () => clusterEmbeddings(messy, { mode: "fixed", k: 3 }),
+    ],
+    [
+      "messy, k=5",
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 3, 2, 3, 3, 4, 4, 4],
+      () => clusterEmbeddings(messy, { mode: "fixed", k: 5 }),
+    ],
+    [
+      "messy, k=8",
+      [0, 1, 0, 1, 2, 1, 0, 0, 1, 3, 3, 3, 3, 3, 4, 3, 5, 6, 5, 6, 6, 7, 7, 7],
+      () => clusterEmbeddings(messy, { mode: "fixed", k: 8 }),
+    ],
+    [
+      "messy, k=12",
+      [0, 1, 0, 2, 3, 1, 0, 0, 2, 4, 4, 4, 4, 5, 6, 4, 7, 8, 7, 9, 9, 10, 11, 11],
+      () => clusterEmbeddings(messy, { mode: "fixed", k: 12 }),
+    ],
+    [
+      "messy, k=18",
+      [0, 1, 0, 2, 3, 1, 4, 0, 2, 5, 6, 7, 8, 9, 10, 5, 11, 12, 11, 13, 14, 15, 16, 17],
+      () => clusterEmbeddings(messy, { mode: "fixed", k: 18 }),
+    ],
+    [
+      "messy, minClusterSize 6",
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+      () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.35, minClusterSize: 6 }),
+    ],
     // The second clustering path (`clusterWithDurationGuard`'s reliable subset)
     // runs on the same primitive, so it is locked here too.
-    ['guarded, defaults', [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3], () => guard({})],
-    ['guarded, share floor', [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3], () => guard({ minSpeakerShare: 0.1 })],
-    ['guarded, known count 2', [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0], () => guard({ knownSpeakerCount: 2 })],
-    ['guarded, known count 5', [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3], () => guard({ knownSpeakerCount: 5 })],
+    [
+      "guarded, defaults",
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+      () => guard({}),
+    ],
+    [
+      "guarded, share floor",
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+      () => guard({ minSpeakerShare: 0.1 }),
+    ],
+    [
+      "guarded, known count 2",
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
+      () => guard({ knownSpeakerCount: 2 }),
+    ],
+    [
+      "guarded, known count 5",
+      [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3, 3, 3],
+      () => guard({ knownSpeakerCount: 5 }),
+    ],
   ];
 
-  it.each(cases)('reproduces the pre-change labels: %s', (_name, expected, run) => {
+  it.each(cases)("reproduces the pre-change labels: %s", (_name, expected, run) => {
     expect(run()).toEqual(expected);
   });
 
@@ -447,8 +561,9 @@ describe('clusterEmbeddings: bounded cost at long-recording scale', () => {
    * between the two merged clusters must equal the plain average over all four
    * cross pairs — that equality IS the exactness claim.
    */
-  it('merges by the exact average-linkage distance, not an approximation', () => {
-    const deg = (d: number) => new Float32Array([Math.cos((d * Math.PI) / 180), Math.sin((d * Math.PI) / 180)]);
+  it("merges by the exact average-linkage distance, not an approximation", () => {
+    const deg = (d: number) =>
+      new Float32Array([Math.cos((d * Math.PI) / 180), Math.sin((d * Math.PI) / 180)]);
     const embeddings = [deg(0), deg(10), deg(70), deg(80)];
     const dist = (a: number, b: number) => 1 - Math.cos(((b - a) * Math.PI) / 180);
 
@@ -459,11 +574,17 @@ describe('clusterEmbeddings: bounded cost at long-recording scale', () => {
     expect(expected).toBeCloseTo(0.6606, 4);
 
     // k=2 gives the two tight pairs.
-    expect(clusterEmbeddings(embeddings, { mode: 'fixed', k: 2 })).toEqual([0, 0, 1, 1]);
+    expect(clusterEmbeddings(embeddings, { mode: "fixed", k: 2 })).toEqual([0, 0, 1, 1]);
     // And the threshold at which they would merge is exactly that average: just
     // below it they stay apart, just above it they become one.
-    expect(new Set(clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: expected - 0.001 })).size).toBe(2);
-    expect(new Set(clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: expected + 0.001 })).size).toBe(1);
+    expect(
+      new Set(clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: expected - 0.001 }))
+        .size,
+    ).toBe(2);
+    expect(
+      new Set(clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: expected + 0.001 }))
+        .size,
+    ).toBe(1);
   });
 
   /**
@@ -488,8 +609,9 @@ describe('clusterEmbeddings: bounded cost at long-recording scale', () => {
    * distances, `(d1+d2)/2`) lands ≈0.0497 away — far outside float32 noise —
    * which is exactly the arithmetic bias the review introduced.
    */
-  it('pins the Lance-Williams size weighting for a merge between clusters of UNEQUAL size', () => {
-    const deg = (d: number) => new Float32Array([Math.cos((d * Math.PI) / 180), Math.sin((d * Math.PI) / 180)]);
+  it("pins the Lance-Williams size weighting for a merge between clusters of UNEQUAL size", () => {
+    const deg = (d: number) =>
+      new Float32Array([Math.cos((d * Math.PI) / 180), Math.sin((d * Math.PI) / 180)]);
     const dist = (a: number, b: number) => 1 - Math.cos(((b - a) * Math.PI) / 180);
     const embeddings = [deg(0), deg(5), deg(20), deg(90)];
 
@@ -523,8 +645,14 @@ describe('clusterEmbeddings: bounded cost at long-recording scale', () => {
     // No accessor exposes the intermediate distance, so — exactly like the
     // test above — pin it via the threshold at which {0°,5°,20°} and 90° do
     // and do not merge.
-    expect(new Set(clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: expected - 0.001 })).size).toBe(2);
-    expect(new Set(clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: expected + 0.001 })).size).toBe(1);
+    expect(
+      new Set(clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: expected - 0.001 }))
+        .size,
+    ).toBe(2);
+    expect(
+      new Set(clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: expected + 0.001 }))
+        .size,
+    ).toBe(1);
   });
 
   /**
@@ -532,7 +660,7 @@ describe('clusterEmbeddings: bounded cost at long-recording scale', () => {
    * matrix, not one per row. Asserted structurally — a wall-clock figure would
    * only measure the machine that happened to run the suite.
    */
-  it('allocates the distance matrix once, as a single n² buffer', () => {
+  it("allocates the distance matrix once, as a single n² buffer", () => {
     const n = 1200;
     const embeddings = [...spread(n / 2, 8, 0, 11), ...spread(n / 2, 8, 1, 12)];
 
@@ -546,7 +674,7 @@ describe('clusterEmbeddings: bounded cost at long-recording scale', () => {
     }
     globalThis.Float32Array = Recording as unknown as typeof Float32Array;
     try {
-      clusterEmbeddings(embeddings, { mode: 'auto', distanceThreshold: 0.35 });
+      clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: 0.35 });
     } finally {
       globalThis.Float32Array = RealFloat32Array;
     }
@@ -557,16 +685,18 @@ describe('clusterEmbeddings: bounded cost at long-recording scale', () => {
     expect(large).toEqual([n * n]);
   });
 
-  it('still handles the degenerate populations', () => {
-    expect(clusterEmbeddings([], { mode: 'auto', distanceThreshold: 0.5 })).toEqual([]);
-    expect(clusterEmbeddings([v(1, 0)], { mode: 'auto', distanceThreshold: 0.5 })).toEqual([0]);
+  it("still handles the degenerate populations", () => {
+    expect(clusterEmbeddings([], { mode: "auto", distanceThreshold: 0.5 })).toEqual([]);
+    expect(clusterEmbeddings([v(1, 0)], { mode: "auto", distanceThreshold: 0.5 })).toEqual([0]);
     // Two identical embeddings: distance 0, so they merge at any threshold.
-    expect(clusterEmbeddings([v(1, 0), v(1, 0)], { mode: 'auto', distanceThreshold: 0.0001 })).toEqual([0, 0]);
-    expect(clusterEmbeddings([v(1, 0), v(1, 0)], { mode: 'fixed', k: 2 })).toEqual([0, 1]);
+    expect(
+      clusterEmbeddings([v(1, 0), v(1, 0)], { mode: "auto", distanceThreshold: 0.0001 }),
+    ).toEqual([0, 0]);
+    expect(clusterEmbeddings([v(1, 0), v(1, 0)], { mode: "fixed", k: 2 })).toEqual([0, 1]);
   });
 });
 
-describe('clusterWithDurationGuard: onDiagnostics', () => {
+describe("clusterWithDurationGuard: onDiagnostics", () => {
   // Two voices the share floor then collapses into one — the exact shape
   // hardware round 3 produced, so the diagnostics are asserted against a case
   // whose answer we know.
@@ -578,7 +708,7 @@ describe('clusterWithDurationGuard: onDiagnostics', () => {
   const run = (minSpeakerShare?: number) => {
     let info: ClusterDiagnostics | undefined;
     clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
+      clustering: { mode: "auto", distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
       minSpeakerShare,
       onDiagnostics: (i) => (info = i),
@@ -586,7 +716,7 @@ describe('clusterWithDurationGuard: onDiagnostics', () => {
     return info!;
   };
 
-  it('reports the population and both sides of the share floor', () => {
+  it("reports the population and both sides of the share floor", () => {
     const info = run(DEFAULT_MIN_SPEAKER_SHARE);
     expect(info.segments).toBe(12);
     expect(info.reliable).toBe(12);
@@ -596,14 +726,14 @@ describe('clusterWithDurationGuard: onDiagnostics', () => {
     expect(info.keptDurationsMs).toEqual([316000]);
   });
 
-  it('is never called when no observer is passed, and never changes the result', () => {
+  it("is never called when no observer is passed, and never changes the result", () => {
     const withObserver = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
+      clustering: { mode: "auto", distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
       onDiagnostics: () => {},
     });
     const without = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
+      clustering: { mode: "auto", distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
     });
     expect(withObserver).toEqual(without);

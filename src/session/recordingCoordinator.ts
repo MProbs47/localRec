@@ -10,12 +10,12 @@
  * Vitest — they are injected, so lifecycle logic is tested with fakes while
  * the hardware edges stay a manual milestone.
  */
-import type { FileSink } from '../output/fileSink';
-import { TxtWriter } from '../output/txtWriter';
-import { SrtWriter } from '../output/srtWriter';
-import { AudioWriter } from '../output/audioWriter';
-import type { SessionStore } from '../storage/sessionStore';
-import type { WakeLockController } from '../runtime/wakeLock';
+import type { FileSink } from "../output/fileSink";
+import { TxtWriter } from "../output/txtWriter";
+import { SrtWriter } from "../output/srtWriter";
+import { AudioWriter } from "../output/audioWriter";
+import type { SessionStore } from "../storage/sessionStore";
+import type { WakeLockController } from "../runtime/wakeLock";
 
 /** One finalized transcript segment (the worker's `final` message) — matches `SegmentRecord` minus the store-owned `sessionId`/`seq`. */
 export interface FinalSegment {
@@ -56,11 +56,11 @@ export interface RecordingCoordinatorDeps {
    * The coordinator keeps going either way: a refused write must not end an
    * otherwise-fine recording.
    */
-  onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void;
+  onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
 }
 
 export const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
-const DEFAULT_BASE_NAME = 'transkript';
+const DEFAULT_BASE_NAME = "transkript";
 
 /**
  * The Recording Session's explicit lifecycle. `start()` is only legal from
@@ -68,7 +68,7 @@ const DEFAULT_BASE_NAME = 'transkript';
  * synchronously before the first `await` so a re-entrant call can't slip
  * through the gap. A failed start rolls back to `idle`.
  */
-export type RecordingPhase = 'idle' | 'starting' | 'active' | 'stopping' | 'stopped';
+export type RecordingPhase = "idle" | "starting" | "active" | "stopping" | "stopped";
 
 export class RecordingCoordinator {
   readonly #deps: RecordingCoordinatorDeps;
@@ -97,7 +97,7 @@ export class RecordingCoordinator {
   #sink: FileSink | null = null;
   #seq = 0;
   #heartbeatId: number | null = null;
-  #phase: RecordingPhase = 'idle';
+  #phase: RecordingPhase = "idle";
   /**
    * Serializes segment writes so a burst of `final`s can't interleave the
    * txt/srt appends, and — critically — gives `stop()` something to await so
@@ -122,7 +122,7 @@ export class RecordingCoordinator {
 
   /** True only while a recording is live (`phase === 'active'`). Retained for callers that just need the boolean; `phase` exposes the full lifecycle. */
   get active(): boolean {
-    return this.#phase === 'active';
+    return this.#phase === "active";
   }
 
   /** The Recording Session's current lifecycle phase (ADR-0001). App state projects from this instead of tracking its own booleans. */
@@ -182,8 +182,8 @@ export class RecordingCoordinator {
     // Aggregate guard: legal only from a settled phase, and the transition to
     // `starting` is synchronous — before the first `await` — so a re-entrant
     // `start()` is rejected here instead of opening a second session.
-    if (this.#phase !== 'idle' && this.#phase !== 'stopped') return;
-    this.#phase = 'starting';
+    if (this.#phase !== "idle" && this.#phase !== "stopped") return;
+    this.#phase = "starting";
 
     try {
       // Output first (may prompt the folder picker — must stay in the gesture).
@@ -204,7 +204,7 @@ export class RecordingCoordinator {
         // Not fire-and-forget (R22): a chunk the disk refused means the
         // recording is no longer being saved, and the user has to learn that.
         void this.#audio?.writeChunk(blob).catch((error: unknown) => {
-          this.#deps.onPersistenceFailure?.({ what: 'audio', error });
+          this.#deps.onPersistenceFailure?.({ what: "audio", error });
         });
       });
       this.#wroteAudio = false;
@@ -232,11 +232,11 @@ export class RecordingCoordinator {
         void this.#deps.sessionStore.heartbeat(sessionId, this.#now());
       }, this.#heartbeatMs);
 
-      this.#phase = 'active';
+      this.#phase = "active";
     } catch (err) {
       // Roll back to a startable phase so the user can retry (e.g. re-pick the
       // folder). Matches the prior "rejects, leaving nothing half-open" contract.
-      this.#phase = 'idle';
+      this.#phase = "idle";
       throw err;
     }
   }
@@ -249,7 +249,7 @@ export class RecordingCoordinator {
    * late-`feedAudio` handling.
    */
   handleFinal(segment: FinalSegment): Promise<void> {
-    if (this.#phase !== 'active' || !this.#sessionId) return Promise.resolve();
+    if (this.#phase !== "active" || !this.#sessionId) return Promise.resolve();
     // Queue behind any earlier segment write; keep `#writeChain` non-rejecting
     // (so a single failed write can't break the drain) but hand this call its
     // own promise so a direct `await handleFinal(...)` still sees this write's
@@ -259,7 +259,7 @@ export class RecordingCoordinator {
       // Keeps the chain non-rejecting so one failed write cannot break the
       // drain — but the failure is reported rather than swallowed (R22). The
       // caller's own `done` still rejects, so an awaiting caller is unaffected.
-      this.#deps.onPersistenceFailure?.({ what: 'transcript', error });
+      this.#deps.onPersistenceFailure?.({ what: "transcript", error });
     });
     return done;
   }
@@ -271,17 +271,27 @@ export class RecordingCoordinator {
     if (!this.#sessionId) return;
     const seq = ++this.#seq;
     await this.#deps.sessionStore.appendSegment(
-      { sessionId: this.#sessionId, seq, text: segment.text, startMs: segment.startMs, endMs: segment.endMs },
+      {
+        sessionId: this.#sessionId,
+        seq,
+        text: segment.text,
+        startMs: segment.startMs,
+        endMs: segment.endMs,
+      },
       this.#now(),
     );
     await this.#txt?.writeSegment({ text: segment.text });
-    await this.#srt?.writeSegment({ text: segment.text, startMs: segment.startMs, endMs: segment.endMs });
+    await this.#srt?.writeSegment({
+      text: segment.text,
+      startMs: segment.startMs,
+      endMs: segment.endMs,
+    });
   }
 
   /** Closes one output writer, catching and reporting a rejection rather than letting it propagate. */
   async #closeWriter(
     writer: { close(): Promise<void> } | null,
-    what: 'audio' | 'transcript',
+    what: "audio" | "transcript",
   ): Promise<void> {
     if (!writer) return;
     try {
@@ -309,8 +319,8 @@ export class RecordingCoordinator {
     // Only an active recording can be stopped. Flip to `stopping` synchronously
     // so a racing restart is rejected by `start()`'s guard until we settle,
     // and so a second `stop()` stays idempotent.
-    if (this.#phase !== 'active') return;
-    this.#phase = 'stopping';
+    if (this.#phase !== "active") return;
+    this.#phase = "stopping";
 
     if (this.#heartbeatId !== null) {
       this.#clearInterval(this.#heartbeatId);
@@ -328,9 +338,9 @@ export class RecordingCoordinator {
     // Guarded individually: a rejecting close() must not leave `#phase` stuck
     // at 'stopping' forever, bricking the record button. Each failure is
     // reported on the same write-failure problem channel (R22).
-    await this.#closeWriter(this.#audio, 'audio');
-    await this.#closeWriter(this.#txt, 'transcript');
-    await this.#closeWriter(this.#srt, 'transcript');
+    await this.#closeWriter(this.#audio, "audio");
+    await this.#closeWriter(this.#txt, "transcript");
+    await this.#closeWriter(this.#srt, "transcript");
     this.#audio = this.#txt = this.#srt = null;
 
     const sessionId = this.#sessionId;
@@ -346,8 +356,11 @@ export class RecordingCoordinator {
         // a crash candidate `recovery.ts` surfaces next launch, which is
         // correct when the tail couldn't be persisted.
         // eslint-disable-next-line no-console
-        console.error('[recording] durable flush/close failed on stop — session left recoverable:', error);
-        this.#deps.onPersistenceFailure?.({ what: 'transcript', error });
+        console.error(
+          "[recording] durable flush/close failed on stop — session left recoverable:",
+          error,
+        );
+        this.#deps.onPersistenceFailure?.({ what: "transcript", error });
       }
     }
 
@@ -358,11 +371,11 @@ export class RecordingCoordinator {
       await this.#deps.wakeLock?.stop();
     } catch (error) {
       // eslint-disable-next-line no-console
-      console.error('[recording] wake lock release failed on stop:', error);
+      console.error("[recording] wake lock release failed on stop:", error);
     }
 
     // Settled: `stopped` allows a fresh `start()` (the coordinator is reused
     // across recordings) while remaining distinct from `idle` for UI projection.
-    this.#phase = 'stopped';
+    this.#phase = "stopped";
   }
 }

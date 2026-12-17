@@ -1,12 +1,12 @@
-import { afterEach, describe, expect, it as vitestIt } from 'vitest';
-import type { StringKey } from './index';
-import { de } from './strings.de';
-import { en } from './strings.en';
-import { it } from './strings.it';
-import { fr } from './strings.fr';
-import { es } from './strings.es';
-import { t } from './index';
-import { setLocale } from './locale';
+import { afterEach, describe, expect, it as vitestIt } from "vitest";
+import type { StringKey } from "./index";
+import { de } from "./strings.de";
+import { en } from "./strings.en";
+import { it } from "./strings.it";
+import { fr } from "./strings.fr";
+import { es } from "./strings.es";
+import { t } from "./index";
+import { setLocale } from "./locale";
 
 /**
  * The length guard (KTD13, U4 approach step 5/plan R4): a deterministic test
@@ -42,58 +42,58 @@ import { setLocale } from './locale';
 //     timing, not just its width.
 const LAYOUT_CRITICAL_KEYS: readonly StringKey[] = [
   // Knopfbeschriftungen (general button labels)
-  'record.startLabel',
-  'record.stopLabel',
-  'firstRun.startDownload',
-  'import.pickFile',
-  'common.retry',
+  "record.startLabel",
+  "record.stopLabel",
+  "firstRun.startDownload",
+  "import.pickFile",
+  "common.retry",
   // `Steps.tsx` status labels (`.step`, three-lines-under-the-display
   // constraint above)
-  'steps.transcriptionDone',
-  'steps.recordingStopped',
-  'steps.savedIn',
-  'steps.saved',
-  'steps.saving',
-  'steps.speakersDetected',
-  'steps.finishedSaved',
-  'steps.modelLoaded',
-  'steps.locationSet',
-  'steps.locationChooseFolder',
-  'steps.locationChooseAtStart',
-  'steps.transcribingFile',
-  'steps.pickAndTranscribe',
-  'steps.meetingTranscribing',
-  'steps.recordMeeting',
-  'steps.recording',
+  "steps.transcriptionDone",
+  "steps.recordingStopped",
+  "steps.savedIn",
+  "steps.saved",
+  "steps.saving",
+  "steps.speakersDetected",
+  "steps.finishedSaved",
+  "steps.modelLoaded",
+  "steps.locationSet",
+  "steps.locationChooseFolder",
+  "steps.locationChooseAtStart",
+  "steps.transcribingFile",
+  "steps.pickAndTranscribe",
+  "steps.meetingTranscribing",
+  "steps.recordMeeting",
+  "steps.recording",
   // Firefox/Safari fallback-honesty fix — same `.step` row, same constraint.
-  'steps.locationFallback',
-  'steps.savedFallback',
+  "steps.locationFallback",
+  "steps.savedFallback",
   // `ModeToggle.tsx` options (`.mode-toggle__option`)
-  'mode.record',
-  'mode.import',
-  'mode.meeting',
+  "mode.record",
+  "mode.import",
+  "mode.meeting",
   // `DemoLoop.tsx` typewriter lines
-  'demo.line1',
-  'demo.line2',
-  'demo.line3',
-  'demo.line4',
+  "demo.line1",
+  "demo.line2",
+  "demo.line3",
+  "demo.line4",
   // `StoppedScreen.tsx` action buttons (`.annotation-action`) — NOT the
   // numeric speaker-count chips (`.annotation-count__chip`), which sit in a
   // `flex-wrap: wrap` row with no nowrap/fixed width and so carry no layout
   // risk of this kind.
-  'stopped.retryDetection',
-  'stopped.reDetect',
-  'stopped.detectSpeakers',
+  "stopped.retryDetection",
+  "stopped.reDetect",
+  "stopped.detectSpeakers",
   // `RecordSetupView.tsx`/`MeetingView.tsx`/`ImportView.tsx` folder-first
   // gate buttons (`.setup-view__action`)
-  'setup.chooseLocation',
-  'setup.chooseFolder',
+  "setup.chooseLocation",
+  "setup.chooseFolder",
   // `RecoveryScreen.tsx` (`.recovery__option`)
-  'recovery.resume',
-  'recovery.discard',
+  "recovery.resume",
+  "recovery.discard",
   // The two `.panel__engraving` labels under the display (`App.tsx`)
-  'clear.withRefresh',
-  'info.buttonLabel',
+  "clear.withRefresh",
+  "info.buttonLabel",
 ];
 
 // Measured (not guessed) after the first translation pass across it/fr/es
@@ -110,7 +110,7 @@ const LAYOUT_CRITICAL_KEYS: readonly StringKey[] = [
 // specific overlong string pass.
 const MAX_LENGTH_FACTOR = 1.8;
 
-describe('length guard (KTD13) — layout-critical keys stay within reach of the German length', () => {
+describe("length guard (KTD13) — layout-critical keys stay within reach of the German length", () => {
   // Code-review finding 6: `en` joined it/fr/es here. R2 makes English the
   // FALLBACK for every unsupported browser language — so it's not just one
   // more locale among five, it's the one every visitor whose browser isn't
@@ -118,7 +118,7 @@ describe('length guard (KTD13) — layout-critical keys stay within reach of the
   // layout check at all before this. The measured en/de max is ~1.13× (well
   // under the existing 1.8 limit, which stays exactly as calibrated above —
   // this only adds a table to the existing check, it doesn't move the bar).
-  const tables: Record<'en' | 'it' | 'fr' | 'es', Record<StringKey, string>> = { en, it, fr, es };
+  const tables: Record<"en" | "it" | "fr" | "es", Record<StringKey, string>> = { en, it, fr, es };
 
   for (const key of LAYOUT_CRITICAL_KEYS) {
     vitestIt(`${key}: en/it/fr/es do not exceed ${MAX_LENGTH_FACTOR}× the German length`, () => {
@@ -136,39 +136,39 @@ describe('length guard (KTD13) — layout-critical keys stay within reach of the
   }
 });
 
-describe('no forgotten copy-paste rows — it/fr/es differ from German, nothing is empty', () => {
+describe("no forgotten copy-paste rows — it/fr/es differ from German, nothing is empty", () => {
   // Keys that are deliberately BYTE-IDENTICAL across all five tables —
   // device labels/brand, not language (see the matching comments in
   // `strings.en.ts`) — plus one numeric progress format with no
   // natural-language content at all (only a placeholder and units).
   const UNTRANSLATED_KEYS: ReadonlySet<StringKey> = new Set<StringKey>([
-    'header.brandLocal',
-    'header.brandRec',
-    'device.recBadge',
-    'device.status',
-    'device.lineInLabel',
-    'transcript.jumpToLive',
-    'vu.label',
-    'format.hours',
-    'format.minutes',
-    'language.de',
-    'language.en',
-    'language.it',
-    'language.fr',
-    'language.es',
+    "header.brandLocal",
+    "header.brandRec",
+    "device.recBadge",
+    "device.status",
+    "device.lineInLabel",
+    "transcript.jumpToLive",
+    "vu.label",
+    "format.hours",
+    "format.minutes",
+    "language.de",
+    "language.en",
+    "language.it",
+    "language.fr",
+    "language.es",
     // '{mb} MB / ~1500 MB · {pct}%' — placeholders + units only, nothing to
     // translate; already identical between `en.ts` and `de.ts` since U3.
-    'firstRun.downloadProgress',
+    "firstRun.downloadProgress",
     // "Auto" — the first chip in `StoppedScreen`'s speaker-count row, whose
     // other members are bare numerals (1, 2, 3, …) in the same mono chip
     // style. The abbreviation reads in all five languages; spelling it out
     // ("Automatico"/"Automatique") would make one chip ~2.5x its numeric
     // neighbours and break the row. The exception belongs here, in the test
     // — never widen a UI string to satisfy this heuristic.
-    'stopped.autoChip',
+    "stopped.autoChip",
   ]);
 
-  const tables: Record<'it' | 'fr' | 'es', Record<StringKey, string>> = { it, fr, es };
+  const tables: Record<"it" | "fr" | "es", Record<StringKey, string>> = { it, fr, es };
   const allKeys = Object.keys(de) as StringKey[];
 
   for (const [lang, table] of Object.entries(tables) as [string, Record<StringKey, string>][]) {
@@ -177,32 +177,33 @@ describe('no forgotten copy-paste rows — it/fr/es differ from German, nothing 
         const value = table[key];
         expect(value.trim().length > 0, `${key} [${lang}] is empty`).toBe(true);
         if (!UNTRANSLATED_KEYS.has(key)) {
-          expect(value, `${key} [${lang}] is byte-identical to the German original — forgotten translation?`).not.toBe(
-            de[key],
-          );
+          expect(
+            value,
+            `${key} [${lang}] is byte-identical to the German original — forgotten translation?`,
+          ).not.toBe(de[key]);
         }
       }
     });
   }
 });
 
-describe('setLocale switches t() output (spot check)', () => {
+describe("setLocale switches t() output (spot check)", () => {
   // The suite-wide German-locale pin lives in `vitest.setup.ts`; any test here
   // that moves the locale restores it, so state doesn't leak into other test
   // files.
   afterEach(() => {
-    setLocale('de');
+    setLocale("de");
   });
 
   vitestIt('setLocale("fr") renders French text; setLocale("de") restores German', () => {
-    setLocale('fr');
-    expect(t('record.startLabel')).toBe("Démarrer l'enregistrement");
-    expect(t('common.retry')).toBe('Réessayer');
-    expect(t('speaker.label', { n: 1 })).toBe('Locuteur 1');
+    setLocale("fr");
+    expect(t("record.startLabel")).toBe("Démarrer l'enregistrement");
+    expect(t("common.retry")).toBe("Réessayer");
+    expect(t("speaker.label", { n: 1 })).toBe("Locuteur 1");
 
-    setLocale('de');
-    expect(t('record.startLabel')).toBe('Aufnahme starten');
-    expect(t('common.retry')).toBe('Erneut versuchen');
-    expect(t('speaker.label', { n: 1 })).toBe('Sprecher 1');
+    setLocale("de");
+    expect(t("record.startLabel")).toBe("Aufnahme starten");
+    expect(t("common.retry")).toBe("Erneut versuchen");
+    expect(t("speaker.label", { n: 1 })).toBe("Sprecher 1");
   });
 });

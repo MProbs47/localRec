@@ -59,11 +59,11 @@ function getGlobalEnv(): AudioFileSourceEnvLike {
 
 /** Pure feature detection — exported so callers can ask without duplicating the check, same as `fileSink.ts`'s `hasFileSystemAccess`. */
 export function hasShowOpenFilePicker(env: AudioFileSourceEnvLike = getGlobalEnv()): boolean {
-  return typeof env.showOpenFilePicker === 'function';
+  return typeof env.showOpenFilePicker === "function";
 }
 
 /** Extensions offered to `showOpenFilePicker`'s `audio/*` accept filter — a representative, not exhaustive, list; the browser's own audio-file heuristics (MIME sniffing) do the real gating. */
-const AUDIO_FILE_EXTENSIONS = ['.wav', '.mp3', '.m4a', '.aac', '.ogg', '.oga', '.webm', '.flac'];
+const AUDIO_FILE_EXTENSIONS = [".wav", ".mp3", ".m4a", ".aac", ".ogg", ".oga", ".webm", ".flac"];
 
 /**
  * Video containers the picker also accepts (R18). A meeting exported from
@@ -72,10 +72,10 @@ const AUDIO_FILE_EXTENSIONS = ['.wav', '.mp3', '.m4a', '.aac', '.ogg', '.oga', '
  * audio track and never touches the video one. `.webm` appears only in the
  * audio list above; it is one container either way.
  */
-const VIDEO_FILE_EXTENSIONS = ['.mp4', '.mov', '.m4v', '.mkv'];
+const VIDEO_FILE_EXTENSIONS = [".mp4", ".mov", ".m4v", ".mkv"];
 
 /** The `<input type="file">` fallback's filter, matching the two lists above. */
-export const IMPORT_ACCEPT = 'audio/*,video/*';
+export const IMPORT_ACCEPT = "audio/*,video/*";
 
 async function pickViaFileSystemAccess(
   env: AudioFileSourceEnvLike,
@@ -84,8 +84,8 @@ async function pickViaFileSystemAccess(
     const handles = await env.showOpenFilePicker!({
       types: [
         {
-          description: 'Audio or video file',
-          accept: { 'audio/*': AUDIO_FILE_EXTENSIONS, 'video/*': VIDEO_FILE_EXTENSIONS },
+          description: "Audio or video file",
+          accept: { "audio/*": AUDIO_FILE_EXTENSIONS, "video/*": VIDEO_FILE_EXTENSIONS },
         },
       ],
       multiple: false,
@@ -112,8 +112,8 @@ async function pickViaFileSystemAccess(
 export interface FileInputLike {
   accept: string;
   click(): void;
-  addEventListener(type: 'change' | 'cancel', listener: () => void): void;
-  removeEventListener(type: 'change' | 'cancel', listener: () => void): void;
+  addEventListener(type: "change" | "cancel", listener: () => void): void;
+  removeEventListener(type: "change" | "cancel", listener: () => void): void;
   readonly files: ArrayLike<PickedFileLike> | null;
   /** Detaches the element again once the pick has resolved — optional because a fake test double has nothing to detach. */
   remove?(): void;
@@ -126,19 +126,21 @@ export interface FileInputLike {
  * opens the native dialog; removed again once `pickViaInputFallback` settles.
  */
 function createDefaultFileInput(): FileInputLike {
-  const input = document.createElement('input');
-  input.type = 'file';
+  const input = document.createElement("input");
+  input.type = "file";
   input.accept = IMPORT_ACCEPT;
-  input.style.position = 'fixed';
-  input.style.top = '-1000px';
-  input.style.left = '-1000px';
-  input.style.opacity = '0';
-  input.style.pointerEvents = 'none';
+  input.style.position = "fixed";
+  input.style.top = "-1000px";
+  input.style.left = "-1000px";
+  input.style.opacity = "0";
+  input.style.pointerEvents = "none";
   document.body.appendChild(input);
   return input as unknown as FileInputLike;
 }
 
-function pickViaInputFallback(createFileInput: () => FileInputLike): Promise<PickedAudioFile | null> {
+function pickViaInputFallback(
+  createFileInput: () => FileInputLike,
+): Promise<PickedAudioFile | null> {
   return new Promise((resolve) => {
     const input = createFileInput();
     // The filter is a routing decision, not an element-creation detail — set
@@ -149,8 +151,8 @@ function pickViaInputFallback(createFileInput: () => FileInputLike): Promise<Pic
     const settle = (result: PickedAudioFile | null) => {
       if (settled) return;
       settled = true;
-      input.removeEventListener('change', onChange);
-      input.removeEventListener('cancel', onCancel);
+      input.removeEventListener("change", onChange);
+      input.removeEventListener("cancel", onCancel);
       input.remove?.();
       resolve(result);
     };
@@ -163,8 +165,8 @@ function pickViaInputFallback(createFileInput: () => FileInputLike): Promise<Pic
       settle(null);
     }
 
-    input.addEventListener('change', onChange);
-    input.addEventListener('cancel', onCancel);
+    input.addEventListener("change", onChange);
+    input.addEventListener("cancel", onCancel);
     input.click();
   });
 }
@@ -184,7 +186,9 @@ export interface AudioFileSourceDeps {
  * throws. Feature-detects `showOpenFilePicker` first; falls back to a
  * programmatic `<input type="file">` everywhere else.
  */
-export async function pickAudioFile(deps: AudioFileSourceDeps = {}): Promise<PickedAudioFile | null> {
+export async function pickAudioFile(
+  deps: AudioFileSourceDeps = {},
+): Promise<PickedAudioFile | null> {
   const env = deps.env ?? getGlobalEnv();
   if (hasShowOpenFilePicker(env)) {
     return pickViaFileSystemAccess(env);

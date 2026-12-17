@@ -14,7 +14,7 @@
  * false`) with identical segments.
  */
 
-import type { SegmentRecord, SessionRecord, SessionStore } from './sessionStore';
+import type { SegmentRecord, SessionRecord, SessionStore } from "./sessionStore";
 
 export interface RecoveryOutcome {
   /** `true` only when this call actually performed the `active -> closed` transition; `false` for the idempotent no-op case (already closed). */
@@ -51,9 +51,13 @@ export async function recoverSession(
 
   const segments = await store.listSegments(sessionId);
 
-  if (session.status === 'active') {
+  if (session.status === "active") {
     await store.closeSession(sessionId, now);
-    return { recovered: true, session: { ...session, status: 'closed', heartbeatAt: now }, segments };
+    return {
+      recovered: true,
+      session: { ...session, status: "closed", heartbeatAt: now },
+      segments,
+    };
   }
 
   return { recovered: false, session, segments };

@@ -7,13 +7,13 @@
  * typechecked under `tsconfig.node.json` (no `lib: DOM`, see
  * `locale.ts`'s doc comment).
  */
-import { de } from './strings.de';
-import { en } from './strings.en';
-import { it } from './strings.it';
-import { fr } from './strings.fr';
-import { es } from './strings.es';
-import { getLocale, resolveLocale, setLocale, subscribeLocale } from './locale';
-import type { Locale } from './locale';
+import { de } from "./strings.de";
+import { en } from "./strings.en";
+import { it } from "./strings.it";
+import { fr } from "./strings.fr";
+import { es } from "./strings.es";
+import { getLocale, resolveLocale, setLocale, subscribeLocale } from "./locale";
+import type { Locale } from "./locale";
 
 export type { Locale };
 export { getLocale, resolveLocale, setLocale, subscribeLocale };

@@ -9,10 +9,10 @@
  * SD-3: any failure resolves to `diarized: false` with every segment's
  * speaker `null` (the plain transcript, unchanged), never a throw.
  */
-import { alignTranscript, type AlignedSegment, type TimedTextSegment } from '../diarization/align';
-import type { ClusterOptions } from '../diarization/clustering';
-import type { FinishDiarizationOptions } from '../diarization/diarize';
-import type { SpeakerTimeline } from '../diarization/types';
+import { alignTranscript, type AlignedSegment, type TimedTextSegment } from "../diarization/align";
+import type { ClusterOptions } from "../diarization/clustering";
+import type { FinishDiarizationOptions } from "../diarization/diarize";
+import type { SpeakerTimeline } from "../diarization/types";
 
 /**
  * Default auto-clustering cosine-distance threshold — hardware-calibrated.
@@ -75,7 +75,10 @@ export interface DiarizationRunResult {
 }
 
 /** SD-3 fallback result: the plain transcript, no speakers. Exported because the import path builds its own result and must fail the same way. */
-export function diarizationFallback(segments: readonly TimedTextSegment[], error?: unknown): DiarizationRunResult {
+export function diarizationFallback(
+  segments: readonly TimedTextSegment[],
+  error?: unknown,
+): DiarizationRunResult {
   return { aligned: alignTranscript(segments, []), timeline: [], diarized: false, error };
 }
 
@@ -93,10 +96,10 @@ export function diarizationResult(
  * not disagree about the threshold or the share floor.
  */
 export function resolveFinishOptions(
-  input: Pick<DiarizationRunInput, 'clustering' | 'knownSpeakerCount'>,
+  input: Pick<DiarizationRunInput, "clustering" | "knownSpeakerCount">,
 ): FinishDiarizationOptions {
   return {
-    clustering: input.clustering ?? { mode: 'auto', distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
+    clustering: input.clustering ?? { mode: "auto", distanceThreshold: DEFAULT_CLUSTER_THRESHOLD },
     knownSpeakerCount: input.knownSpeakerCount,
   };
 }

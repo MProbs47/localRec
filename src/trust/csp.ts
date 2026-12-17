@@ -36,11 +36,11 @@
  * which point this list goes away entirely.
  */
 export const HF_MODEL_HOSTS = [
-  'https://huggingface.co',
-  'https://*.hf.co',
-  'https://cdn-lfs.huggingface.co',
-  'https://cdn-lfs-us-1.huggingface.co',
-  'https://cdn-lfs-eu-1.huggingface.co',
+  "https://huggingface.co",
+  "https://*.hf.co",
+  "https://cdn-lfs.huggingface.co",
+  "https://cdn-lfs-us-1.huggingface.co",
+  "https://cdn-lfs-eu-1.huggingface.co",
 ] as const;
 
 /**
@@ -76,14 +76,14 @@ export const HF_MODEL_HOSTS = [
  * `worker-src` already had to allow `blob:` for the same library.
  */
 export const CSP_CORE_DIRECTIVES = {
-  'default-src': ["'self'"],
-  'connect-src': ["'self'", ...HF_MODEL_HOSTS],
-  'script-src': ["'self'", "'wasm-unsafe-eval'", 'blob:'],
-  'style-src': ["'self'", "'unsafe-inline'"],
-  'img-src': ["'self'", 'data:', 'blob:'],
-  'worker-src': ["'self'", 'blob:'],
-  'object-src': ["'none'"],
-  'base-uri': ["'self'"],
+  "default-src": ["'self'"],
+  "connect-src": ["'self'", ...HF_MODEL_HOSTS],
+  "script-src": ["'self'", "'wasm-unsafe-eval'", "blob:"],
+  "style-src": ["'self'", "'unsafe-inline'"],
+  "img-src": ["'self'", "data:", "blob:"],
+  "worker-src": ["'self'", "blob:"],
+  "object-src": ["'none'"],
+  "base-uri": ["'self'"],
 } as const satisfies Record<string, readonly string[]>;
 
 /**
@@ -93,13 +93,13 @@ export const CSP_CORE_DIRECTIVES = {
  * `public/_headers` only, never into `index.html`.
  */
 export const CSP_HEADER_ONLY_DIRECTIVES = {
-  'frame-ancestors': ["'none'"],
+  "frame-ancestors": ["'none'"],
 } as const satisfies Record<string, readonly string[]>;
 
 function buildCsp(directives: Record<string, readonly string[]>): string {
   return Object.entries(directives)
-    .map(([directive, values]) => `${directive} ${values.join(' ')}`)
-    .join('; ');
+    .map(([directive, values]) => `${directive} ${values.join(" ")}`)
+    .join("; ");
 }
 
 /** CSP string for `index.html`'s `<meta http-equiv="Content-Security-Policy">`. */
@@ -120,7 +120,7 @@ export const CSP_HEADER_STRING = buildCsp({
 export function parseCsp(csp: string): Record<string, string[]> {
   return Object.fromEntries(
     csp
-      .split(';')
+      .split(";")
       .map((part) => part.trim())
       .filter(Boolean)
       .map((part) => {

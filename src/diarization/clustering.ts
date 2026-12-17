@@ -24,7 +24,7 @@
 
 export type ClusterOptions =
   | {
-      mode: 'auto';
+      mode: "auto";
       distanceThreshold: number;
       /**
        * pyannote's `min_cluster_size` (speaker-diarization-3.1): after the
@@ -36,7 +36,7 @@ export type ClusterOptions =
        */
       minClusterSize?: number;
     }
-  | { mode: 'fixed'; k: number };
+  | { mode: "fixed"; k: number };
 
 /**
  * Cosine distance in [0, 2]: `1 - cosineSimilarity`. Identical direction → 0,
@@ -79,7 +79,11 @@ function centroidOf(members: readonly number[], embeddings: readonly Float32Arra
  * pyannote's `argmin(cdist(small, large))`). No large cluster to absorb into
  * (all clusters are small) → returned unchanged.
  */
-function absorbSmallClusters(clusters: number[][], embeddings: readonly Float32Array[], minSize: number): number[][] {
+function absorbSmallClusters(
+  clusters: number[][],
+  embeddings: readonly Float32Array[],
+  minSize: number,
+): number[][] {
   const large = clusters.filter((c) => c.length >= minSize);
   const small = clusters.filter((c) => c.length < minSize);
   if (large.length === 0 || small.length === 0) return clusters;
@@ -106,7 +110,10 @@ function absorbSmallClusters(clusters: number[][], embeddings: readonly Float32A
  * embedding → `[0]`. See the file header for the two stopping modes and the
  * first-appearance labelling guarantee.
  */
-export function clusterEmbeddings(embeddings: readonly Float32Array[], options: ClusterOptions): number[] {
+export function clusterEmbeddings(
+  embeddings: readonly Float32Array[],
+  options: ClusterOptions,
+): number[] {
   const n = embeddings.length;
   if (n === 0) return [];
   if (n === 1) return [0];
@@ -136,7 +143,7 @@ export function clusterEmbeddings(embeddings: readonly Float32Array[], options: 
   const size = new Int32Array(n).fill(1);
   let clusterCount = n;
 
-  const targetK = options.mode === 'fixed' ? Math.max(1, Math.min(options.k, n)) : 1;
+  const targetK = options.mode === "fixed" ? Math.max(1, Math.min(options.k, n)) : 1;
 
   while (clusterCount > targetK) {
     // Find the closest pair of clusters — now an O(1) matrix read per pair
@@ -164,7 +171,7 @@ export function clusterEmbeddings(embeddings: readonly Float32Array[], options: 
 
     // Auto mode stops as soon as even the closest pair is too far apart to be
     // the same speaker.
-    if (options.mode === 'auto' && bestDist > options.distanceThreshold) break;
+    if (options.mode === "auto" && bestDist > options.distanceThreshold) break;
 
     // Lance-Williams update for average linkage:
     //   d(i∪j, k) = (nᵢ·d(i,k) + nⱼ·d(j,k)) / (nᵢ + nⱼ)
@@ -194,7 +201,7 @@ export function clusterEmbeddings(embeddings: readonly Float32Array[], options: 
   // pyannote min_cluster_size cleanup (auto mode only): fold small clusters
   // into their nearest large one so short/noisy segments don't inflate the
   // speaker count. Runs after the threshold cut, before labelling.
-  if (options.mode === 'auto' && options.minClusterSize && options.minClusterSize > 1) {
+  if (options.mode === "auto" && options.minClusterSize && options.minClusterSize > 1) {
     clusters = absorbSmallClusters(clusters, embeddings, options.minClusterSize);
   }
 
@@ -229,7 +236,8 @@ function absorbQuietSpeakers(
 ): number[][] {
   if (!minShare || minShare <= 0 || clusters.length < 2) return clusters;
 
-  const speechMs = (members: readonly number[]) => members.reduce((sum, i) => sum + (durationsMs[i] ?? 0), 0);
+  const speechMs = (members: readonly number[]) =>
+    members.reduce((sum, i) => sum + (durationsMs[i] ?? 0), 0);
   const totalMs = clusters.reduce((sum, c) => sum + speechMs(c), 0);
   if (totalMs <= 0) return clusters;
 
@@ -274,7 +282,8 @@ function foldToCount(
   let out = clusters.map((c) => c.slice());
   while (out.length > k) {
     let smallest = 0;
-    for (let i = 1; i < out.length; i++) if (speechMs(out[i]) < speechMs(out[smallest])) smallest = i;
+    for (let i = 1; i < out.length; i++)
+      if (speechMs(out[i]) < speechMs(out[smallest])) smallest = i;
     const folded = out[smallest];
     out = out.filter((_, i) => i !== smallest);
     const cen = centroidOf(folded, embeddings);
@@ -307,9 +316,16 @@ function reconcileToKnownCount(
   k: number,
 ): number[][] {
   let out = clusters;
-  if (out.length < k && clustering.mode === 'auto') {
-    for (let t = clustering.distanceThreshold - RECUT_STEP; t >= RECUT_FLOOR - 1e-9 && out.length < k; t -= RECUT_STEP) {
-      const labels = clusterEmbeddings(reliable.map((i) => embeddings[i]), { mode: 'auto', distanceThreshold: t });
+  if (out.length < k && clustering.mode === "auto") {
+    for (
+      let t = clustering.distanceThreshold - RECUT_STEP;
+      t >= RECUT_FLOOR - 1e-9 && out.length < k;
+      t -= RECUT_STEP
+    ) {
+      const labels = clusterEmbeddings(
+        reliable.map((i) => embeddings[i]),
+        { mode: "auto", distanceThreshold: t },
+      );
       const regrouped = new Map<number, number[]>();
       labels.forEach((label, j) => {
         const arr = regrouped.get(label);
@@ -507,7 +523,7 @@ export function clusterWithDurationGuard(
     const voicedLabels = clusterEmbeddings(
       voiced.map((i) => embeddings[i]),
       options.knownSpeakerCount && options.knownSpeakerCount >= 1
-        ? { mode: 'fixed', k: options.knownSpeakerCount }
+        ? { mode: "fixed", k: options.knownSpeakerCount }
         : options.clustering,
     );
     const raw = new Array<number | undefined>(n).fill(undefined);
@@ -531,7 +547,14 @@ export function clusterWithDurationGuard(
   // share floor guards against artifact clusters (see the option docs).
   const clusters =
     options.knownSpeakerCount && options.knownSpeakerCount >= 1
-      ? reconcileToKnownCount(phase1, reliable, embeddings, durationsMs, options.clustering, options.knownSpeakerCount)
+      ? reconcileToKnownCount(
+          phase1,
+          reliable,
+          embeddings,
+          durationsMs,
+          options.clustering,
+          options.knownSpeakerCount,
+        )
       : absorbQuietSpeakers(phase1, embeddings, durationsMs, options.minSpeakerShare);
   const centroids = clusters.map((m) => centroidOf(m, embeddings));
 

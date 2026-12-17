@@ -16,11 +16,11 @@
  * has no mid-call cancellation hook, so it is honoured once per range,
  * before the call starts.
  */
-import { DEFAULT_OVERLAP_MS, DEFAULT_SAMPLE_RATE } from './liveBlockDriver';
-import { commitSegments, offsetSegments, overlapTail, withLeadIn } from './rangeWindowing';
-import type { FinalSegment } from './recordingCoordinator';
-import type { PcmRange } from '../audio/pcmRangeSource';
-import type { TranscriptSegment } from '../worker/model/transcriptionEngine';
+import { DEFAULT_OVERLAP_MS, DEFAULT_SAMPLE_RATE } from "./liveBlockDriver";
+import { commitSegments, offsetSegments, overlapTail, withLeadIn } from "./rangeWindowing";
+import type { FinalSegment } from "./recordingCoordinator";
+import type { PcmRange } from "../audio/pcmRangeSource";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 
 /**
  * C2: how close `range.startMs` must land to `tailEndMs` to count as
@@ -47,7 +47,7 @@ const CONTIGUOUS_TOLERANCE_MS = 1;
  * cluster walk, because MediaRecorder writes no Cues), `'transcribing'` covers
  * the ranges.
  */
-export type ImportPhase = 'decoding' | 'transcribing';
+export type ImportPhase = "decoding" | "transcribing";
 
 /**
  * The narrow slice of `RecordingCoordinator` a post-hoc run drives —
@@ -74,7 +74,7 @@ export interface RangeTranscriberDeps {
     opts?: { onProgress?: (fraction: number) => void; signal?: AbortSignal },
   ) => Promise<TranscriptSegment[]>;
   /** Where finished segments are written — production: `App.tsx`'s coordinator instance. */
-  coordinator: Pick<ImportPipelineCoordinator, 'handleFinal'>;
+  coordinator: Pick<ImportPipelineCoordinator, "handleFinal">;
   /**
    * Mirrors each finished segment into the on-screen transcript store —
    * production: `transcriptStoreRef.current.append`. Optional: a headless

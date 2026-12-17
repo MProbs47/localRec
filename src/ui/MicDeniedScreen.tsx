@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t } from "../i18n";
 
 export interface MicDeniedScreenProps {
   /** Re-attempts the recording in place — `getUserMedia` re-checks live permission each call, so no page reload is needed once the user has allowed the mic in the browser. */
@@ -17,10 +17,10 @@ export interface MicDeniedScreenProps {
 export function MicDeniedScreen({ onRetry }: MicDeniedScreenProps) {
   return (
     <div className="first-run first-run--error" role="alert">
-      <p className="first-run__message">{t('mic.deniedHeadline')}</p>
-      <p className="first-run__error-detail">{t('mic.deniedDetail')}</p>
+      <p className="first-run__message">{t("mic.deniedHeadline")}</p>
+      <p className="first-run__error-detail">{t("mic.deniedDetail")}</p>
       <button type="button" className="first-run__action" onClick={onRetry}>
-        {t('common.retry')}
+        {t("common.retry")}
       </button>
     </div>
   );

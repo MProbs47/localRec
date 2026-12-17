@@ -30,7 +30,7 @@ export interface WakeLockSentinelLike {
 
 /** The exact structural slice of the real `navigator.wakeLock` this file depends on. */
 export interface WakeLockProviderLike {
-  request(type: 'screen'): Promise<WakeLockSentinelLike>;
+  request(type: "screen"): Promise<WakeLockSentinelLike>;
 }
 
 /**
@@ -69,8 +69,8 @@ export class WakeLockController {
    * AND it isn't currently held — the combination that prevents both a
    * missed re-acquire and a double-hold.
    */
-  async handleVisibilityChange(state: 'visible' | 'hidden'): Promise<void> {
-    if (state !== 'visible' || !this.#sessionActive) return;
+  async handleVisibilityChange(state: "visible" | "hidden"): Promise<void> {
+    if (state !== "visible" || !this.#sessionActive) return;
     if (this.isHeld) return;
     await this.#acquire();
   }
@@ -90,7 +90,7 @@ export class WakeLockController {
       await this.#acquiring;
       return;
     }
-    const requestPromise = this.#provider.request('screen').then(async (sentinel) => {
+    const requestPromise = this.#provider.request("screen").then(async (sentinel) => {
       // Guard the async gap: `stop()` (or a `handleVisibilityChange('hidden')`
       // + `stop()`) may have cleared `#sessionActive` while `request('screen')`
       // was still in flight (start -> immediate stop). If the session no
@@ -120,6 +120,7 @@ export class WakeLockController {
 
 /** Returns the real browser wake lock provider, or `null` if the API isn't available (older Safari/Firefox, or a non-secure context) — callers should treat `null` as "screen may turn off", not as an error (KTD/CLAUDE.md: never a hard failure over an optional durability feature). */
 export function getBrowserWakeLockProvider(): WakeLockProviderLike | null {
-  const nav = (globalThis as unknown as { navigator?: { wakeLock?: WakeLockProviderLike } }).navigator;
+  const nav = (globalThis as unknown as { navigator?: { wakeLock?: WakeLockProviderLike } })
+    .navigator;
   return nav?.wakeLock ?? null;
 }

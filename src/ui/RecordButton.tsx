@@ -12,7 +12,7 @@
  *
  * Click handling and `disabled` logic live in the parent (App.tsx).
  */
-import { t } from '../i18n';
+import { t } from "../i18n";
 
 export interface RecordButtonProps {
   recording: boolean;
@@ -22,7 +22,12 @@ export interface RecordButtonProps {
   onClick: () => void;
 }
 
-export function RecordButton({ recording, processing = false, disabled = false, onClick }: RecordButtonProps) {
+export function RecordButton({
+  recording,
+  processing = false,
+  disabled = false,
+  onClick,
+}: RecordButtonProps) {
   return (
     <button
       type="button"
@@ -30,7 +35,7 @@ export function RecordButton({ recording, processing = false, disabled = false, 
       onClick={onClick}
       disabled={disabled}
       aria-pressed={recording}
-      aria-label={recording ? t('record.stopLabel') : t('record.startLabel')}
+      aria-label={recording ? t("record.stopLabel") : t("record.startLabel")}
     >
       <span className="record-button__ring">
         {recording || processing ? (

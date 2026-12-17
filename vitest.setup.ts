@@ -4,7 +4,7 @@
 // or `document` at import time, so requiring them here is harmless for the
 // node-environment Storage/Pure tests (U1-U7) and only actually *used* by
 // the jsdom-environment component tests (U8+).
-import '@testing-library/jest-dom/vitest';
+import "@testing-library/jest-dom/vitest";
 
 // NOTE: this file is typechecked under `tsconfig.node.json`, whose `lib` is
 // deliberately `ES2022` only (no `DOM`) — it's shared by every test
@@ -33,7 +33,7 @@ import '@testing-library/jest-dom/vitest';
 // `getElementError`'s `Element` parameter) are never resolved just by
 // importing it, so the DOM-typing trap this comment used to warn about for a
 // hypothetical `configure()` import does not actually bite here.
-import { configure } from '@testing-library/dom';
+import { configure } from "@testing-library/dom";
 configure({ asyncUtilTimeout: 5000 });
 
 // U3 (KTD4): pin the UI locale to German for the whole suite. jsdom reports
@@ -43,5 +43,5 @@ configure({ asyncUtilTimeout: 5000 });
 // `./src/i18n/locale` (not `./src/i18n`) — `locale.ts` is guaranteed
 // DOM-free (see its own doc comment), which this file, typechecked without
 // `lib: DOM`, depends on.
-import { setLocale } from './src/i18n/locale';
-setLocale('de');
+import { setLocale } from "./src/i18n/locale";
+setLocale("de");

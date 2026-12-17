@@ -6,7 +6,7 @@
 // module composes `connectMixedSources` on top of the worklet/feed/teardown
 // logic under test here). A real Web-Audio graph stays the plan's documented
 // manual milestone.
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from "vitest";
 import {
   LiveCapture,
   RING_BUFFER_CAPACITY_SAMPLES,
@@ -15,12 +15,12 @@ import {
   type MicMonitorNodeLike,
   type WorkletMessage,
   type WorkletNodeLike,
-} from './liveCapture';
+} from "./liveCapture";
 import type {
   AudioNodeLike,
   MediaStreamAudioDestinationNodeLike,
   MediaStreamAudioSourceNodeLike,
-} from './mixStreams';
+} from "./mixStreams";
 
 class FakeTrack {
   stopped = false;
@@ -64,7 +64,7 @@ class FakeDestinationNode implements MediaStreamAudioDestinationNodeLike {
 class FakeWorkletNode implements WorkletNodeLike {
   portClosed = false;
   disconnected = false;
-  readonly port: WorkletNodeLike['port'];
+  readonly port: WorkletNodeLike["port"];
 
   constructor() {
     const self = this;
@@ -109,7 +109,7 @@ class FakeMicMonitor implements MicMonitorNodeLike {
 
 class FakeAudioContext implements LiveCaptureAudioContextLike {
   createdSources: FakeSourceNode[] = [];
-  destinationStream = { id: 'dest-stream' } as unknown as MediaStream;
+  destinationStream = { id: "dest-stream" } as unknown as MediaStream;
   lastDest: FakeDestinationNode | null = null;
   lastAnalyser: FakeMicMonitor | null = null;
   closed = false;
@@ -144,7 +144,7 @@ function makeHarness(overrides: Partial<LiveCaptureDeps> = {}) {
 
   const deps: LiveCaptureDeps = {
     createAudioContext: () => ctx,
-    loadWorkletModule: (c) => c.audioWorklet.addModule('worklet-processor.js'),
+    loadWorkletModule: (c) => c.audioWorklet.addModule("worklet-processor.js"),
     createWorkletNode: () => worklet,
     setIntervalImpl: (handler) => {
       intervalHandlers.push(handler);
@@ -159,10 +159,10 @@ function makeHarness(overrides: Partial<LiveCaptureDeps> = {}) {
   return { ctx, worklet, intervalHandlers, clearedIds, deps, capture: new LiveCapture(deps) };
 }
 
-describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () => {
-  it('feeds onPcm at the feed cadence with the ring buffer contents, draining it', async () => {
+describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () => {
+  it("feeds onPcm at the feed cadence with the ring buffer contents, draining it", async () => {
     const { worklet, intervalHandlers, capture } = makeHarness();
-    const { stream: mic } = fakeStream('mic');
+    const { stream: mic } = fakeStream("mic");
     const onPcm = vi.fn();
 
     await capture.start({ mic, onPcm });
@@ -182,9 +182,9 @@ describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () =>
     expect(onPcm).toHaveBeenCalledTimes(1);
   });
 
-  it('getLevel reflects the last posted rms; 0 before start and after stop', async () => {
+  it("getLevel reflects the last posted rms; 0 before start and after stop", async () => {
     const { worklet, capture } = makeHarness();
-    const { stream: mic } = fakeStream('mic');
+    const { stream: mic } = fakeStream("mic");
 
     expect(capture.getLevel()).toBe(0);
 
@@ -198,7 +198,7 @@ describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () =>
 
   // Owner feedback (2026-07-27, a half-lost meeting): the mic branch alone,
   // because the VU meter shows it summed with the remote side.
-  describe('mic-silence watch (onMicSilence)', () => {
+  describe("mic-silence watch (onMicSilence)", () => {
     /** A harness with a hand-driven clock, so the 8s grace window costs no real time. */
     function micWatchHarness() {
       let clock = 0;
@@ -206,10 +206,10 @@ describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () =>
       return { ...harness, advance: (ms: number) => (clock += ms) };
     }
 
-    it('reports once when the mic branch stayed silent past the grace window', async () => {
+    it("reports once when the mic branch stayed silent past the grace window", async () => {
       const { ctx, intervalHandlers, capture, advance } = micWatchHarness();
-      const { stream: mic } = fakeStream('mic');
-      const { stream: system } = fakeStream('system');
+      const { stream: mic } = fakeStream("mic");
+      const { stream: system } = fakeStream("system");
       const onMicSilence = vi.fn();
 
       await capture.start({ mic, system, onMicSilence });
@@ -229,9 +229,9 @@ describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () =>
       expect(onMicSilence).toHaveBeenCalledTimes(1);
     });
 
-    it('never reports once the mic delivered signal, however long the meeting runs', async () => {
+    it("never reports once the mic delivered signal, however long the meeting runs", async () => {
       const { ctx, intervalHandlers, capture, advance } = micWatchHarness();
-      const { stream: mic } = fakeStream('mic');
+      const { stream: mic } = fakeStream("mic");
       const onMicSilence = vi.fn();
 
       await capture.start({ mic, onMicSilence });
@@ -245,9 +245,9 @@ describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () =>
       expect(onMicSilence).not.toHaveBeenCalled();
     });
 
-    it('treats a floor below the threshold as silence (a dead device, not a quiet room)', async () => {
+    it("treats a floor below the threshold as silence (a dead device, not a quiet room)", async () => {
       const { ctx, intervalHandlers, capture, advance } = micWatchHarness();
-      const { stream: mic } = fakeStream('mic');
+      const { stream: mic } = fakeStream("mic");
       const onMicSilence = vi.fn();
 
       await capture.start({ mic, onMicSilence });
@@ -258,9 +258,9 @@ describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () =>
       expect(onMicSilence).toHaveBeenCalledTimes(1);
     });
 
-    it('builds no monitor and arms no watch when nobody asked (Local Recording)', async () => {
+    it("builds no monitor and arms no watch when nobody asked (Local Recording)", async () => {
       const { ctx, intervalHandlers, capture } = makeHarness();
-      const { stream: mic } = fakeStream('mic');
+      const { stream: mic } = fakeStream("mic");
 
       await capture.start({ mic }); // no onPcm, no onMicSilence
 
@@ -268,9 +268,9 @@ describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () =>
       expect(intervalHandlers).toHaveLength(0);
     });
 
-    it('stop() disconnects the monitor and disarms the watch', async () => {
+    it("stop() disconnects the monitor and disarms the watch", async () => {
       const { ctx, clearedIds, capture } = micWatchHarness();
-      const { stream: mic } = fakeStream('mic');
+      const { stream: mic } = fakeStream("mic");
 
       await capture.start({ mic, onMicSilence: vi.fn() });
       const monitor = ctx.lastAnalyser!;
@@ -281,17 +281,17 @@ describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () =>
     });
   });
 
-  it('getLevel is a stable reference across the instance lifetime', () => {
+  it("getLevel is a stable reference across the instance lifetime", () => {
     const { capture } = makeHarness();
     const ref1 = capture.getLevel;
     const ref2 = capture.getLevel;
     expect(ref1).toBe(ref2);
   });
 
-  it('stop() disconnects the mix sources, stops BOTH mic+system tracks, clears the interval, closes the context — idempotently', async () => {
+  it("stop() disconnects the mix sources, stops BOTH mic+system tracks, clears the interval, closes the context — idempotently", async () => {
     const { ctx, intervalHandlers, clearedIds, capture } = makeHarness();
-    const { stream: mic, track: micTrack } = fakeStream('mic');
-    const { stream: system, track: systemTrack } = fakeStream('system');
+    const { stream: mic, track: micTrack } = fakeStream("mic");
+    const { stream: system, track: systemTrack } = fakeStream("system");
     const onPcm = vi.fn();
 
     await capture.start({ mic, system, onPcm });
@@ -310,15 +310,15 @@ describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () =>
     expect(() => capture.stop()).not.toThrow();
   });
 
-  it('a failed start() (addModule rejects) leaves nothing half-open', async () => {
+  it("a failed start() (addModule rejects) leaves nothing half-open", async () => {
     const failingDeps: Partial<LiveCaptureDeps> = {
-      loadWorkletModule: () => Promise.reject(new Error('addModule failed')),
+      loadWorkletModule: () => Promise.reject(new Error("addModule failed")),
     };
     const { ctx, intervalHandlers, capture } = makeHarness(failingDeps);
-    const { stream: mic, track: micTrack } = fakeStream('mic');
-    const { stream: system, track: systemTrack } = fakeStream('system');
+    const { stream: mic, track: micTrack } = fakeStream("mic");
+    const { stream: system, track: systemTrack } = fakeStream("system");
 
-    await expect(capture.start({ mic, system })).rejects.toThrow('addModule failed');
+    await expect(capture.start({ mic, system })).rejects.toThrow("addModule failed");
 
     expect(micTrack.stopped).toBe(true);
     expect(systemTrack.stopped).toBe(true);
@@ -329,10 +329,10 @@ describe('LiveCapture (U6: the live audio-capture graph behind one seam)', () =>
     expect(capture.getLevel()).toBe(0);
   });
 
-  it('meeting-shape (no onPcm): no feed interval runs, RMS still updates getLevel, recordStream is the destination stream', async () => {
+  it("meeting-shape (no onPcm): no feed interval runs, RMS still updates getLevel, recordStream is the destination stream", async () => {
     const { ctx, worklet, intervalHandlers, capture } = makeHarness();
-    const { stream: mic } = fakeStream('mic');
-    const { stream: system } = fakeStream('system');
+    const { stream: mic } = fakeStream("mic");
+    const { stream: system } = fakeStream("system");
 
     await capture.start({ mic, system }); // no onPcm — the meeting shape
 

@@ -17,8 +17,8 @@
  * asserting on wording, so copy edits can't break that test as long as the
  * count stays 5/3.
  */
-import { useEffect, useRef, useState } from 'react';
-import { t } from '../i18n';
+import { useEffect, useRef, useState } from "react";
+import { t } from "../i18n";
 
 /**
  * One copyable LLM prompt: a `<pre>` block (always visible, selectable by
@@ -29,17 +29,17 @@ import { t } from '../i18n';
  * and never throws.
  */
 function PromptBlock({ label, text }: { label: string; text: string }) {
-  const [status, setStatus] = useState<'idle' | 'copied' | 'failed'>('idle');
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
 
   const handleCopy = () => {
-    const clipboard = typeof navigator === 'object' ? navigator.clipboard : undefined;
-    if (!clipboard || typeof clipboard.writeText !== 'function') {
-      setStatus('failed'); // no Clipboard API at all — text stays selectable in the <pre> above
+    const clipboard = typeof navigator === "object" ? navigator.clipboard : undefined;
+    if (!clipboard || typeof clipboard.writeText !== "function") {
+      setStatus("failed"); // no Clipboard API at all — text stays selectable in the <pre> above
       return;
     }
     clipboard.writeText(text).then(
-      () => setStatus('copied'),
-      () => setStatus('failed'), // rejected promise (permission denied, insecure context, ...) — never throws
+      () => setStatus("copied"),
+      () => setStatus("failed"), // rejected promise (permission denied, insecure context, ...) — never throws
     );
   };
 
@@ -52,14 +52,16 @@ function PromptBlock({ label, text }: { label: string; text: string }) {
           type="button"
           className="info-view__copy"
           onClick={handleCopy}
-          aria-label={`${t('info.copyLabel')}: ${label}`}
+          aria-label={`${t("info.copyLabel")}: ${label}`}
         >
-          {t('info.copyLabel')}
+          {t("info.copyLabel")}
         </button>
-        {status === 'copied' && <span className="info-view__copy-feedback">{t('info.copiedLabel')}</span>}
-        {status === 'failed' && (
+        {status === "copied" && (
+          <span className="info-view__copy-feedback">{t("info.copiedLabel")}</span>
+        )}
+        {status === "failed" && (
           <span className="info-view__copy-feedback info-view__copy-feedback--failed">
-            {t('info.copyFailedLabel')}
+            {t("info.copyFailedLabel")}
           </span>
         )}
       </div>
@@ -77,7 +79,7 @@ export function InfoView({ onClose }: { onClose: () => void }) {
   }, []);
 
   return (
-    <div className="info-modal" role="dialog" aria-modal="true" aria-label={t('info.buttonLabel')}>
+    <div className="info-modal" role="dialog" aria-modal="true" aria-label={t("info.buttonLabel")}>
       {/* Dimmed page behind the pop-up. Click-to-close is a convenience, not
           the only way out — `Escape` and the "Zurück" ("back") button are the
           keyboard-reachable paths, so this stays out of the a11y tree
@@ -93,42 +95,45 @@ export function InfoView({ onClose }: { onClose: () => void }) {
                 it (theme.css `.info-view__bar`). */}
             <div className="info-view__bar">
               <button type="button" className="info-view__back" ref={closeRef} onClick={onClose}>
-                {t('info.backLabel')}
+                {t("info.backLabel")}
               </button>
             </div>
 
             <section className="info-view__section">
-              <h2 className="info-view__heading">{t('info.whatHeading')}</h2>
+              <h2 className="info-view__heading">{t("info.whatHeading")}</h2>
               <ul className="info-view__list">
-                <li>{t('info.what1')}</li>
-                <li>{t('info.what2')}</li>
-                <li>{t('info.what3')}</li>
-                <li>{t('info.what4')}</li>
-                <li>{t('info.what5')}</li>
+                <li>{t("info.what1")}</li>
+                <li>{t("info.what2")}</li>
+                <li>{t("info.what3")}</li>
+                <li>{t("info.what4")}</li>
+                <li>{t("info.what5")}</li>
               </ul>
             </section>
 
             <section className="info-view__section">
-              <h2 className="info-view__heading">{t('info.stepsHeading')}</h2>
+              <h2 className="info-view__heading">{t("info.stepsHeading")}</h2>
               <ol className="info-view__list">
-                <li>{t('info.step1')}</li>
-                <li>{t('info.step2')}</li>
-                <li>{t('info.step3')}</li>
+                <li>{t("info.step1")}</li>
+                <li>{t("info.step2")}</li>
+                <li>{t("info.step3")}</li>
               </ol>
             </section>
 
             <section className="info-view__section">
-              <h2 className="info-view__heading">{t('info.summaryHeading')}</h2>
-              <p>{t('info.summaryIntro')}</p>
+              <h2 className="info-view__heading">{t("info.summaryHeading")}</h2>
+              <p>{t("info.summaryIntro")}</p>
               {/* KTD10, not negotiable — see this component's own doc comment. */}
-              <p className="info-view__device-limit">{t('info.summaryDeviceLimit')}</p>
-              <PromptBlock label={t('info.promptSpeakerLabel')} text={t('info.promptSpeakerText')} />
-              <PromptBlock label={t('info.promptSimpleLabel')} text={t('info.promptSimpleText')} />
+              <p className="info-view__device-limit">{t("info.summaryDeviceLimit")}</p>
+              <PromptBlock
+                label={t("info.promptSpeakerLabel")}
+                text={t("info.promptSpeakerText")}
+              />
+              <PromptBlock label={t("info.promptSimpleLabel")} text={t("info.promptSimpleText")} />
             </section>
 
             <section className="info-view__section">
-              <h2 className="info-view__heading">{t('info.disclaimerHeading')}</h2>
-              <p>{t('info.disclaimerText')}</p>
+              <h2 className="info-view__heading">{t("info.disclaimerHeading")}</h2>
+              <p>{t("info.disclaimerText")}</p>
             </section>
           </div>
         </div>

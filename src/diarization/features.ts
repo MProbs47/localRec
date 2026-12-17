@@ -180,7 +180,10 @@ function fftInPlace(re: Float64Array, im: Float64Array): void {
  * empty matrix (0 frames) when the audio is shorter than one frame (Kaldi
  * `snip_edges=true`: no partial trailing frame).
  */
-export function computeFbank(pcm: Float32Array, config: FbankConfig = WESPEAKER_FBANK): FbankResult {
+export function computeFbank(
+  pcm: Float32Array,
+  config: FbankConfig = WESPEAKER_FBANK,
+): FbankResult {
   const frameLength = Math.round((config.frameLengthMs / 1000) * config.sampleRate);
   const frameShift = Math.round((config.frameShiftMs / 1000) * config.sampleRate);
   const numMelBins = config.numMelBins;
@@ -190,7 +193,13 @@ export function computeFbank(pcm: Float32Array, config: FbankConfig = WESPEAKER_
   const numFrames = 1 + Math.floor((pcm.length - frameLength) / frameShift);
   const fftSize = nextPow2(frameLength);
   const window = hammingWindow(frameLength);
-  const filters = melFilterbank(numMelBins, fftSize, config.sampleRate, config.lowFreqHz, config.highFreqHz);
+  const filters = melFilterbank(
+    numMelBins,
+    fftSize,
+    config.sampleRate,
+    config.lowFreqHz,
+    config.highFreqHz,
+  );
 
   const out = new Float32Array(numFrames * numMelBins);
   const re = new Float64Array(fftSize);

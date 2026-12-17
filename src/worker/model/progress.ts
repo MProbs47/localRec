@@ -39,13 +39,13 @@ export function createProgressAggregator(
    * loading fine. The tiny `.json`/tokenizer files never match either
    * matcher (they'd complete near-instantly and make the fraction jump).
    */
-  matchesFile: (file: string) => boolean = (file) => file.endsWith('.onnx_data'),
+  matchesFile: (file: string) => boolean = (file) => file.endsWith(".onnx_data"),
 ): (event: ModelFileProgressEvent) => void {
   const perFileFraction = new Map<string, number>();
   let highWaterMark = 0;
 
   return (event) => {
-    if (event.status !== 'progress' || !matchesFile(event.file) || event.total === 0) {
+    if (event.status !== "progress" || !matchesFile(event.file) || event.total === 0) {
       return;
     }
 

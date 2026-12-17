@@ -4,7 +4,7 @@
 // interface the production router depends on, so the feature-detection /
 // cancel-handling / fallback-wiring logic in `audioFileSource.ts` runs for
 // real against these fakes — nothing about *that* logic is mocked away.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
   hasShowOpenFilePicker,
   IMPORT_ACCEPT,
@@ -13,9 +13,9 @@ import {
   type FileInputLike,
   type FileSystemFileHandleLike,
   type PickedFileLike,
-} from './audioFileSource';
+} from "./audioFileSource";
 
-function makeFile(name: string, contents = 'audio-bytes', type = 'audio/wav'): PickedFileLike {
+function makeFile(name: string, contents = "audio-bytes", type = "audio/wav"): PickedFileLike {
   // A real Blob plus a `name` — structurally identical to what a real `File`
   // (from either picker path) provides, without depending on Node's global
   // `File` being registered (see file header: `PickedFileLike extends Blob`).
@@ -30,7 +30,7 @@ class FakeFileHandle implements FileSystemFileHandleLike {
 }
 
 class FakeFileInput implements FileInputLike {
-  accept = '';
+  accept = "";
   clicked = false;
   removed = false;
   files: ArrayLike<PickedFileLike> | null = null;
@@ -39,10 +39,10 @@ class FakeFileInput implements FileInputLike {
   click(): void {
     this.clicked = true;
   }
-  addEventListener(type: 'change' | 'cancel', listener: () => void): void {
+  addEventListener(type: "change" | "cancel", listener: () => void): void {
     this.#listeners.set(type, listener);
   }
-  removeEventListener(type: 'change' | 'cancel', listener: () => void): void {
+  removeEventListener(type: "change" | "cancel", listener: () => void): void {
     if (this.#listeners.get(type) === listener) this.#listeners.delete(type);
   }
   remove(): void {
@@ -52,26 +52,26 @@ class FakeFileInput implements FileInputLike {
   // Test-only helpers simulating what a real `<input>` would dispatch.
   simulateChange(files: PickedFileLike[]): void {
     this.files = files;
-    this.#listeners.get('change')?.();
+    this.#listeners.get("change")?.();
   }
   simulateCancel(): void {
-    this.#listeners.get('cancel')?.();
+    this.#listeners.get("cancel")?.();
   }
 }
 
-describe('hasShowOpenFilePicker (feature detection)', () => {
-  it('is true when the env exposes a showOpenFilePicker function', () => {
+describe("hasShowOpenFilePicker (feature detection)", () => {
+  it("is true when the env exposes a showOpenFilePicker function", () => {
     expect(hasShowOpenFilePicker({ showOpenFilePicker: async () => [] })).toBe(true);
   });
 
-  it('is false when the env has no showOpenFilePicker', () => {
+  it("is false when the env has no showOpenFilePicker", () => {
     expect(hasShowOpenFilePicker({})).toBe(false);
   });
 });
 
-describe('pickAudioFile — File System Access path', () => {
-  it('resolves to the picked file’s Blob + name when showOpenFilePicker is available', async () => {
-    const file = makeFile('meeting.wav');
+describe("pickAudioFile — File System Access path", () => {
+  it("resolves to the picked file’s Blob + name when showOpenFilePicker is available", async () => {
+    const file = makeFile("meeting.wav");
     const env: AudioFileSourceEnvLike = {
       showOpenFilePicker: async () => [new FakeFileHandle(file)],
     };
@@ -79,23 +79,23 @@ describe('pickAudioFile — File System Access path', () => {
     const result = await pickAudioFile({ env });
 
     expect(result).not.toBeNull();
-    expect(result?.name).toBe('meeting.wav');
+    expect(result?.name).toBe("meeting.wav");
     expect(result?.blob).toBe(file); // the real Blob is handed through untouched — no re-wrapping/decoding
   });
 
-  it('(Covers IM-2) passes an audio+video accept filter to the picker, never opening it to arbitrary files', async () => {
+  it("(Covers IM-2) passes an audio+video accept filter to the picker, never opening it to arbitrary files", async () => {
     let seenOptions: unknown;
     const env: AudioFileSourceEnvLike = {
       showOpenFilePicker: async (options) => {
         seenOptions = options;
-        return [new FakeFileHandle(makeFile('x.wav'))];
+        return [new FakeFileHandle(makeFile("x.wav"))];
       },
     };
 
     await pickAudioFile({ env });
 
     expect(seenOptions).toMatchObject({
-      types: [{ accept: { 'audio/*': expect.any(Array), 'video/*': expect.any(Array) } }],
+      types: [{ accept: { "audio/*": expect.any(Array), "video/*": expect.any(Array) } }],
     });
   });
 
@@ -105,75 +105,75 @@ describe('pickAudioFile — File System Access path', () => {
    * so the container list has to include the video ones — the reader takes
    * the primary audio track from them.
    */
-  it('(Covers R18) offers the video containers a meeting export actually arrives in', async () => {
+  it("(Covers R18) offers the video containers a meeting export actually arrives in", async () => {
     let seenOptions: { types?: { accept: Record<string, string[]> }[] } | undefined;
     const env: AudioFileSourceEnvLike = {
       showOpenFilePicker: async (options) => {
         seenOptions = options;
-        return [new FakeFileHandle(makeFile('x.mp4'))];
+        return [new FakeFileHandle(makeFile("x.mp4"))];
       },
     };
 
     await pickAudioFile({ env });
 
-    const video = seenOptions?.types?.[0].accept['video/*'] ?? [];
-    expect(video).toEqual(expect.arrayContaining(['.mp4', '.mov', '.mkv']));
-    const audio = seenOptions?.types?.[0].accept['audio/*'] ?? [];
-    expect(audio).toEqual(expect.arrayContaining(['.m4a', '.webm']));
+    const video = seenOptions?.types?.[0].accept["video/*"] ?? [];
+    expect(video).toEqual(expect.arrayContaining([".mp4", ".mov", ".mkv"]));
+    const audio = seenOptions?.types?.[0].accept["audio/*"] ?? [];
+    expect(audio).toEqual(expect.arrayContaining([".m4a", ".webm"]));
   });
 
-  it('resolves to null (not a throw) when the user cancels via AbortError', async () => {
+  it("resolves to null (not a throw) when the user cancels via AbortError", async () => {
     const env: AudioFileSourceEnvLike = {
       showOpenFilePicker: async () => {
-        throw Object.assign(new Error('The user aborted a request.'), { name: 'AbortError' });
+        throw Object.assign(new Error("The user aborted a request."), { name: "AbortError" });
       },
     };
 
     await expect(pickAudioFile({ env })).resolves.toBeNull();
   });
 
-  it('resolves to null for any other picker failure too — no import error UI exists yet (see file header)', async () => {
+  it("resolves to null for any other picker failure too — no import error UI exists yet (see file header)", async () => {
     const env: AudioFileSourceEnvLike = {
       showOpenFilePicker: async () => {
-        throw new Error('something unexpected');
+        throw new Error("something unexpected");
       },
     };
 
     await expect(pickAudioFile({ env })).resolves.toBeNull();
   });
 
-  it('resolves to null if the picker resolves an empty handle array (defensive)', async () => {
+  it("resolves to null if the picker resolves an empty handle array (defensive)", async () => {
     const env: AudioFileSourceEnvLike = { showOpenFilePicker: async () => [] };
     await expect(pickAudioFile({ env })).resolves.toBeNull();
   });
 });
 
-describe('pickAudioFile — <input type=file> fallback', () => {
-  it('(Covers R18) the <input> fallback accepts video files too', async () => {
+describe("pickAudioFile — <input type=file> fallback", () => {
+  it("(Covers R18) the <input> fallback accepts video files too", async () => {
     const input = new FakeFileInput();
     const picked = pickAudioFile({ env: {}, createFileInput: () => input });
 
     expect(input.accept).toBe(IMPORT_ACCEPT);
-    expect(IMPORT_ACCEPT).toContain('video/*');
+    expect(IMPORT_ACCEPT).toContain("video/*");
 
-    input.simulateChange([makeFile('meeting.mp4', 'bytes', 'video/mp4')]);
-    expect((await picked)?.name).toBe('meeting.mp4');
+    input.simulateChange([makeFile("meeting.mp4", "bytes", "video/mp4")]);
+    expect((await picked)?.name).toBe("meeting.mp4");
   });
 
-  it('is used when showOpenFilePicker is absent from the env', async () => {
+  it("is used when showOpenFilePicker is absent from the env", async () => {
     const fakeInput = new FakeFileInput();
     const resultPromise = pickAudioFile({ env: {}, createFileInput: () => fakeInput });
 
     expect(fakeInput.clicked).toBe(true); // the dialog is opened synchronously, inside the user gesture
 
-    fakeInput.simulateChange([makeFile('import.mp3')]);
+    fakeInput.simulateChange([makeFile("import.mp3")]);
     const result = await resultPromise;
 
-    expect(result).toEqual({ blob: expect.any(Blob), name: 'import.mp3' });
+    expect(result).toEqual({ blob: expect.any(Blob), name: "import.mp3" });
     expect(fakeInput.removed).toBe(true); // cleaned up, no leftover detached element
   });
 
-  it('(edge case) resolves cleanly to null on cancel — no half-open pipeline start', async () => {
+  it("(edge case) resolves cleanly to null on cancel — no half-open pipeline start", async () => {
     const fakeInput = new FakeFileInput();
     const resultPromise = pickAudioFile({ env: {}, createFileInput: () => fakeInput });
 
@@ -184,7 +184,7 @@ describe('pickAudioFile — <input type=file> fallback', () => {
     expect(fakeInput.removed).toBe(true);
   });
 
-  it('resolves to null if change fires with no file selected (defensive, same as a cancel)', async () => {
+  it("resolves to null if change fires with no file selected (defensive, same as a cancel)", async () => {
     const fakeInput = new FakeFileInput();
     const resultPromise = pickAudioFile({ env: {}, createFileInput: () => fakeInput });
 
@@ -192,14 +192,14 @@ describe('pickAudioFile — <input type=file> fallback', () => {
     await expect(resultPromise).resolves.toBeNull();
   });
 
-  it('only settles once even if both change and cancel somehow fire', async () => {
+  it("only settles once even if both change and cancel somehow fire", async () => {
     const fakeInput = new FakeFileInput();
     const resultPromise = pickAudioFile({ env: {}, createFileInput: () => fakeInput });
 
-    fakeInput.simulateChange([makeFile('a.wav')]);
+    fakeInput.simulateChange([makeFile("a.wav")]);
     fakeInput.simulateCancel(); // must be a no-op — the promise already settled
     const result = await resultPromise;
 
-    expect(result?.name).toBe('a.wav');
+    expect(result?.name).toBe("a.wav");
   });
 });

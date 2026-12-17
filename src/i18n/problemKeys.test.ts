@@ -13,23 +13,23 @@
  * table-driven so a later drive-by edit of either side fails loud, per
  * locale.
  */
-import { describe, expect, it } from 'vitest';
-import { PROBLEM_CODES } from '../session/problem';
-import type { StringKey } from './index';
-import { de } from './strings.de';
-import { en } from './strings.en';
-import { es } from './strings.es';
-import { fr } from './strings.fr';
-import { it as itStrings } from './strings.it';
+import { describe, expect, it } from "vitest";
+import { PROBLEM_CODES } from "../session/problem";
+import type { StringKey } from "./index";
+import { de } from "./strings.de";
+import { en } from "./strings.en";
+import { es } from "./strings.es";
+import { fr } from "./strings.fr";
+import { it as itStrings } from "./strings.it";
 
 const TABLES: Record<string, Record<StringKey, string>> = { de, en, it: itStrings, fr, es };
 
-describe('problem.<CODE> exists and is non-empty, for every code and every locale (KTD-E3)', () => {
+describe("problem.<CODE> exists and is non-empty, for every code and every locale (KTD-E3)", () => {
   for (const code of PROBLEM_CODES) {
     const key = `problem.${code}` as unknown as StringKey;
     for (const [locale, table] of Object.entries(TABLES)) {
       it(`problem.${code} — ${locale}`, () => {
-        expect(typeof table[key]).toBe('string');
+        expect(typeof table[key]).toBe("string");
         expect((table[key] as string).length).toBeGreaterThan(0);
       });
     }
@@ -44,10 +44,10 @@ describe('problem.<CODE> exists and is non-empty, for every code and every local
  * removed along with them; `problem.APP_CRASHED` is the one still standing.
  */
 const REUSE_PAIRS: ReadonlyArray<{ problemKey: StringKey; sourceKey: StringKey }> = [
-  { problemKey: 'problem.APP_CRASHED' as StringKey, sourceKey: 'errorBoundary.headline' },
+  { problemKey: "problem.APP_CRASHED" as StringKey, sourceKey: "errorBoundary.headline" },
 ];
 
-describe('word-identical reuse pairs, per locale', () => {
+describe("word-identical reuse pairs, per locale", () => {
   for (const { problemKey, sourceKey } of REUSE_PAIRS) {
     for (const [locale, table] of Object.entries(TABLES)) {
       it(`${problemKey} === ${sourceKey} — ${locale}`, () => {

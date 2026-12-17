@@ -1,5 +1,9 @@
-import { describe, expect, it, vi } from 'vitest';
-import { WakeLockController, type WakeLockProviderLike, type WakeLockSentinelLike } from './wakeLock';
+import { describe, expect, it, vi } from "vitest";
+import {
+  WakeLockController,
+  type WakeLockProviderLike,
+  type WakeLockSentinelLike,
+} from "./wakeLock";
 
 // Manual milestone (per plan U7 verification): a real `navigator.wakeLock`
 // held on an actual device is NOT exercised by any automated test in this
@@ -29,21 +33,21 @@ function createFakeProvider() {
   return { provider, sentinels };
 }
 
-describe('WakeLockController.start (test scenario 3: acquires the lock at session start)', () => {
-  it('requests a screen wake lock exactly once', async () => {
+describe("WakeLockController.start (test scenario 3: acquires the lock at session start)", () => {
+  it("requests a screen wake lock exactly once", async () => {
     const { provider } = createFakeProvider();
     const controller = new WakeLockController(provider);
 
     await controller.start();
 
     expect(provider.request).toHaveBeenCalledTimes(1);
-    expect(provider.request).toHaveBeenCalledWith('screen');
+    expect(provider.request).toHaveBeenCalledWith("screen");
     expect(controller.isHeld).toBe(true);
   });
 });
 
-describe('WakeLockController re-request on visibilitychange->visible (test scenario 3)', () => {
-  it('re-requests when the OS silently released the lock while backgrounded', async () => {
+describe("WakeLockController re-request on visibilitychange->visible (test scenario 3)", () => {
+  it("re-requests when the OS silently released the lock while backgrounded", async () => {
     const { provider, sentinels } = createFakeProvider();
     const controller = new WakeLockController(provider);
     await controller.start();
@@ -53,7 +57,7 @@ describe('WakeLockController re-request on visibilitychange->visible (test scena
     sentinels[0].released = true;
     expect(controller.isHeld).toBe(false);
 
-    await controller.handleVisibilityChange('visible');
+    await controller.handleVisibilityChange("visible");
 
     expect(provider.request).toHaveBeenCalledTimes(2);
     expect(controller.isHeld).toBe(true);
@@ -64,40 +68,40 @@ describe('WakeLockController re-request on visibilitychange->visible (test scena
     const controller = new WakeLockController(provider);
     await controller.start();
 
-    await controller.handleVisibilityChange('hidden');
+    await controller.handleVisibilityChange("hidden");
 
     expect(provider.request).toHaveBeenCalledTimes(1); // unchanged
   });
 
-  it('does nothing if no session is active (no start() yet, or after stop())', async () => {
+  it("does nothing if no session is active (no start() yet, or after stop())", async () => {
     const { provider } = createFakeProvider();
     const controller = new WakeLockController(provider);
 
-    await controller.handleVisibilityChange('visible');
+    await controller.handleVisibilityChange("visible");
     expect(provider.request).not.toHaveBeenCalled();
 
     await controller.start();
     await controller.stop();
-    await controller.handleVisibilityChange('visible');
+    await controller.handleVisibilityChange("visible");
     expect(provider.request).toHaveBeenCalledTimes(1); // only the original start(), not a post-stop re-request
   });
 });
 
-describe('WakeLockController avoids double-holding (test scenario 3)', () => {
-  it('a visibilitychange->visible while still genuinely held does not request a second lock', async () => {
+describe("WakeLockController avoids double-holding (test scenario 3)", () => {
+  it("a visibilitychange->visible while still genuinely held does not request a second lock", async () => {
     const { provider } = createFakeProvider();
     const controller = new WakeLockController(provider);
     await controller.start();
 
     // The lock is still held (browser never released it) — a stray/extra
     // visibilitychange event must not double-acquire.
-    await controller.handleVisibilityChange('visible');
-    await controller.handleVisibilityChange('visible');
+    await controller.handleVisibilityChange("visible");
+    await controller.handleVisibilityChange("visible");
 
     expect(provider.request).toHaveBeenCalledTimes(1);
   });
 
-  it('concurrent acquire attempts (fast hidden->visible flicker before the first request resolves) coalesce into one request', async () => {
+  it("concurrent acquire attempts (fast hidden->visible flicker before the first request resolves) coalesce into one request", async () => {
     const sentinels: FakeSentinel[] = [];
     let resolveFirst: (sentinel: FakeSentinel) => void = () => {};
     const provider: WakeLockProviderLike = {
@@ -113,7 +117,7 @@ describe('WakeLockController avoids double-holding (test scenario 3)', () => {
     const controller = new WakeLockController(provider);
 
     const first = controller.start();
-    const second = controller.handleVisibilityChange('visible'); // fires before the first request() has resolved
+    const second = controller.handleVisibilityChange("visible"); // fires before the first request() has resolved
 
     resolveFirst(new FakeSentinel());
     await Promise.all([first, second]);
@@ -123,8 +127,8 @@ describe('WakeLockController avoids double-holding (test scenario 3)', () => {
   });
 });
 
-describe('WakeLockController.stop (test scenario 3: clean release)', () => {
-  it('releases the held sentinel and clears session intent', async () => {
+describe("WakeLockController.stop (test scenario 3: clean release)", () => {
+  it("releases the held sentinel and clears session intent", async () => {
     const { provider, sentinels } = createFakeProvider();
     const controller = new WakeLockController(provider);
     await controller.start();
@@ -135,7 +139,7 @@ describe('WakeLockController.stop (test scenario 3: clean release)', () => {
     expect(controller.isHeld).toBe(false);
   });
 
-  it('releases a lock that only resolves AFTER stop() — no orphaned lock from a start->immediate-stop race', async () => {
+  it("releases a lock that only resolves AFTER stop() — no orphaned lock from a start->immediate-stop race", async () => {
     // start() -> request('screen') is still in flight -> stop() is called
     // before it resolves -> then the request finally resolves. The
     // just-granted sentinel must be released immediately, never stored, so
@@ -143,9 +147,12 @@ describe('WakeLockController.stop (test scenario 3: clean release)', () => {
     let resolveRequest: (sentinel: FakeSentinel) => void = () => {};
     const granted = new FakeSentinel();
     const provider: WakeLockProviderLike = {
-      request: vi.fn(() => new Promise<FakeSentinel>((resolve) => {
-        resolveRequest = resolve;
-      })),
+      request: vi.fn(
+        () =>
+          new Promise<FakeSentinel>((resolve) => {
+            resolveRequest = resolve;
+          }),
+      ),
     };
     const controller = new WakeLockController(provider);
 
@@ -159,7 +166,7 @@ describe('WakeLockController.stop (test scenario 3: clean release)', () => {
     expect(controller.isHeld).toBe(false);
   });
 
-  it('is a safe no-op when nothing is held (never started, or called twice)', async () => {
+  it("is a safe no-op when nothing is held (never started, or called twice)", async () => {
     const { provider } = createFakeProvider();
     const controller = new WakeLockController(provider);
 
@@ -171,9 +178,9 @@ describe('WakeLockController.stop (test scenario 3: clean release)', () => {
   });
 });
 
-describe('getBrowserWakeLockProvider (real-API anchor point)', () => {
-  it('returns null when navigator.wakeLock is unavailable, rather than throwing', async () => {
-    const { getBrowserWakeLockProvider } = await import('./wakeLock');
+describe("getBrowserWakeLockProvider (real-API anchor point)", () => {
+  it("returns null when navigator.wakeLock is unavailable, rather than throwing", async () => {
+    const { getBrowserWakeLockProvider } = await import("./wakeLock");
     // No `navigator` global exists under `tsconfig.node.json`/Vitest's Node
     // environment (this file's reality boundary) — asserts the graceful
     // `null` fallback path, not the real browser path.

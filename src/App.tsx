@@ -4,23 +4,23 @@
  * engine and session snapshots, holds only view state (mode, hints, the info
  * window, the timers, the recovery offer) and renders the device chrome.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { TranscriptStore } from './ui/transcriptStore';
-import { RecordButton } from './ui/RecordButton';
-import { VuMeter } from './ui/VuMeter';
-import { SessionController } from './session/sessionController';
-import { SessionStore, type SessionRecord } from './storage/sessionStore';
-import { findCrashCandidates, recoverSession } from './storage/recovery';
-import { clearAppShellCache } from './storage/appShellCache';
-import { WakeLockController, getBrowserWakeLockProvider } from './runtime/wakeLock';
-import { systemClock, type Clock } from './runtime/clock';
-import { deleteFallbackArtifacts } from './output/fileSink';
-import { ModeToggle, type Mode } from './ui/ModeToggle';
-import { type TranscriptionLanguage } from './ui/LanguageSelect';
-import { canCaptureSystemAudio } from './audio/systemAudio';
-import type { PickedAudioFile } from './input/audioFileSource';
-import { Engine } from './engine/engine';
-import { RunStatus } from './ui/RunStatus';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { TranscriptStore } from "./ui/transcriptStore";
+import { RecordButton } from "./ui/RecordButton";
+import { VuMeter } from "./ui/VuMeter";
+import { SessionController } from "./session/sessionController";
+import { SessionStore, type SessionRecord } from "./storage/sessionStore";
+import { findCrashCandidates, recoverSession } from "./storage/recovery";
+import { clearAppShellCache } from "./storage/appShellCache";
+import { WakeLockController, getBrowserWakeLockProvider } from "./runtime/wakeLock";
+import { systemClock, type Clock } from "./runtime/clock";
+import { deleteFallbackArtifacts } from "./output/fileSink";
+import { ModeToggle, type Mode } from "./ui/ModeToggle";
+import { type TranscriptionLanguage } from "./ui/LanguageSelect";
+import { canCaptureSystemAudio } from "./audio/systemAudio";
+import type { PickedAudioFile } from "./input/audioFileSource";
+import { Engine } from "./engine/engine";
+import { RunStatus } from "./ui/RunStatus";
 import {
   diarizationProblemOf,
   fatalProblemOf,
@@ -31,20 +31,24 @@ import {
   withoutProblem,
   type Problem,
   type ProblemCode,
-} from './session/problem';
-import { InfoView } from './ui/InfoView';
-import { LineInJack } from './ui/LineInJack';
-import { Steps } from './ui/Steps';
-import { formatTimer } from './ui/format';
-import { t } from './i18n';
-import { useLocale } from './i18n/useLocale';
-import { LocaleSwitch } from './ui/LocaleSwitch';
-import { DeviceScreen } from './ui/DeviceScreen';
-import { canRecord as projectCanRecord, projectDeviceState, showsRestControls } from './ui/deviceState';
-import './ui/theme.css';
+} from "./session/problem";
+import { InfoView } from "./ui/InfoView";
+import { LineInJack } from "./ui/LineInJack";
+import { Steps } from "./ui/Steps";
+import { formatTimer } from "./ui/format";
+import { t } from "./i18n";
+import { useLocale } from "./i18n/useLocale";
+import { LocaleSwitch } from "./ui/LocaleSwitch";
+import { DeviceScreen } from "./ui/DeviceScreen";
+import {
+  canRecord as projectCanRecord,
+  projectDeviceState,
+  showsRestControls,
+} from "./ui/deviceState";
+import "./ui/theme.css";
 
 // `App.problems.test.tsx` imports `reportPassGaps` through this path.
-export { reportPassGaps } from './session/sessionController';
+export { reportPassGaps } from "./session/sessionController";
 
 export interface AppProps {
   /** Test seam: a silent clock avoids real setInterval ticks. */
@@ -61,7 +65,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
   const [infoOpen, setInfoOpen] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [recoveryCandidate, setRecoveryCandidate] = useState<SessionRecord | null>(null);
-  const [mode, setMode] = useState<Mode>('record');
+  const [mode, setMode] = useState<Mode>("record");
   const meetingAvailable = useMemo(() => canCaptureSystemAudio(), []);
   const [meetingHint, setMeetingHint] = useState<string | null>(null);
   const [micDenied, setMicDenied] = useState(false);
@@ -69,7 +73,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
   const [setupHint, setSetupHint] = useState(false);
   const [importElapsedMs, setImportElapsedMs] = useState(0);
 
-  const [language, setLanguage] = useState<TranscriptionLanguage>('de');
+  const [language, setLanguage] = useState<TranscriptionLanguage>("de");
   const [annotationElapsedMs, setAnnotationElapsedMs] = useState(0);
 
   const transcriptStoreRef = useRef<TranscriptStore | null>(null);
@@ -102,7 +106,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
   const reportProblem = useCallback((p: Problem) => {
     setProblems((prev) => insertProblem(prev, p));
     // eslint-disable-next-line no-console
-    console.warn('[run]', p.code, p.detail ?? '');
+    console.warn("[run]", p.code, p.detail ?? "");
   }, []);
 
   const clearProblem = useCallback((code: ProblemCode) => {
@@ -131,13 +135,13 @@ export default function App({ clock = systemClock }: AppProps = {}) {
     session,
     recoveryOffered: recoveryCandidate !== null,
   });
-  const recording = deviceState === 'recording';
+  const recording = deviceState === "recording";
 
   useEffect(() => {
     const onRejection = (event: PromiseRejectionEvent) => {
       const reason = event.reason;
       const message = reason instanceof Error ? reason.message : String(reason);
-      reportProblem(problemOf('UNEXPECTED_REJECTION', { context: { error: message } }));
+      reportProblem(problemOf("UNEXPECTED_REJECTION", { context: { error: message } }));
     };
     // Backstop for a synchronous throw outside the React tree (an event
     // handler before its first `await`, a timer callback, …). Render throws
@@ -147,13 +151,13 @@ export default function App({ clock = systemClock }: AppProps = {}) {
     const onError = (event: ErrorEvent) => {
       const error = event.error;
       const message = error instanceof Error ? error.message : event.message;
-      reportProblem(problemOf('UNEXPECTED_ERROR', { context: { error: message } }));
+      reportProblem(problemOf("UNEXPECTED_ERROR", { context: { error: message } }));
     };
-    window.addEventListener('unhandledrejection', onRejection);
-    window.addEventListener('error', onError);
+    window.addEventListener("unhandledrejection", onRejection);
+    window.addEventListener("error", onError);
     return () => {
-      window.removeEventListener('unhandledrejection', onRejection);
-      window.removeEventListener('error', onError);
+      window.removeEventListener("unhandledrejection", onRejection);
+      window.removeEventListener("error", onError);
     };
   }, [reportProblem]);
 
@@ -193,7 +197,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
     const { chosen } = await controller.chooseOutputTarget();
     if (!chosen) return; // picker cancelled → screen stays on «Speicherort wählen» ("choose storage location")
     setSetupHint(true);
-    setMicDenied((await controller.probeMicrophone()) === 'denied');
+    setMicDenied((await controller.probeMicrophone()) === "denied");
   }, [controller]);
 
   // Without a folder the file is parked; `handleChooseImportFolder` launches
@@ -213,8 +217,8 @@ export default function App({ clock = systemClock }: AppProps = {}) {
   useEffect(() => controller.attach(), [controller]);
 
   useEffect(() => {
-    if (engineSnapshot.status === 'failed') {
-      reportProblem(problemOf('MODEL_LOAD_FAILED', { detail: engineSnapshot.error ?? undefined }));
+    if (engineSnapshot.status === "failed") {
+      reportProblem(problemOf("MODEL_LOAD_FAILED", { detail: engineSnapshot.error ?? undefined }));
     }
   }, [engineSnapshot.status, engineSnapshot.error, reportProblem]);
 
@@ -222,7 +226,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
   // recording-clock effect below computes `startedAt` from `elapsedMs` at
   // that same flip, so resetting any later would carry over a stale value.
   useEffect(() => {
-    if (session.phase === 'recording') {
+    if (session.phase === "recording") {
       setElapsedMs(0);
     }
   }, [session.phase]);
@@ -240,14 +244,14 @@ export default function App({ clock = systemClock }: AppProps = {}) {
         // already begun. The latch and this guard defend different facts:
         // the latch says "this user has already started something", the
         // guard says "a session is running right now".
-        if (controller.getSnapshot().phase !== 'idle') return;
+        if (controller.getSnapshot().phase !== "idle") return;
         setRecoveryCandidate(candidates[0]);
       })
       .catch((error: unknown) => {
         // eslint-disable-next-line no-console
-        console.error('[recovery] crash-candidate lookup failed:', error);
+        console.error("[recovery] crash-candidate lookup failed:", error);
         reportProblem(
-          problemOf('RECOVERY_SCAN_FAILED', {
+          problemOf("RECOVERY_SCAN_FAILED", {
             context: { error: error instanceof Error ? error.message : String(error) },
           }),
         );
@@ -262,9 +266,10 @@ export default function App({ clock = systemClock }: AppProps = {}) {
   useEffect(() => {
     const wakeLock = wakeLockRef.current;
     if (!wakeLock) return;
-    const onVisibility = () => void wakeLock.handleVisibilityChange(document.visibilityState).catch(() => {});
-    document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    const onVisibility = () =>
+      void wakeLock.handleVisibilityChange(document.visibilityState).catch(() => {});
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
   }, []);
 
   useEffect(() => {
@@ -277,7 +282,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
   }, [recording, clock]);
 
   useEffect(() => {
-    if (session.annotation.status !== 'running') {
+    if (session.annotation.status !== "running") {
       setAnnotationElapsedMs(0);
       return;
     }
@@ -290,7 +295,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
   // Not merged with the annotation timer above: each needs its own gating
   // value and setter, for no real second caller.
   useEffect(() => {
-    if (deviceState !== 'importing') return;
+    if (deviceState !== "importing") return;
     const startedAt = clock.now();
     setImportElapsedMs(0);
     const id = clock.setInterval(() => setImportElapsedMs(clock.now() - startedAt), 500);
@@ -303,13 +308,13 @@ export default function App({ clock = systemClock }: AppProps = {}) {
 
   // Not `canRecord` below: model readiness is Engine's concern, not the
   // session's; `canRecord` also folds in the output-target check.
-  const startable = deviceState === 'ready' || deviceState === 'stopped';
+  const startable = deviceState === "ready" || deviceState === "stopped";
 
   const startRecording = useCallback(async () => {
     // Cleared before dispatch, not from the outcome, so they clear the
     // instant the button is pressed.
     setMicDenied(false); // clear a prior denial (either mode); a fresh attempt re-sets it if denied again
-    if (mode !== 'meeting') {
+    if (mode !== "meeting") {
       setSetupHint(false); // the "now press the button" instruction has served its purpose
     } else {
       setMeetingHint(null);
@@ -317,37 +322,37 @@ export default function App({ clock = systemClock }: AppProps = {}) {
     // Latch set at dispatch, not from the outcome.
     recoveryConsumedRef.current = true;
     const outcome = await controller.start({
-      mode: mode === 'meeting' ? 'meeting' : 'record',
+      mode: mode === "meeting" ? "meeting" : "record",
       language,
       startable,
     });
-    if (outcome === 'started' || outcome === 'rejected' || outcome === 'start-failed') return;
-    if (outcome === 'mic-denied') {
+    if (outcome === "started" || outcome === "rejected" || outcome === "start-failed") return;
+    if (outcome === "mic-denied") {
       // Same dedicated screen in both modes (ticket #12) — MEETING_START_FAILED
       // is still reported for the meeting-mode denial (sessionController.ts),
       // an existing-test-pinned status-line report this ticket leaves as-is.
       setMicDenied(true);
       return;
     }
-    if (outcome === 'no-system-audio') {
-      setMeetingHint(t('meeting.noSystemAudioHint'));
+    if (outcome === "no-system-audio") {
+      setMeetingHint(t("meeting.noSystemAudioHint"));
       return;
     }
-    if (outcome === 'cancelled') {
+    if (outcome === "cancelled") {
       setMeetingHint(null); // user changed their mind — silent, back to ready
       return;
     }
     // 'capture-failed'
-    setMeetingHint(t('meeting.captureFailedHint'));
+    setMeetingHint(t("meeting.captureFailedHint"));
   }, [controller, mode, language, startable]);
 
   const resolveRecovery = useCallback(
-    async (action: 'recover' | 'discard') => {
+    async (action: "recover" | "discard") => {
       const store = sessionStoreRef.current;
       const candidate = recoveryCandidate;
       setRecoveryCandidate(null);
       if (store && candidate) {
-        if (action === 'recover') {
+        if (action === "recover") {
           const outcome = await recoverSession(store, candidate.id, Date.now());
           if (outcome) {
             controller.adoptRecoveredTranscript(
@@ -374,15 +379,19 @@ export default function App({ clock = systemClock }: AppProps = {}) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === "Escape") {
         setInfoOpen(false);
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const canRecord = projectCanRecord({ deviceState, recording, outputChosen: session.output.chosen });
+  const canRecord = projectCanRecord({
+    deviceState,
+    recording,
+    outputChosen: session.output.chosen,
+  });
 
   return (
     <main className="device" data-state={deviceState}>
@@ -390,12 +399,12 @@ export default function App({ clock = systemClock }: AppProps = {}) {
       <header className="device__head">
         <div className="device__title-block">
           <h1 className="device__title">
-            {t('header.brandLocal')}
-            <span className="device__title-rec">{t('header.brandRec')}</span>
+            {t("header.brandLocal")}
+            <span className="device__title-rec">{t("header.brandRec")}</span>
           </h1>
           <div className="device__hairline" role="presentation" />
-          <p className="device__subtitle">{t('header.subtitleTagline')}</p>
-          <p className="device__subtitle">{t('header.subtitleFlightMode')}</p>
+          <p className="device__subtitle">{t("header.subtitleTagline")}</p>
+          <p className="device__subtitle">{t("header.subtitleFlightMode")}</p>
         </div>
         <div className="device__head-right">
           <div className="device__head-actions">
@@ -412,8 +421,11 @@ export default function App({ clock = systemClock }: AppProps = {}) {
       <section className="stage">
         {/* Mounted but hidden during download/import/recovery to avoid a
             layout jump. */}
-        {deviceState !== 'recording' && deviceState !== 'stopped' && (
-          <div className="stage__toggle" data-visible={deviceState === 'idle' || deviceState === 'ready'}>
+        {deviceState !== "recording" && deviceState !== "stopped" && (
+          <div
+            className="stage__toggle"
+            data-visible={deviceState === "idle" || deviceState === "ready"}
+          >
             <ModeToggle
               value={mode}
               onChange={(next) => {
@@ -429,7 +441,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
         <div className="panel-wrap">
           <div className="mic-level">
             <VuMeter getLevel={controller.getLevel} active={recording} />
-            <span className="mic-caption">{t('device.micCaption')}</span>
+            <span className="mic-caption">{t("device.micCaption")}</span>
           </div>
 
           <div className="panel">
@@ -464,8 +476,8 @@ export default function App({ clock = systemClock }: AppProps = {}) {
                   micDenied={micDenied}
                   setupHint={setupHint}
                   onStartDownload={beginModelLoad}
-                  onRecover={() => void resolveRecovery('recover')}
-                  onDiscard={() => void resolveRecovery('discard')}
+                  onRecover={() => void resolveRecovery("recover")}
+                  onDiscard={() => void resolveRecovery("discard")}
                   onAnnotate={() => void controller.annotate()}
                   onSpeakerCountChange={(count) => controller.setSpeakerCount(count)}
                   collectDownloads={controller.collectDownloads}
@@ -482,7 +494,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
             {/* `processing` is symbol-only. */}
             <RecordButton
               recording={recording}
-              processing={deviceState === 'importing'}
+              processing={deviceState === "importing"}
               disabled={!canRecord || session.busy || infoOpen}
               onClick={toggleRecording}
             />
@@ -496,16 +508,16 @@ export default function App({ clock = systemClock }: AppProps = {}) {
                 type="button"
                 className="panel__engraving panel__clear"
                 onClick={handleClearAndRefresh}
-                title={t('clear.withRefreshHint')}
+                title={t("clear.withRefreshHint")}
               >
-                {t('clear.withRefresh')}
+                {t("clear.withRefresh")}
               </button>
               <button
                 type="button"
                 className="panel__engraving panel__mod"
                 onClick={() => setInfoOpen(true)}
               >
-                {t('info.buttonLabel')}
+                {t("info.buttonLabel")}
               </button>
             </>
           )}
@@ -518,7 +530,7 @@ export default function App({ clock = systemClock }: AppProps = {}) {
           <LineInJack />
           <Steps
             deviceState={deviceState}
-            modelReady={engineSnapshot.status === 'ready'}
+            modelReady={engineSnapshot.status === "ready"}
             finalizing={session.finalizing}
             output={session.output}
             mode={mode}
@@ -526,9 +538,11 @@ export default function App({ clock = systemClock }: AppProps = {}) {
           />
         </div>
         <div className="foot__right">
-          {recording && <span className="device__rec">{t('device.recBadge')}</span>}
-          <span className="device__timer">{formatTimer(recording || deviceState === 'stopped' ? elapsedMs : 0)}</span>
-          <span className="device__status">{t('device.status')}</span>
+          {recording && <span className="device__rec">{t("device.recBadge")}</span>}
+          <span className="device__timer">
+            {formatTimer(recording || deviceState === "stopped" ? elapsedMs : 0)}
+          </span>
+          <span className="device__status">{t("device.status")}</span>
         </div>
       </footer>
 

@@ -37,7 +37,7 @@
 
 // --- Shared sink/file abstraction -----------------------------------------
 
-export type FileSinkKind = 'live-mirror' | 'fallback';
+export type FileSinkKind = "live-mirror" | "fallback";
 
 /** One appendable output file (`.txt`, `.srt`, `.webm`, ...), independent of which sink is behind it. */
 export interface AppendableFile {
@@ -85,10 +85,10 @@ export interface FileSink {
 
 // --- File System Access structural surface — structural types instead of the ambient DOM lib, so this file stays Node/Vitest-testable against plain fakes ---
 
-export type PermissionStateLike = 'granted' | 'denied' | 'prompt';
+export type PermissionStateLike = "granted" | "denied" | "prompt";
 
 export interface WritableFileStreamLike {
-  write(params: { type: 'write'; position: number; data: Uint8Array }): Promise<void>;
+  write(params: { type: "write"; position: number; data: Uint8Array }): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -108,13 +108,13 @@ export interface DirectoryHandleLike {
   /** The folder's own name (real `FileSystemDirectoryHandle.name`) — the only location detail the browser exposes, surfaced for the "gespeichert in …" message. */
   readonly name?: string;
   getFileHandle(name: string, options?: { create?: boolean }): Promise<FileHandleLike>;
-  queryPermission(descriptor: { mode: 'readwrite' }): Promise<PermissionStateLike>;
-  requestPermission(descriptor: { mode: 'readwrite' }): Promise<PermissionStateLike>;
+  queryPermission(descriptor: { mode: "readwrite" }): Promise<PermissionStateLike>;
+  requestPermission(descriptor: { mode: "readwrite" }): Promise<PermissionStateLike>;
 }
 
 /** The real global surface this file needs from `showDirectoryPicker` — reached through an injectable env, defaulting to `globalThis`, same pattern as `recorder.ts`'s `getMediaRecorderCtor`. */
 export interface FileSystemAccessEnvLike {
-  showDirectoryPicker?: (options?: { mode?: 'read' | 'readwrite' }) => Promise<DirectoryHandleLike>;
+  showDirectoryPicker?: (options?: { mode?: "read" | "readwrite" }) => Promise<DirectoryHandleLike>;
 }
 
 function getGlobalEnv(): FileSystemAccessEnvLike {
@@ -123,7 +123,7 @@ function getGlobalEnv(): FileSystemAccessEnvLike {
 
 /** Pure feature detection — the entire router decision (KTD7: no user switch). Exported so callers can ask without duplicating the check. */
 export function hasFileSystemAccess(env: FileSystemAccessEnvLike = getGlobalEnv()): boolean {
-  return typeof env.showDirectoryPicker === 'function';
+  return typeof env.showDirectoryPicker === "function";
 }
 
 /**
@@ -137,7 +137,9 @@ export function hasFileSystemAccess(env: FileSystemAccessEnvLike = getGlobalEnv(
  * apart from a genuine failure that must propagate.
  */
 function isNotFoundError(err: unknown): boolean {
-  return typeof err === 'object' && err !== null && (err as { name?: unknown }).name === 'NotFoundError';
+  return (
+    typeof err === "object" && err !== null && (err as { name?: unknown }).name === "NotFoundError"
+  );
 }
 
 // --- Commit-window appendable file (shared by both sinks) -------------------
@@ -218,7 +220,7 @@ class SelfHealingAppendableFile implements AppendableFile {
         this.#windowOpenedAt = this.#now();
         this.#appendsInWindow = 0;
       }
-      await this.#writable.write({ type: 'write', position: this.#position, data });
+      await this.#writable.write({ type: "write", position: this.#position, data });
       this.#position += data.byteLength;
       this.#appendsInWindow += 1;
 
@@ -303,7 +305,11 @@ class FallbackAppendableFile implements AppendableFile {
   readonly #file: AppendableFile;
   readonly #handle: FallbackFileHandle;
 
-  constructor(handle: FallbackFileHandle, initialSize: number, commitOptions: LiveMirrorCommitOptions) {
+  constructor(
+    handle: FallbackFileHandle,
+    initialSize: number,
+    commitOptions: LiveMirrorCommitOptions,
+  ) {
     this.#handle = handle;
     this.#file = new SelfHealingAppendableFile(handle, initialSize, undefined, commitOptions);
   }
@@ -328,12 +334,15 @@ class FallbackAppendableFile implements AppendableFile {
  * ready for a save-as prompt (not wired to any UI here).
  */
 export class FallbackSink implements FileSink {
-  readonly kind: FileSinkKind = 'fallback';
+  readonly kind: FileSinkKind = "fallback";
   readonly #open: FallbackFileOpener;
   readonly #commitOptions: LiveMirrorCommitOptions;
   readonly #files = new Map<string, FallbackAppendableFile>();
 
-  constructor(open: FallbackFileOpener = defaultFallbackFileOpener, commitOptions: LiveMirrorCommitOptions = {}) {
+  constructor(
+    open: FallbackFileOpener = defaultFallbackFileOpener,
+    commitOptions: LiveMirrorCommitOptions = {},
+  ) {
     this.#open = open;
     this.#commitOptions = commitOptions;
   }
@@ -416,8 +425,11 @@ interface FallbackOpfsDirectoryLike {
 }
 
 function getOpfsStorage(): { getDirectory(): Promise<FallbackOpfsDirectoryLike> } {
-  return (globalThis as unknown as { navigator: { storage: { getDirectory(): Promise<FallbackOpfsDirectoryLike> } } })
-    .navigator.storage;
+  return (
+    globalThis as unknown as {
+      navigator: { storage: { getDirectory(): Promise<FallbackOpfsDirectoryLike> } };
+    }
+  ).navigator.storage;
 }
 
 async function defaultFallbackFileOpener(name: string): Promise<FallbackFileHandle> {
@@ -436,7 +448,7 @@ async function defaultFallbackFileOpener(name: string): Promise<FallbackFileHand
  * `recordingCoordinator.ts`'s `DEFAULT_BASE_NAME` ('transkript') —
  * deliberately duplicated, not imported (see docs/review-flaggen.md).
  */
-const FALLBACK_ARTIFACT_BASE_NAME = 'transkript';
+const FALLBACK_ARTIFACT_BASE_NAME = "transkript";
 const FALLBACK_ARTIFACT_NAMES = [
   `${FALLBACK_ARTIFACT_BASE_NAME}.txt`,
   `${FALLBACK_ARTIFACT_BASE_NAME}.srt`,
@@ -470,7 +482,7 @@ export async function deleteFallbackArtifacts(): Promise<void> {
  * `collectFallbackDownloads()` returns every degraded file's data together.
  */
 export class FileSystemAccessSink implements FileSink {
-  readonly kind: FileSinkKind = 'live-mirror';
+  readonly kind: FileSinkKind = "live-mirror";
   /** The chosen folder's name (for the "gespeichert in …" message) — see `FileSink.name`. */
   readonly name?: string;
   readonly #dir: DirectoryHandleLike;
@@ -507,7 +519,12 @@ export class FileSystemAccessSink implements FileSink {
       const file = await fileHandle.getFile();
       initialSize = file.size;
     }
-    return new SelfHealingAppendableFile(fileHandle, initialSize, () => this.#openFallbackFile(name), this.#commitOptions);
+    return new SelfHealingAppendableFile(
+      fileHandle,
+      initialSize,
+      () => this.#openFallbackFile(name),
+      this.#commitOptions,
+    );
   }
 
   /**
@@ -545,7 +562,8 @@ export class FileSystemAccessSink implements FileSink {
   }
 
   #openFallbackFile(name: string): Promise<AppendableFile> {
-    if (!this.#fallback) this.#fallback = new FallbackSink(this.#fallbackFileOpener, this.#commitOptions);
+    if (!this.#fallback)
+      this.#fallback = new FallbackSink(this.#fallbackFileOpener, this.#commitOptions);
     // `defaultFallbackFileOpener` opens by NAME only, at a fixed OPFS-root
     // path with no per-recording uniqueness — a stale carryover from an
     // EARLIER recording's degrade could still be there. The FIRST degrade of
@@ -597,6 +615,6 @@ export async function createFileSink(deps: FileSinkDependencies = {}): Promise<F
   if (!hasFileSystemAccess(env)) {
     return new FallbackSink(deps.fallbackFileOpener, deps.commitOptions);
   }
-  const dir = await env.showDirectoryPicker!({ mode: 'readwrite' });
+  const dir = await env.showDirectoryPicker!({ mode: "readwrite" });
   return new FileSystemAccessSink(dir, deps.fallbackFileOpener, deps.commitOptions);
 }

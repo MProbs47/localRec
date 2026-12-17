@@ -22,7 +22,7 @@
  */
 
 /** The package whose shipped contents R12 constrains. Pinned in `package.json`. */
-export const READER_PACKAGE = 'mediabunny';
+export const READER_PACKAGE = "mediabunny";
 
 /**
  * Network APIs that must not appear in the reader's shipped code at all. A
@@ -51,13 +51,13 @@ export const READER_PACKAGE = 'mediabunny';
  * emitted-chunk half is unsafe to extend this way.
  */
 export const FORBIDDEN_NETWORK_APIS = [
-  'XMLHttpRequest',
-  'EventSource',
-  'WebSocket',
-  'importScripts',
-  'sendBeacon',
-  'RTCPeerConnection',
-  'RTCDataChannel',
+  "XMLHttpRequest",
+  "EventSource",
+  "WebSocket",
+  "importScripts",
+  "sendBeacon",
+  "RTCPeerConnection",
+  "RTCDataChannel",
 ] as const;
 
 /**
@@ -93,7 +93,7 @@ export const FORBIDDEN_NETWORK_APIS = [
  * anywhere on the read path — fails the build instead of silently adding a
  * code-execution surface nobody signed off on.
  */
-export const MODULES_THAT_SPAWN_WORKERS = ['media-sink', 'media-source', 'misc'] as const;
+export const MODULES_THAT_SPAWN_WORKERS = ["media-sink", "media-source", "misc"] as const;
 
 /**
  * The modules that may mention `fetch`, as an EXACT set — not a
@@ -110,7 +110,7 @@ export const MODULES_THAT_SPAWN_WORKERS = ['media-sink', 'media-source', 'misc']
  * one retry log string; `sample` and `isobmff-demuxer` are one code comment
  * each.
  */
-export const MODULES_THAT_MENTION_FETCH = ['isobmff-demuxer', 'misc', 'sample', 'source'] as const;
+export const MODULES_THAT_MENTION_FETCH = ["isobmff-demuxer", "misc", "sample", "source"] as const;
 
 /** One scanned file: a path relative to the package root, POSIX separators, plus its text. */
 export interface ScannedFile {
@@ -120,8 +120,8 @@ export interface ScannedFile {
 
 /** Strips directories and the extension, so `dist/modules/src/source.js` → `source`. */
 export function moduleName(path: string): string {
-  const base = path.split('/').pop() ?? path;
-  return base.replace(/\.(mjs|cjs|js)$/, '');
+  const base = path.split("/").pop() ?? path;
+  return base.replace(/\.(mjs|cjs|js)$/, "");
 }
 
 /**
@@ -133,7 +133,10 @@ export function moduleName(path: string): string {
  *
  * Returns human-readable problems; empty means the package still satisfies R12.
  */
-export function checkReaderPackage(files: readonly ScannedFile[], binaries: readonly string[]): string[] {
+export function checkReaderPackage(
+  files: readonly ScannedFile[],
+  binaries: readonly string[],
+): string[] {
   const problems: string[] = [];
 
   if (files.length === 0) {
@@ -146,8 +149,8 @@ export function checkReaderPackage(files: readonly ScannedFile[], binaries: read
   for (const binary of binaries) {
     problems.push(
       `${READER_PACKAGE} ships a binary: ${binary}. R11/R12 rest on the reader being ordinary JavaScript ` +
-        'in the precached app bundle — a .wasm is a separate asset to fetch, which is precisely what ' +
-        'the AC-3 decoder was declined for.',
+        "in the precached app bundle — a .wasm is a separate asset to fetch, which is precisely what " +
+        "the AC-3 decoder was declined for.",
     );
   }
 
@@ -156,34 +159,38 @@ export function checkReaderPackage(files: readonly ScannedFile[], binaries: read
       if (file.text.includes(api)) {
         problems.push(
           `${READER_PACKAGE}/${file.path} references ${api}. A demuxer reading from a Blob needs no network ` +
-            'API; this means the dependency changed shape and the offline promise needs re-checking.',
+            "API; this means the dependency changed shape and the offline promise needs re-checking.",
         );
       }
     }
   }
 
   const mentioningFetch = [
-    ...new Set(files.filter((file) => /\bfetch\b/.test(file.text)).map((file) => moduleName(file.path))),
+    ...new Set(
+      files.filter((file) => /\bfetch\b/.test(file.text)).map((file) => moduleName(file.path)),
+    ),
   ].sort();
   const expected = [...MODULES_THAT_MENTION_FETCH].sort();
-  if (mentioningFetch.join(',') !== expected.join(',')) {
+  if (mentioningFetch.join(",") !== expected.join(",")) {
     problems.push(
-      `${READER_PACKAGE}'s modules mentioning \`fetch\` changed: expected [${expected.join(', ')}], ` +
-        `found [${mentioningFetch.join(', ')}]. Read what changed before updating this list — R12 rests on ` +
-        'the shipped reader making no network call, and this set is what notices a version bump that starts making one.',
+      `${READER_PACKAGE}'s modules mentioning \`fetch\` changed: expected [${expected.join(", ")}], ` +
+        `found [${mentioningFetch.join(", ")}]. Read what changed before updating this list — R12 rests on ` +
+        "the shipped reader making no network call, and this set is what notices a version bump that starts making one.",
     );
   }
 
   const spawningWorkers = [
-    ...new Set(files.filter((file) => /\bnew Worker\b/.test(file.text)).map((file) => moduleName(file.path))),
+    ...new Set(
+      files.filter((file) => /\bnew Worker\b/.test(file.text)).map((file) => moduleName(file.path)),
+    ),
   ].sort();
   const expectedWorkers = [...MODULES_THAT_SPAWN_WORKERS].sort();
-  if (spawningWorkers.join(',') !== expectedWorkers.join(',')) {
+  if (spawningWorkers.join(",") !== expectedWorkers.join(",")) {
     problems.push(
-      `${READER_PACKAGE}'s modules constructing a \`Worker\` changed: expected [${expectedWorkers.join(', ')}], ` +
-        `found [${spawningWorkers.join(', ')}]. Read what changed before updating this list — the modules ` +
+      `${READER_PACKAGE}'s modules constructing a \`Worker\` changed: expected [${expectedWorkers.join(", ")}], ` +
+        `found [${spawningWorkers.join(", ")}]. Read what changed before updating this list — the modules ` +
         "reachable from this app's audio read path are supposed to spawn no worker at all, and this set is " +
-        'what notices a version bump that adds one where the read path could reach it.',
+        "what notices a version bump that adds one where the read path could reach it.",
     );
   }
 
@@ -216,8 +223,8 @@ export function checkReaderPackage(files: readonly ScannedFile[], binaries: read
  * the claim above stopped being true.
  */
 export const URL_SOURCE_LITERALS = [
-  'options.fetchFn, when provided, must be a function.',
-  'Missing HTTP response body stream.',
+  "options.fetchFn, when provided, must be a function.",
+  "Missing HTTP response body stream.",
 ] as const;
 
 /**
@@ -238,14 +245,14 @@ export function checkEmittedReaderChunk(chunkPath: string, code: string): string
   const forbiddenApiProblems = FORBIDDEN_NETWORK_APIS.filter((api) => code.includes(api)).map(
     (api) =>
       `${chunkPath} — the chunk carrying the reader — references ${api}. ` +
-      'Nothing in the app shell used one before; this is either a new dependency behaviour or a new import.',
+      "Nothing in the app shell used one before; this is either a new dependency behaviour or a new import.",
   );
 
   const urlSourceProblems = URL_SOURCE_LITERALS.filter((literal) => code.includes(literal)).map(
     (literal) =>
       `${chunkPath} — the chunk carrying the reader — contains ${JSON.stringify(literal)}, a string that lives ` +
       `only in ${READER_PACKAGE}'s URL-backed source. That code is supposed to be unreached and tree-shaken ` +
-      'out because this app only ever constructs a BlobSource; its presence means either the reader started ' +
+      "out because this app only ever constructs a BlobSource; its presence means either the reader started " +
       'reaching it or tree-shaking regressed — either way, the "no network call" half of R12 needs a person to look again.',
   );
 
@@ -264,6 +271,6 @@ export function checkReaderIsPrecached(serviceWorkerCode: string, chunkPath: str
     ? []
     : [
         `${chunkPath} carries the reader but is not in the service worker's precache manifest. ` +
-          'R11 rests on the reader arriving with the app shell — without it, an import would need the network on a first load.',
+          "R11 rests on the reader arriving with the app shell — without it, an import would need the network on a first load.",
       ];
 }

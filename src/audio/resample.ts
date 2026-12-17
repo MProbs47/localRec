@@ -22,7 +22,7 @@ export function resampleLinear(
   outputSampleRate: number,
 ): Float32Array {
   if (inputSampleRate <= 0 || outputSampleRate <= 0) {
-    throw new RangeError('Sample rates must be positive');
+    throw new RangeError("Sample rates must be positive");
   }
   if (inputSampleRate === outputSampleRate) {
     return input;

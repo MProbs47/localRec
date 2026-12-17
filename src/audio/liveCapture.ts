@@ -12,8 +12,8 @@
  * Vitest, so the real Web Audio graph stays a manual milestone and this
  * module's wiring/feed/teardown ordering is exercised against fakes.
  */
-import { RingBuffer } from './ringBuffer';
-import { connectMixedSources, type AudioContextLike, type AudioNodeLike } from './mixStreams';
+import { RingBuffer } from "./ringBuffer";
+import { connectMixedSources, type AudioContextLike, type AudioNodeLike } from "./mixStreams";
 
 /** 5s of backpressure margin (R14) — a stalled read loop loses old audio, not memory. */
 export const RING_BUFFER_CAPACITY_SAMPLES = 16_000 * 5;
@@ -112,12 +112,15 @@ function defaultCreateAudioContext(): LiveCaptureAudioContextLike {
 }
 
 async function defaultLoadWorkletModule(ctx: LiveCaptureAudioContextLike): Promise<void> {
-  const workletUrl = new URL('./worklet-processor.js', import.meta.url);
+  const workletUrl = new URL("./worklet-processor.js", import.meta.url);
   await ctx.audioWorklet.addModule(workletUrl.href);
 }
 
 function defaultCreateWorkletNode(ctx: LiveCaptureAudioContextLike): WorkletNodeLike {
-  return new AudioWorkletNode(ctx as unknown as AudioContext, 'pcm-capture-processor') as unknown as WorkletNodeLike;
+  return new AudioWorkletNode(
+    ctx as unknown as AudioContext,
+    "pcm-capture-processor",
+  ) as unknown as WorkletNodeLike;
 }
 
 function defaultCreateMicMonitor(ctx: LiveCaptureAudioContextLike): MicMonitorNodeLike {
@@ -210,7 +213,12 @@ export class LiveCapture {
       const micMonitor = onMicSilence ? this.#createMicMonitor(ctx) : undefined;
       this.#micMonitor = micMonitor ?? null;
 
-      const { recordStream, teardown } = connectMixedSources(ctx, { mic, system: this.#system }, worklet, micMonitor);
+      const { recordStream, teardown } = connectMixedSources(
+        ctx,
+        { mic, system: this.#system },
+        worklet,
+        micMonitor,
+      );
       this.#recordStream = recordStream;
       this.#mixTeardown = teardown;
 

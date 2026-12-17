@@ -7,9 +7,9 @@
  * The second, separate model set (KTD15): losing it means no speaker
  * labels, transcription untouched (SD-3).
  */
-import type { DiarizationEngine, LocalSpeechSegment } from './DiarizationEngine';
-import { PyannoteSegmenter, type RunSegmentation } from './segmentation';
-import type { EmbedderLike } from './embedding';
+import type { DiarizationEngine, LocalSpeechSegment } from "./DiarizationEngine";
+import { PyannoteSegmenter, type RunSegmentation } from "./segmentation";
+import type { EmbedderLike } from "./embedding";
 
 export interface DiarizationModelLoaders {
   /** Loads pyannote-segmentation-3.0 and returns the run function; reports its own 0..1 download fraction. */
@@ -74,12 +74,14 @@ export class PyannoteWeSpeakerEngine implements DiarizationEngine {
   }
 
   #requireSegmenter(): PyannoteSegmenter {
-    if (!this.#segmenter) throw new Error('PyannoteWeSpeakerEngine: load() must complete before segment()');
+    if (!this.#segmenter)
+      throw new Error("PyannoteWeSpeakerEngine: load() must complete before segment()");
     return this.#segmenter;
   }
 
   #requireEmbedder(): EmbedderLike {
-    if (!this.#embedder) throw new Error('PyannoteWeSpeakerEngine: load() must complete before embed()');
+    if (!this.#embedder)
+      throw new Error("PyannoteWeSpeakerEngine: load() must complete before embed()");
     return this.#embedder;
   }
 }

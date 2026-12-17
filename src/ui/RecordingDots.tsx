@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import { useEffect, useState } from "react";
+import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
 /**
  * Three dots that fill up cumulatively and loop — one, then two, then all
@@ -23,7 +23,7 @@ export function RecordingDots() {
   return (
     <span className="dots" aria-hidden="true">
       {[0, 1, 2].map((i) => (
-        <span key={i} className={i < count ? 'dots__dot dots__dot--on' : 'dots__dot'} />
+        <span key={i} className={i < count ? "dots__dot dots__dot--on" : "dots__dot"} />
       ))}
     </span>
   );

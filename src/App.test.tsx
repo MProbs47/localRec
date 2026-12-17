@@ -43,28 +43,28 @@
  * `unhandledRejection`-listener swap this requires, which touches nothing in
  * `src/`.
  */
-import { act, StrictMode } from 'react';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, StrictMode } from "react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // `vitest.setup.ts` already imports this at runtime for every test file, but
 // `tsconfig.test.json` isn't aware of that side-loaded setup file (it isn't
 // part of the `include` list), so the `Assertion` matcher-type augmentation
 // (`toBeDisabled`, ...) needs its own explicit import here for `tsc` to see it.
-import '@testing-library/jest-dom/vitest';
-import App, { type AppProps } from './App';
-import type { Clock } from './runtime/clock';
-import { Engine } from './engine/engine';
-import { LiveCapture } from './audio/liveCapture';
-import { RecordingCoordinator } from './session/recordingCoordinator';
-import { findCrashCandidates, recoverSession } from './storage/recovery';
-import { SessionStore, type SessionRecord } from './storage/sessionStore';
-import { postHocRun } from './session/postHocRun';
-import { runDiarization } from './session/diarizationRun';
-import type { DiarizationRunResult } from './session/diarizationRun';
-import { writeSpeakerTranscripts } from './output/writeSpeakerTranscripts';
-import { createFileSink, deleteFallbackArtifacts } from './output/fileSink';
-import { TranscriptStore } from './ui/transcriptStore';
-import { setLocale } from './i18n/locale';
+import "@testing-library/jest-dom/vitest";
+import App, { type AppProps } from "./App";
+import type { Clock } from "./runtime/clock";
+import { Engine } from "./engine/engine";
+import { LiveCapture } from "./audio/liveCapture";
+import { RecordingCoordinator } from "./session/recordingCoordinator";
+import { findCrashCandidates, recoverSession } from "./storage/recovery";
+import { SessionStore, type SessionRecord } from "./storage/sessionStore";
+import { postHocRun } from "./session/postHocRun";
+import { runDiarization } from "./session/diarizationRun";
+import type { DiarizationRunResult } from "./session/diarizationRun";
+import { writeSpeakerTranscripts } from "./output/writeSpeakerTranscripts";
+import { createFileSink, deleteFallbackArtifacts } from "./output/fileSink";
+import { TranscriptStore } from "./ui/transcriptStore";
+import { setLocale } from "./i18n/locale";
 
 // ---------------------------------------------------------------------------
 // Mocks. App does `new Engine()` / `new LiveCapture()` / `new
@@ -74,19 +74,21 @@ import { setLocale } from './i18n/locale';
 // inside its factory (no closing over outer consts).
 // ---------------------------------------------------------------------------
 
-vi.mock('./engine/engine', () => {
+vi.mock("./engine/engine", () => {
   class Engine {
     static instances: Engine[] = [];
     #listeners = new Set<() => void>();
-    #segmentListeners = new Set<(m: { type: 'final'; text: string; startMs: number; endMs: number }) => void>();
+    #segmentListeners = new Set<
+      (m: { type: "final"; text: string; startMs: number; endMs: number }) => void
+    >();
     snapshot: { status: string; progress: number; error: string | null } = {
-      status: 'absent',
+      status: "absent",
       progress: 0,
       error: null,
     };
     // Mirrors the real Engine's `load()`: flips to `downloading` synchronously
     // — the test then drives `ready` itself (simulating `initialize()` resolving).
-    load = vi.fn(() => this.setStatus('downloading', { progress: 0, error: null }));
+    load = vi.fn(() => this.setStatus("downloading", { progress: 0, error: null }));
     subscribe = (l: () => void) => {
       this.#listeners.add(l);
       return () => {
@@ -94,12 +96,14 @@ vi.mock('./engine/engine', () => {
       };
     };
     getSnapshot = () => this.snapshot;
-    onSegment = vi.fn((cb: (m: { type: 'final'; text: string; startMs: number; endMs: number }) => void) => {
-      this.#segmentListeners.add(cb);
-      return () => {
-        this.#segmentListeners.delete(cb);
-      };
-    });
+    onSegment = vi.fn(
+      (cb: (m: { type: "final"; text: string; startMs: number; endMs: number }) => void) => {
+        this.#segmentListeners.add(cb);
+        return () => {
+          this.#segmentListeners.delete(cb);
+        };
+      },
+    );
     startLive = vi.fn();
     feedAudio = vi.fn();
     stopLive = vi.fn(async () => {});
@@ -117,24 +121,28 @@ vi.mock('./engine/engine', () => {
     }
 
     setStatus(status: string, patch: { progress?: number; error?: string | null } = {}) {
-      this.snapshot = { status, progress: patch.progress ?? this.snapshot.progress, error: patch.error ?? null };
+      this.snapshot = {
+        status,
+        progress: patch.progress ?? this.snapshot.progress,
+        error: patch.error ?? null,
+      };
       this.#listeners.forEach((l) => l());
     }
 
     emitSegment(message: { text: string; startMs: number; endMs: number }) {
-      this.#segmentListeners.forEach((cb) => cb({ type: 'final', ...message }));
+      this.#segmentListeners.forEach((cb) => cb({ type: "final", ...message }));
     }
   }
   return { Engine };
 });
 
-vi.mock('./audio/liveCapture', () => {
+vi.mock("./audio/liveCapture", () => {
   class LiveCapture {
     static instances: LiveCapture[] = [];
     start = vi.fn(async () => {});
     stop = vi.fn();
     getLevel = vi.fn(() => 0);
-    recordStream: unknown = { id: 'record-stream' };
+    recordStream: unknown = { id: "record-stream" };
     constructor() {
       LiveCapture.instances.push(this);
     }
@@ -142,15 +150,17 @@ vi.mock('./audio/liveCapture', () => {
   return { LiveCapture };
 });
 
-vi.mock('./session/recordingCoordinator', () => {
+vi.mock("./session/recordingCoordinator", () => {
   class RecordingCoordinator {
     static instances: RecordingCoordinator[] = [];
-    outputName: string | null = 'Testordner';
+    outputName: string | null = "Testordner";
     sink: unknown = null;
     // The deps App wired in — the only way a test can reach the
     // `onPersistenceFailure` channel, which App owns but the real coordinator
     // calls.
-    deps: { onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void };
+    deps: {
+      onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
+    };
     // Actually calls `startRecorder` — see the file header's mock-fidelity
     // note (U1: corrected). `readRecordedAudio` below is what actually
     // supplies the post-stop audio blob today; this call only mirrors the
@@ -163,8 +173,12 @@ vi.mock('./session/recordingCoordinator', () => {
     // Plan 011 U1 step 12: the post-hoc pass reads the written `.webm` back
     // instead of a second copy of the recording held in memory. A real
     // recording produces a real (small) Blob here.
-    readRecordedAudio = vi.fn(async (): Promise<Blob | null> => new Blob(['audio'], { type: 'audio/webm' }));
-    constructor(deps: { onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void }) {
+    readRecordedAudio = vi.fn(
+      async (): Promise<Blob | null> => new Blob(["audio"], { type: "audio/webm" }),
+    );
+    constructor(deps: {
+      onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
+    }) {
       this.deps = deps;
       RecordingCoordinator.instances.push(this);
     }
@@ -172,7 +186,7 @@ vi.mock('./session/recordingCoordinator', () => {
   return { RecordingCoordinator };
 });
 
-vi.mock('./storage/sessionStore', () => {
+vi.mock("./storage/sessionStore", () => {
   class SessionStore {
     static instances: SessionStore[] = [];
     closeSession = vi.fn(async () => {});
@@ -186,12 +200,12 @@ vi.mock('./storage/sessionStore', () => {
   return { SessionStore };
 });
 
-vi.mock('./storage/recovery', () => ({
+vi.mock("./storage/recovery", () => ({
   findCrashCandidates: vi.fn(async () => []),
   recoverSession: vi.fn(async () => null),
 }));
 
-vi.mock('./runtime/wakeLock', () => {
+vi.mock("./runtime/wakeLock", () => {
   class WakeLockController {
     start = vi.fn(async () => {});
     stop = vi.fn(async () => {});
@@ -206,10 +220,10 @@ function fakeAppendableFile() {
   return { append: vi.fn(async () => {}), close: vi.fn(async () => {}) };
 }
 
-vi.mock('./output/fileSink', () => ({
+vi.mock("./output/fileSink", () => ({
   createFileSink: vi.fn(async () => ({
-    kind: 'live-mirror',
-    name: 'Testordner',
+    kind: "live-mirror",
+    name: "Testordner",
     openFile: vi.fn(async () => fakeAppendableFile()),
   })),
   // S2 (privacy hardening [F2]): the wipe integration test asserts this was
@@ -222,8 +236,8 @@ vi.mock('./output/fileSink', () => ({
 // integration test can grab the instance App actually holds and assert it was
 // reset, without changing anything about how it behaves. Same
 // `static instances` pattern as every other fake class above.
-vi.mock('./ui/transcriptStore', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./ui/transcriptStore')>();
+vi.mock("./ui/transcriptStore", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./ui/transcriptStore")>();
   class TranscriptStore extends actual.TranscriptStore {
     static instances: TranscriptStore[] = [];
     constructor() {
@@ -234,18 +248,18 @@ vi.mock('./ui/transcriptStore', async (importOriginal) => {
   return { ...actual, TranscriptStore };
 });
 
-vi.mock('./audio/systemAudio', async (importOriginal) => {
+vi.mock("./audio/systemAudio", async (importOriginal) => {
   // Keep the REAL `SystemAudioError` class — App does `instanceof` checks on
   // it in `startMeeting`'s catch block.
-  const actual = await importOriginal<typeof import('./audio/systemAudio')>();
+  const actual = await importOriginal<typeof import("./audio/systemAudio")>();
   return {
     ...actual,
     canCaptureSystemAudio: vi.fn(() => true),
-    captureSystemAudio: vi.fn(async () => ({ id: 'system-stream' }) as unknown as MediaStream),
+    captureSystemAudio: vi.fn(async () => ({ id: "system-stream" }) as unknown as MediaStream),
   };
 });
 
-vi.mock('./audio/recorder', () => ({
+vi.mock("./audio/recorder", () => ({
   startOpusRecorder: vi.fn((_stream: unknown, options: { onChunk: (b: Blob) => void }) => {
     // Emits one chunk synchronously for structural fidelity with a real
     // MediaRecorder (chunks arrive during the session, not only at stop).
@@ -253,21 +267,25 @@ vi.mock('./audio/recorder', () => ({
     // above passes its own no-op `onChunk`, and there is no
     // `recordedChunksRef` left to fill; the post-stop audio blob these
     // scenarios need comes from `readRecordedAudio` instead.
-    options.onChunk(new Blob(['chunk'], { type: 'audio/webm' }));
+    options.onChunk(new Blob(["chunk"], { type: "audio/webm" }));
     return { stop: vi.fn() };
   }),
 }));
 
-vi.mock('./session/postHocRun', () => ({
+vi.mock("./session/postHocRun", () => ({
   postHocRun: vi.fn(async () => {}),
 }));
 
-vi.mock('./session/diarizationRun', () => ({
+vi.mock("./session/diarizationRun", () => ({
   runDiarization: vi.fn(async () => ({ aligned: [], timeline: [], diarized: true })),
   // Pure helpers App calls directly for the import path, whose speaker pass
   // rides along on the transcription's range pass (plan 011, R2).
-  resolveFinishOptions: vi.fn(() => ({ clustering: { mode: 'auto', distanceThreshold: 0.5 } })),
-  diarizationResult: vi.fn((segments: unknown[], timeline: unknown) => ({ aligned: segments, timeline, diarized: true })),
+  resolveFinishOptions: vi.fn(() => ({ clustering: { mode: "auto", distanceThreshold: 0.5 } })),
+  diarizationResult: vi.fn((segments: unknown[], timeline: unknown) => ({
+    aligned: segments,
+    timeline,
+    diarized: true,
+  })),
   // The `error` argument is carried through deliberately: SD-3's whole point is
   // that a skipped speaker step says WHY, and a fake that swallowed the reason
   // would let that regress unnoticed.
@@ -282,11 +300,11 @@ vi.mock('./session/diarizationRun', () => ({
 // Import mode's file dialog — `showOpenFilePicker` doesn't exist under jsdom
 // and the `<input type=file>` fallback can't be driven meaningfully, so the
 // picker itself is faked and the ORDER of the two steps is what gets tested.
-vi.mock('./input/audioFileSource', () => ({
-  pickAudioFile: vi.fn(async () => ({ name: 'sitzung.m4a', blob: new Blob(['audio']) })),
+vi.mock("./input/audioFileSource", () => ({
+  pickAudioFile: vi.fn(async () => ({ name: "sitzung.m4a", blob: new Blob(["audio"]) })),
 }));
 
-vi.mock('./output/writeSpeakerTranscripts', () => ({
+vi.mock("./output/writeSpeakerTranscripts", () => ({
   writeSpeakerTranscripts: vi.fn(async () => {}),
 }));
 
@@ -320,7 +338,9 @@ interface FakeCoordinatorInstance {
   readRecordedAudio: ReturnType<typeof vi.fn>;
   outputName: string | null;
   sink: unknown;
-  deps: { onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void };
+  deps: {
+    onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
+  };
 }
 
 function latestEngine(): FakeEngineInstance {
@@ -332,7 +352,8 @@ function latestLiveCapture(): FakeLiveCaptureInstance {
   return instances[instances.length - 1];
 }
 function latestCoordinator(): FakeCoordinatorInstance {
-  const instances = (RecordingCoordinator as unknown as { instances: FakeCoordinatorInstance[] }).instances;
+  const instances = (RecordingCoordinator as unknown as { instances: FakeCoordinatorInstance[] })
+    .instances;
   return instances[instances.length - 1];
 }
 
@@ -341,7 +362,8 @@ interface FakeSessionStoreInstance {
 }
 
 function latestSessionStore(): FakeSessionStoreInstance {
-  const instances = (SessionStore as unknown as { instances: FakeSessionStoreInstance[] }).instances;
+  const instances = (SessionStore as unknown as { instances: FakeSessionStoreInstance[] })
+    .instances;
   return instances[instances.length - 1];
 }
 function latestTranscriptStore(): TranscriptStore {
@@ -361,7 +383,7 @@ const createFileSinkMock = vi.mocked(createFileSink);
 // Test harness helpers.
 // ---------------------------------------------------------------------------
 
-function fakeStream(id = 'stream'): MediaStream {
+function fakeStream(id = "stream"): MediaStream {
   // `getTracks` is real here because `prepareRecording` releases the
   // permission-only stream again (App.tsx, hardware test 01 finding 1).
   return { id, getTracks: () => [] } as unknown as MediaStream;
@@ -371,7 +393,7 @@ function fakeStream(id = 'stream'): MediaStream {
  * typewriter `setInterval` never starts (it would otherwise tick real timers
  * during `waitFor`s and update state outside any `act()` this suite drives). */
 function stubMatchMedia(matches: boolean) {
-  Object.defineProperty(window, 'matchMedia', {
+  Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,
     value: (query: string) => ({
@@ -430,12 +452,12 @@ function stubMatchMedia(matches: boolean) {
 // green, zero "not configured to support act(...)" warnings (see the
 // acceptance report for this unit).
 function stubRequestAnimationFrame() {
-  Object.defineProperty(window, 'requestAnimationFrame', {
+  Object.defineProperty(window, "requestAnimationFrame", {
     configurable: true,
     writable: true,
     value: () => 0,
   });
-  Object.defineProperty(window, 'cancelAnimationFrame', {
+  Object.defineProperty(window, "cancelAnimationFrame", {
     configurable: true,
     writable: true,
     value: () => {},
@@ -449,8 +471,8 @@ beforeEach(() => {
   stubMatchMedia(true);
   stubRequestAnimationFrame();
 
-  getUserMediaMock = vi.fn(async () => fakeStream('mic'));
-  Object.defineProperty(navigator, 'mediaDevices', {
+  getUserMediaMock = vi.fn(async () => fakeStream("mic"));
+  Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
     value: { getUserMedia: getUserMediaMock },
   });
@@ -458,7 +480,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
-  document.body.innerHTML = '';
+  document.body.innerHTML = "";
 });
 
 /** `<main className="device" data-state={deviceState}>` — the one reliable,
@@ -466,7 +488,7 @@ afterEach(() => {
  * (`LiveTranscript`/`SpeakerView` are virtualized and don't reliably render
  * row text under jsdom's zero-height layout — see `StoppedScreen.test.tsx`). */
 function deviceState(): string | null {
-  return screen.getByRole('main').getAttribute('data-state');
+  return screen.getByRole("main").getAttribute("data-state");
 }
 
 async function flush() {
@@ -506,13 +528,15 @@ async function reachReady() {
   renderApp();
   await flush();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
+  fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
   const engine = latestEngine();
   expect(engine.load).toHaveBeenCalledTimes(1);
 
-  act(() => engine.setStatus('ready', { progress: 1 }));
-  fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Speicherort wählen' })));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Aufnahme starten' })).not.toBeDisabled());
+  act(() => engine.setStatus("ready", { progress: 1 }));
+  fireEvent.click(await waitFor(() => screen.getByRole("button", { name: "Speicherort wählen" })));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Aufnahme starten" })).not.toBeDisabled(),
+  );
   await flush(); // let the setup's mic-permission request settle before the test drives on
   // The setup step asks for the mic ONCE, purely for the permission (App.tsx's
   // `prepareRecording` releases that stream again). Every test below counts
@@ -524,10 +548,12 @@ async function reachReady() {
 async function reachReadyWithoutFolder() {
   renderApp();
   await flush();
-  fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
-  act(() => latestEngine().setStatus('ready', { progress: 1 }));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Speicherort wählen' })).toBeInTheDocument());
-  fireEvent.click(screen.getByRole('radio', { name: 'Datei laden' }));
+  fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+  act(() => latestEngine().setStatus("ready", { progress: 1 }));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Speicherort wählen" })).toBeInTheDocument(),
+  );
+  fireEvent.click(screen.getByRole("radio", { name: "Datei laden" }));
 }
 
 // ---------------------------------------------------------------------------
@@ -538,15 +564,15 @@ async function reachReadyWithoutFolder() {
 // park/launch pair that makes the reversal possible lives in App (the file
 // waits in a ref while the folder picker runs), so the order is locked here
 // and not only in `ImportView.test.tsx`.
-describe('import: file first, folder second', () => {
-  it('parks the picked file until the folder resolves, then runs exactly one import', async () => {
+describe("import: file first, folder second", () => {
+  it("parks the picked file until the folder resolves, then runs exactly one import", async () => {
     await reachReadyWithoutFolder();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Datei wählen' }));
+    fireEvent.click(screen.getByRole("button", { name: "Datei wählen" }));
 
     // Step 1 done, nothing started: starting here would need a second picker
     // inside the same gesture, which the browser forbids.
-    const chooseLocation = await screen.findByRole('button', { name: 'Speicherort wählen' });
+    const chooseLocation = await screen.findByRole("button", { name: "Speicherort wählen" });
     expect(postHocRunMock).not.toHaveBeenCalled();
     expect(screen.getByText(/sitzung\.m4a/)).toBeInTheDocument();
 
@@ -555,14 +581,14 @@ describe('import: file first, folder second', () => {
     await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
   });
 
-  it('starts immediately on the file click when a folder is already set (second import)', async () => {
+  it("starts immediately on the file click when a folder is already set (second import)", async () => {
     await reachReady(); // this one DOES choose a folder
-    fireEvent.click(screen.getByRole('radio', { name: 'Datei laden' }));
+    fireEvent.click(screen.getByRole("radio", { name: "Datei laden" }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Datei wählen' }));
+    fireEvent.click(screen.getByRole("button", { name: "Datei wählen" }));
 
     await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
-    expect(screen.queryByRole('button', { name: 'Speicherort wählen' })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Speicherort wählen" })).toBeNull();
   });
 
   // Review finding #2. The import path's speaker consumer used to call
@@ -572,64 +598,66 @@ describe('import: file first, folder second', () => {
   // is about. The meeting path never had the problem because `runDiarization`
   // initializes for it. Asserted through the deps `postHocRun` was handed,
   // because that is where the ordering actually lives.
-  it('loads the speaker models inside `begin`, before the first range can arrive', async () => {
+  it("loads the speaker models inside `begin`, before the first range can arrive", async () => {
     await reachReady();
-    fireEvent.click(screen.getByRole('radio', { name: 'Datei laden' }));
+    fireEvent.click(screen.getByRole("radio", { name: "Datei laden" }));
 
     const order: string[] = [];
     latestEngine().diarizer.mockReturnValue({
       initialize: vi.fn(async () => {
-        order.push('initialize');
+        order.push("initialize");
       }),
       beginRangedDiarization: vi.fn(async () => {
-        order.push('beginRangedDiarization');
+        order.push("beginRangedDiarization");
       }),
       segmentAndEmbedRange: vi.fn(async () => {}),
       finishDiarization: vi.fn(async () => []),
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Datei wählen' }));
+    fireEvent.click(screen.getByRole("button", { name: "Datei wählen" }));
     await waitFor(() => expect(postHocRunMock).toHaveBeenCalledTimes(1));
 
     await postHocRunMock.mock.calls[0][1].diarization!.begin();
 
-    expect(order).toEqual(['initialize', 'beginRangedDiarization']);
+    expect(order).toEqual(["initialize", "beginRangedDiarization"]);
   });
 
   // SD-3, restored for the import path. A dead embedder used to reject the
   // whole pass, and this `.catch` then showed the import-failed screen — for a
   // transcript that was already written to disk and drawn on screen. The pass
   // now carries its speaker failure back instead of throwing it.
-  it('keeps a finished transcript when only the speaker half failed, and says why', async () => {
+  it("keeps a finished transcript when only the speaker half failed, and says why", async () => {
     await reachReady();
-    fireEvent.click(screen.getByRole('radio', { name: 'Datei laden' }));
+    fireEvent.click(screen.getByRole("radio", { name: "Datei laden" }));
 
     postHocRunMock.mockResolvedValueOnce({
       rangeCount: 3,
       timeline: null,
       emptyRanges: 0,
       failedRanges: 0,
-      diarizationError: new Error('embedder session died'),
+      diarizationError: new Error("embedder session died"),
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Datei wählen' }));
+    fireEvent.click(screen.getByRole("button", { name: "Datei wählen" }));
 
     // Not the error screen: the import itself succeeded.
-    await waitFor(() => expect(deviceState()).toBe('stopped'));
-    expect(await screen.findByText(/Sprecher-Erkennung nicht möglich/)).toHaveTextContent('embedder session died');
+    await waitFor(() => expect(deviceState()).toBe("stopped"));
+    expect(await screen.findByText(/Sprecher-Erkennung nicht möglich/)).toHaveTextContent(
+      "embedder session died",
+    );
     // No speaker export for a run that has no speakers.
     expect(writeSpeakerTranscriptsMock).not.toHaveBeenCalled();
   });
 });
 
-describe('App state machine (U9)', () => {
-  describe('baseline: record mode start -> stop', () => {
-    it('exercises the full collaborator call sequence with no races involved', async () => {
+describe("App state machine (U9)", () => {
+  describe("baseline: record mode start -> stop", () => {
+    it("exercises the full collaborator call sequence with no races involved", async () => {
       await reachReady();
       const engine = latestEngine();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-      await waitFor(() => expect(deviceState()).toBe('recording'));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+      await waitFor(() => expect(deviceState()).toBe("recording"));
 
       const liveCapture = latestLiveCapture();
       const coordinator = latestCoordinator();
@@ -638,8 +666,8 @@ describe('App state machine (U9)', () => {
       expect(coordinator.start).toHaveBeenCalledTimes(1);
       expect(engine.startLive).toHaveBeenCalledTimes(1);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-      await waitFor(() => expect(deviceState()).toBe('stopped'));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+      await waitFor(() => expect(deviceState()).toBe("stopped"));
 
       expect(liveCapture.stop).toHaveBeenCalledTimes(1);
       expect(engine.stopLive).toHaveBeenCalledTimes(1);
@@ -671,42 +699,47 @@ describe('App state machine (U9)', () => {
   // remains. `runExclusive`/`transitionRef` stays in App.tsx regardless, as
   // defense in depth for any future second caller of `toggleRecording`.
 
-  describe('#7 annotation across a session boundary (recordingGenerationRef)', () => {
-    it('discards a stale diarization result once a new recording has begun', async () => {
+  describe("#7 annotation across a session boundary (recordingGenerationRef)", () => {
+    it("discards a stale diarization result once a new recording has begun", async () => {
       await reachReady();
 
       // First recording: emit a transcript segment (so annotation doesn't
       // skip on "nothing transcribed"), then stop — the mic path parks the
       // recorded audio as `pendingAnnotation`.
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-      await waitFor(() => expect(deviceState()).toBe('recording'));
-      act(() => latestEngine().emitSegment({ text: 'Hallo Welt', startMs: 0, endMs: 900 }));
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-      await waitFor(() => expect(deviceState()).toBe('stopped'));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+      await waitFor(() => expect(deviceState()).toBe("recording"));
+      act(() => latestEngine().emitSegment({ text: "Hallo Welt", startMs: 0, endMs: 900 }));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+      await waitFor(() => expect(deviceState()).toBe("stopped"));
 
       // Hold the diarization pass open mid-flight.
       let resolveDiarization!: (result: DiarizationRunResult) => void;
       runDiarizationMock.mockImplementationOnce(
-        () => new Promise<DiarizationRunResult>((resolve) => { resolveDiarization = resolve; }),
+        () =>
+          new Promise<DiarizationRunResult>((resolve) => {
+            resolveDiarization = resolve;
+          }),
       );
       // `deviceState` flips to `stopped` before `pendingAnnotation` is parked
       // (that happens in a later continuation of the same stop), so wait for the
       // BUTTON, not just the screen — a plain `getByRole` here made this test
       // flaky under parallel load.
-      const annotateButton = await waitFor(() => screen.getByRole('button', { name: 'Sprecher erkennen' }));
+      const annotateButton = await waitFor(() =>
+        screen.getByRole("button", { name: "Sprecher erkennen" }),
+      );
       fireEvent.click(annotateButton);
       await waitFor(() => expect(runDiarizationMock).toHaveBeenCalledTimes(1));
 
       // Begin a NEW recording while the old pass is still in flight — this
       // bumps `recordingGenerationRef` past the value the in-flight pass
       // captured when it started.
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-      await waitFor(() => expect(deviceState()).toBe('recording'));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+      await waitFor(() => expect(deviceState()).toBe("recording"));
 
       // The stale pass now resolves successfully...
       await act(async () => {
         resolveDiarization({
-          aligned: [{ text: 'Hallo Welt', startMs: 0, endMs: 900, speaker: 0 }],
+          aligned: [{ text: "Hallo Welt", startMs: 0, endMs: 900, speaker: 0 }],
           timeline: [],
           diarized: true,
         });
@@ -719,9 +752,9 @@ describe('App state machine (U9)', () => {
       // never see it.
       expect(writeSpeakerTranscriptsMock).not.toHaveBeenCalled();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-      await waitFor(() => expect(deviceState()).toBe('stopped'));
-      expect(document.querySelector('.speaker-view')).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+      await waitFor(() => expect(deviceState()).toBe("stopped"));
+      expect(document.querySelector(".speaker-view")).toBeNull();
     });
 
     /**
@@ -732,34 +765,42 @@ describe('App state machine (U9)', () => {
      * on a long transcript is not instantaneous. A recording started inside
      * that window used to inherit the previous run's finished speaker step.
      */
-    it('does not report the speaker step finished for a session that ended during the export write', async () => {
+    it("does not report the speaker step finished for a session that ended during the export write", async () => {
       await reachReady();
       // Without a sink the export path is skipped entirely, so the window this
       // test is about would not exist.
-      latestCoordinator().sink = { kind: 'live-mirror' };
+      latestCoordinator().sink = { kind: "live-mirror" };
 
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-      await waitFor(() => expect(deviceState()).toBe('recording'));
-      act(() => latestEngine().emitSegment({ text: 'Hallo Welt', startMs: 0, endMs: 900 }));
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-      await waitFor(() => expect(deviceState()).toBe('stopped'));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+      await waitFor(() => expect(deviceState()).toBe("recording"));
+      act(() => latestEngine().emitSegment({ text: "Hallo Welt", startMs: 0, endMs: 900 }));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+      await waitFor(() => expect(deviceState()).toBe("stopped"));
 
       let resolveDiarization!: (result: DiarizationRunResult) => void;
       runDiarizationMock.mockImplementationOnce(
-        () => new Promise<DiarizationRunResult>((resolve) => { resolveDiarization = resolve; }),
+        () =>
+          new Promise<DiarizationRunResult>((resolve) => {
+            resolveDiarization = resolve;
+          }),
       );
       // Hold the export write open — this is the window under test.
       let releaseWrite!: () => void;
       writeSpeakerTranscriptsMock.mockImplementationOnce(
-        () => new Promise<void>((resolve) => { releaseWrite = () => resolve(); }),
+        () =>
+          new Promise<void>((resolve) => {
+            releaseWrite = () => resolve();
+          }),
       );
 
-      fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Sprecher erkennen' })));
+      fireEvent.click(
+        await waitFor(() => screen.getByRole("button", { name: "Sprecher erkennen" })),
+      );
       await waitFor(() => expect(runDiarizationMock).toHaveBeenCalledTimes(1));
 
       await act(async () => {
         resolveDiarization({
-          aligned: [{ text: 'Hallo Welt', startMs: 0, endMs: 900, speaker: 0 }],
+          aligned: [{ text: "Hallo Welt", startMs: 0, endMs: 900, speaker: 0 }],
           timeline: [],
           diarized: true,
         });
@@ -770,9 +811,9 @@ describe('App state machine (U9)', () => {
       await waitFor(() => expect(writeSpeakerTranscriptsMock).toHaveBeenCalledTimes(1));
 
       // A new session begins while that write is still in flight.
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-      await waitFor(() => expect(deviceState()).toBe('recording'));
-      act(() => latestEngine().emitSegment({ text: 'Zweite Sitzung', startMs: 0, endMs: 900 }));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+      await waitFor(() => expect(deviceState()).toBe("recording"));
+      act(() => latestEngine().emitSegment({ text: "Zweite Sitzung", startMs: 0, endMs: 900 }));
 
       await act(async () => {
         releaseWrite();
@@ -780,13 +821,13 @@ describe('App state machine (U9)', () => {
         await Promise.resolve();
       });
 
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-      await waitFor(() => expect(deviceState()).toBe('stopped'));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+      await waitFor(() => expect(deviceState()).toBe("stopped"));
 
       // "Neu erkennen" is the label for a FINISHED speaker step. The new
       // session has not run one, so it must be offered the first-run label.
-      expect(await screen.findByRole('button', { name: 'Sprecher erkennen' })).toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Neu erkennen' })).toBeNull();
+      expect(await screen.findByRole("button", { name: "Sprecher erkennen" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Neu erkennen" })).toBeNull();
     });
   });
 
@@ -797,55 +838,70 @@ describe('App state machine (U9)', () => {
    * app's own `unhandledrejection` backstop is the cheapest way for that to
    * happen — any stray rejection anywhere on the page reaches it.
    */
-  describe('the persistence warning is sticky', () => {
+  describe("the persistence warning is sticky", () => {
     it('an ordinary run problem does not overwrite "no longer saving"', async () => {
       await reachReady();
 
       act(() => {
-        latestCoordinator().deps.onPersistenceFailure?.({ what: 'audio', error: new Error('disk gone') });
+        latestCoordinator().deps.onPersistenceFailure?.({
+          what: "audio",
+          error: new Error("disk gone"),
+        });
       });
       // The STRING, not the node: React updates the same text node in place, so
       // holding the element would compare the new text against itself and the
       // assertion below would pass no matter what.
-      const stickyText = (await screen.findByText(/Audio/, { selector: '.run-status__message' })).textContent;
+      const stickyText = (await screen.findByText(/Audio/, { selector: ".run-status__message" }))
+        .textContent;
 
       // Something unrelated fails in the background.
       act(() => {
         window.dispatchEvent(
-          new PromiseRejectionEvent('unhandledrejection', {
-            promise: Promise.reject(new Error('irgendwas')).catch(() => undefined) as Promise<never>,
-            reason: new Error('irgendwas'),
+          new PromiseRejectionEvent("unhandledrejection", {
+            promise: Promise.reject(new Error("irgendwas")).catch(
+              () => undefined,
+            ) as Promise<never>,
+            reason: new Error("irgendwas"),
           }),
         );
       });
 
-      expect(document.querySelector('.run-status__message')?.textContent).toBe(stickyText);
+      expect(document.querySelector(".run-status__message")?.textContent).toBe(stickyText);
     });
 
-    it('a second persistence failure DOES replace the first — newer news about the same thing', async () => {
+    it("a second persistence failure DOES replace the first — newer news about the same thing", async () => {
       await reachReady();
 
       act(() => {
-        latestCoordinator().deps.onPersistenceFailure?.({ what: 'audio', error: new Error('disk gone') });
+        latestCoordinator().deps.onPersistenceFailure?.({
+          what: "audio",
+          error: new Error("disk gone"),
+        });
       });
-      const first = document.querySelector('.run-status__message')?.textContent;
+      const first = document.querySelector(".run-status__message")?.textContent;
 
       act(() => {
-        latestCoordinator().deps.onPersistenceFailure?.({ what: 'transcript', error: new Error('disk gone') });
+        latestCoordinator().deps.onPersistenceFailure?.({
+          what: "transcript",
+          error: new Error("disk gone"),
+        });
       });
 
-      expect(document.querySelector('.run-status__message')?.textContent).not.toBe(first);
+      expect(document.querySelector(".run-status__message")?.textContent).not.toBe(first);
     });
 
-    it('dismissing still clears it — stickiness is against being overwritten, not against the user', async () => {
+    it("dismissing still clears it — stickiness is against being overwritten, not against the user", async () => {
       await reachReady();
 
       act(() => {
-        latestCoordinator().deps.onPersistenceFailure?.({ what: 'audio', error: new Error('disk gone') });
+        latestCoordinator().deps.onPersistenceFailure?.({
+          what: "audio",
+          error: new Error("disk gone"),
+        });
       });
-      fireEvent.click(await screen.findByRole('button', { name: 'Meldung schliessen' }));
+      fireEvent.click(await screen.findByRole("button", { name: "Meldung schliessen" }));
 
-      expect(document.querySelector('.run-status__message')).toBeNull();
+      expect(document.querySelector(".run-status__message")).toBeNull();
     });
   });
 
@@ -855,23 +911,28 @@ describe('App state machine (U9)', () => {
    * is what makes that legible, and it is the reason the refusal inside
    * `runAnnotation` is unreachable from the screen (see its comment).
    */
-  describe('a running speaker pass takes its own button away', () => {
-    it('hides the control while the pass runs and offers it again afterwards', async () => {
+  describe("a running speaker pass takes its own button away", () => {
+    it("hides the control while the pass runs and offers it again afterwards", async () => {
       await reachReady();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-      await waitFor(() => expect(deviceState()).toBe('recording'));
-      act(() => latestEngine().emitSegment({ text: 'Hallo Welt', startMs: 0, endMs: 900 }));
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-      await waitFor(() => expect(deviceState()).toBe('stopped'));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+      await waitFor(() => expect(deviceState()).toBe("recording"));
+      act(() => latestEngine().emitSegment({ text: "Hallo Welt", startMs: 0, endMs: 900 }));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+      await waitFor(() => expect(deviceState()).toBe("stopped"));
 
       // A pass that never finishes: the lock stays held for the rest of the test.
       let resolveDiarization!: (result: DiarizationRunResult) => void;
       runDiarizationMock.mockImplementationOnce(
-        () => new Promise<DiarizationRunResult>((resolve) => { resolveDiarization = resolve; }),
+        () =>
+          new Promise<DiarizationRunResult>((resolve) => {
+            resolveDiarization = resolve;
+          }),
       );
 
-      const annotate = await waitFor(() => screen.getByRole('button', { name: 'Sprecher erkennen' }));
+      const annotate = await waitFor(() =>
+        screen.getByRole("button", { name: "Sprecher erkennen" }),
+      );
       fireEvent.click(annotate);
       await waitFor(() => expect(runDiarizationMock).toHaveBeenCalledTimes(1));
 
@@ -879,7 +940,7 @@ describe('App state machine (U9)', () => {
       // enforced. `annotate` is now a detached node, which is precisely the
       // point: there is nothing left to press.
       expect(annotate).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: 'Sprecher erkennen' })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Sprecher erkennen" })).toBeNull();
 
       // And it comes back once the pass is over, so the lock is a state, not a
       // one-way door.
@@ -888,15 +949,17 @@ describe('App state machine (U9)', () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(await screen.findByRole('button', { name: 'Sprecher-Erkennung erneut versuchen' })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("button", { name: "Sprecher-Erkennung erneut versuchen" }),
+      ).toBeInTheDocument();
       expect(runDiarizationMock).toHaveBeenCalledTimes(1);
     });
   });
 
-  describe('recovery resolution', () => {
+  describe("recovery resolution", () => {
     const candidate: SessionRecord = {
-      id: 'sess-crash-1',
-      status: 'active',
+      id: "sess-crash-1",
+      status: "active",
       heartbeatAt: 5_000,
       lastSegmentSeq: 0,
       createdAt: 1_000,
@@ -906,52 +969,58 @@ describe('App state machine (U9)', () => {
       findCrashCandidatesMock.mockResolvedValueOnce([candidate]);
       recoverSessionMock.mockResolvedValueOnce({
         recovered: true,
-        session: { ...candidate, status: 'closed', heartbeatAt: 6_000 },
-        segments: [{ sessionId: candidate.id, seq: 0, text: 'Wiederhergestellt', startMs: 0, endMs: 900 }],
+        session: { ...candidate, status: "closed", heartbeatAt: 6_000 },
+        segments: [
+          { sessionId: candidate.id, seq: 0, text: "Wiederhergestellt", startMs: 0, endMs: 900 },
+        ],
       });
 
       renderApp();
-      await waitFor(() => expect(deviceState()).toBe('recovery'));
+      await waitFor(() => expect(deviceState()).toBe("recovery"));
 
       // A model already cached from an earlier session — ready before the
       // user resolves the recovery offer (the offer surfaces regardless of
       // model readiness, "vor allem anderen").
-      act(() => latestEngine().setStatus('ready', { progress: 1 }));
+      act(() => latestEngine().setStatus("ready", { progress: 1 }));
 
-      fireEvent.click(screen.getByRole('button', { name: 'Fortsetzen' }));
+      fireEvent.click(screen.getByRole("button", { name: "Fortsetzen" }));
 
       await waitFor(() => expect(recoverSessionMock).toHaveBeenCalledTimes(1));
-      expect(recoverSessionMock).toHaveBeenCalledWith(expect.anything(), candidate.id, expect.any(Number));
-      await waitFor(() => expect(deviceState()).toBe('stopped'));
+      expect(recoverSessionMock).toHaveBeenCalledWith(
+        expect.anything(),
+        candidate.id,
+        expect.any(Number),
+      );
+      await waitFor(() => expect(deviceState()).toBe("stopped"));
     });
 
     it('"Verwerfen" ("Discard") discards the crash candidate and lands back at the pre-model landing', async () => {
       findCrashCandidatesMock.mockResolvedValueOnce([candidate]);
 
       renderApp();
-      await waitFor(() => expect(deviceState()).toBe('recovery'));
+      await waitFor(() => expect(deviceState()).toBe("recovery"));
 
-      fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }));
+      fireEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
 
-      await waitFor(() => expect(deviceState()).toBe('idle'));
+      await waitFor(() => expect(deviceState()).toBe("idle"));
       expect(recoverSessionMock).not.toHaveBeenCalled();
     });
   });
 
-  describe('permission-denied', () => {
-    it('a getUserMedia rejection is caught, shows the mic-denied screen, and leaves nothing half-open', async () => {
+  describe("permission-denied", () => {
+    it("a getUserMedia rejection is caught, shows the mic-denied screen, and leaves nothing half-open", async () => {
       await reachReady();
       const liveCapture = latestLiveCapture();
       const coordinator = latestCoordinator();
       getUserMediaMock.mockRejectedValueOnce(
-        Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }),
+        Object.assign(new Error("Permission denied"), { name: "NotAllowedError" }),
       );
 
       // `startRecording` wraps mic acquisition in a try/catch (App.tsx), so a
       // denied mic is handled cleanly — no unhandled rejection escapes
       // `toggleRecording`'s `void startRecording()`. If that catch regressed,
       // this rejection would surface as an unhandled rejection and fail the run.
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
       await waitFor(() => expect(getUserMediaMock).toHaveBeenCalledTimes(1));
       await flush();
 
@@ -959,41 +1028,43 @@ describe('App state machine (U9)', () => {
       // screen (not silent).
       expect(liveCapture.start).not.toHaveBeenCalled();
       expect(coordinator.start).not.toHaveBeenCalled();
-      expect(deviceState()).toBe('ready');
-      expect(screen.getByText('Mikrofon-Zugriff abgelehnt.')).toBeInTheDocument();
+      expect(deviceState()).toBe("ready");
+      expect(screen.getByText("Mikrofon-Zugriff abgelehnt.")).toBeInTheDocument();
     });
 
     it('the in-place "Erneut versuchen" ("Try again") retry re-requests the mic and records once granted — no reload', async () => {
       await reachReady();
       getUserMediaMock.mockRejectedValueOnce(
-        Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }),
+        Object.assign(new Error("Permission denied"), { name: "NotAllowedError" }),
       );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-      await waitFor(() => expect(screen.getByText('Mikrofon-Zugriff abgelehnt.')).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+      await waitFor(() =>
+        expect(screen.getByText("Mikrofon-Zugriff abgelehnt.")).toBeInTheDocument(),
+      );
 
       // The user has since allowed the mic in the browser: the retry's
       // getUserMedia (the default resolving mock) now succeeds → records, with
       // no page reload, and the mic-denied screen clears.
-      fireEvent.click(screen.getByRole('button', { name: 'Erneut versuchen' }));
-      await waitFor(() => expect(deviceState()).toBe('recording'));
+      fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+      await waitFor(() => expect(deviceState()).toBe("recording"));
 
       expect(latestLiveCapture().start).toHaveBeenCalledTimes(1);
       expect(latestCoordinator().start).toHaveBeenCalledTimes(1);
       expect(getUserMediaMock).toHaveBeenCalledTimes(2); // denied once, then granted
-      expect(screen.queryByText('Mikrofon-Zugriff abgelehnt.')).toBeNull();
+      expect(screen.queryByText("Mikrofon-Zugriff abgelehnt.")).toBeNull();
     });
   });
 
-  describe('regression lock: resetAnnotationState (U6)', () => {
-    it('runs two consecutive start->stop cycles without throwing (no self-recursion stack overflow)', async () => {
+  describe("regression lock: resetAnnotationState (U6)", () => {
+    it("runs two consecutive start->stop cycles without throwing (no self-recursion stack overflow)", async () => {
       await reachReady();
 
       for (let i = 0; i < 2; i += 1) {
-        fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-        await waitFor(() => expect(deviceState()).toBe('recording'));
-        fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-        await waitFor(() => expect(deviceState()).toBe('stopped'));
+        fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+        await waitFor(() => expect(deviceState()).toBe("recording"));
+        fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+        await waitFor(() => expect(deviceState()).toBe("stopped"));
         // U2 race-flake hardening: the live-mic
         // branch of `stopRecording` (App.tsx) sets `deviceState('stopped')` as its
         // FIRST synchronous instruction — before `await engine.stopLive()` / `await
@@ -1007,17 +1078,19 @@ describe('App state machine (U9)', () => {
         // guard's `finally` resets, so waiting for it to become clickable again is the
         // one signal that actually confirms the whole handler — guard included — has
         // finished, not just its first side effect.
-        await waitFor(() => expect(screen.getByRole('button', { name: 'Aufnahme starten' })).not.toBeDisabled());
+        await waitFor(() =>
+          expect(screen.getByRole("button", { name: "Aufnahme starten" })).not.toBeDisabled(),
+        );
       }
 
       // If `resetAnnotationState` still self-recursed (the pre-U6 bug), one of
       // the `fireEvent.click` calls above would have thrown a stack-overflow
       // `RangeError` synchronously — simply completing both cycles IS the lock.
-      expect(deviceState()).toBe('stopped');
+      expect(deviceState()).toBe("stopped");
     });
   });
 
-  describe('S2 wipe (privacy hardening [F2])', () => {
+  describe("S2 wipe (privacy hardening [F2])", () => {
     // Owner feedback (2026-07-26) replaced S2's red in-screen button + its
     // Ja/Abbrechen row with the "clear with refresh" engraving under the
     // display. The PRIVACY guarantee this test locks is unchanged and is the
@@ -1030,25 +1103,27 @@ describe('App state machine (U9)', () => {
 
     beforeEach(() => {
       reloadMock = vi.fn();
-      Object.defineProperty(window, 'location', {
+      Object.defineProperty(window, "location", {
         configurable: true,
         value: { ...realLocation, reload: reloadMock },
       });
     });
 
     afterEach(() => {
-      Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
-      Reflect.deleteProperty(globalThis, 'caches');
+      Object.defineProperty(window, "location", { configurable: true, value: realLocation });
+      Reflect.deleteProperty(globalThis, "caches");
     });
 
     it('"Löschen & neu laden" ("clear with refresh") wipes SessionStore + the OPFS fallback artifacts, then reloads the page', async () => {
       renderApp();
       await flush();
-      fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
-      act(() => latestEngine().setStatus('ready', { progress: 1 }));
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Speicherort wählen' })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+      act(() => latestEngine().setStatus("ready", { progress: 1 }));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Speicherort wählen" })).toBeInTheDocument(),
+      );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Löschen & neu laden' }));
+      fireEvent.click(screen.getByRole("button", { name: "Löschen & neu laden" }));
 
       await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
       expect(latestSessionStore().deleteAllSessions).toHaveBeenCalledTimes(1);
@@ -1063,12 +1138,15 @@ describe('App state machine (U9)', () => {
     // rather than mocking the module away; `onnx-runtime-wasm` is in the list
     // to prove the expensive download is spared end-to-end, not just in
     // `appShellCache.test.ts`.
-    it('also drops the cached app shell — but never the ONNX-Runtime WASM cache', async () => {
+    it("also drops the cached app shell — but never the ONNX-Runtime WASM cache", async () => {
       const deleted: string[] = [];
-      Object.defineProperty(globalThis, 'caches', {
+      Object.defineProperty(globalThis, "caches", {
         configurable: true,
         value: {
-          keys: async () => ['workbox-precache-v2-https://localrec.pages.dev/', 'onnx-runtime-wasm'],
+          keys: async () => [
+            "workbox-precache-v2-https://localrec.pages.dev/",
+            "onnx-runtime-wasm",
+          ],
           delete: async (name: string) => {
             deleted.push(name);
             return true;
@@ -1078,37 +1156,41 @@ describe('App state machine (U9)', () => {
 
       renderApp();
       await flush();
-      fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
-      act(() => latestEngine().setStatus('ready', { progress: 1 }));
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Speicherort wählen' })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+      act(() => latestEngine().setStatus("ready", { progress: 1 }));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Speicherort wählen" })).toBeInTheDocument(),
+      );
 
-      fireEvent.click(screen.getByRole('button', { name: 'Löschen & neu laden' }));
+      fireEvent.click(screen.getByRole("button", { name: "Löschen & neu laden" }));
 
       await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
-      expect(deleted).toEqual(['workbox-precache-v2-https://localrec.pages.dev/']);
+      expect(deleted).toEqual(["workbox-precache-v2-https://localrec.pages.dev/"]);
     });
 
-    it('a failing wipe still reloads — the refresh the label promises is never swallowed by a storage error', async () => {
+    it("a failing wipe still reloads — the refresh the label promises is never swallowed by a storage error", async () => {
       renderApp();
       await flush();
-      fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
-      act(() => latestEngine().setStatus('ready', { progress: 1 }));
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Speicherort wählen' })).toBeInTheDocument());
+      fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+      act(() => latestEngine().setStatus("ready", { progress: 1 }));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Speicherort wählen" })).toBeInTheDocument(),
+      );
 
-      latestSessionStore().deleteAllSessions.mockRejectedValueOnce(new Error('IndexedDB blocked'));
+      latestSessionStore().deleteAllSessions.mockRejectedValueOnce(new Error("IndexedDB blocked"));
 
-      fireEvent.click(screen.getByRole('button', { name: 'Löschen & neu laden' }));
+      fireEvent.click(screen.getByRole("button", { name: "Löschen & neu laden" }));
 
       await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
     });
 
-    it('is not offered mid-recording — a reload there would drop the running session', async () => {
+    it("is not offered mid-recording — a reload there would drop the running session", async () => {
       await reachReady();
-      expect(screen.getByRole('button', { name: 'Löschen & neu laden' })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Löschen & neu laden" })).toBeInTheDocument();
 
-      fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-      await waitFor(() => expect(deviceState()).toBe('recording'));
-      expect(screen.queryByRole('button', { name: 'Löschen & neu laden' })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+      await waitFor(() => expect(deviceState()).toBe("recording"));
+      expect(screen.queryByRole("button", { name: "Löschen & neu laden" })).toBeNull();
     });
   });
 });
@@ -1124,12 +1206,12 @@ describe('App state machine (U9)', () => {
  * worker, never resolved, and the UI sat at `downloading` 0 % forever with no
  * error. Engine's lifetime is the component's, not the effect's.
  */
-describe('StrictMode double-mount (DEV) — model load must survive the remount', () => {
+describe("StrictMode double-mount (DEV) — model load must survive the remount", () => {
   function engineInstances(): FakeEngineInstance[] {
     return (Engine as unknown as { instances: FakeEngineInstance[] }).instances;
   }
 
-  it('keeps the single Engine (and its transcription worker) alive across the remount', async () => {
+  it("keeps the single Engine (and its transcription worker) alive across the remount", async () => {
     const before = engineInstances().length;
     render(
       <StrictMode>
@@ -1144,14 +1226,16 @@ describe('StrictMode double-mount (DEV) — model load must survive the remount'
     expect(latestEngine().dispose).not.toHaveBeenCalled();
 
     // And the click still drives a LIVE worker through to `ready`.
-    fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
+    fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
     expect(latestEngine().load).toHaveBeenCalledTimes(1);
-    act(() => latestEngine().setStatus('ready', { progress: 1 }));
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Aufnahme starten' })).toBeInTheDocument());
+    act(() => latestEngine().setStatus("ready", { progress: 1 }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Aufnahme starten" })).toBeInTheDocument(),
+    );
 
     // Segment stream: subscribed on remount, and the first mount's
     // subscription was cleaned up — the block must land exactly once.
-    act(() => latestEngine().emitSegment({ text: 'Hallo Welt', startMs: 0, endMs: 900 }));
+    act(() => latestEngine().emitSegment({ text: "Hallo Welt", startMs: 0, endMs: 900 }));
     expect(latestTranscriptStore().size).toBe(1);
   });
 });
@@ -1164,41 +1248,45 @@ describe('StrictMode double-mount (DEV) — model load must survive the remount'
  * always was): the screen offers the setup step, that one click does folder →
  * mic, and the red button afterwards only starts.
  */
-describe('record mode setup order (hardware test 01, finding 1)', () => {
-  it('takes the folder before the mic, instructs on screen, and starts without any dialog', async () => {
+describe("record mode setup order (hardware test 01, finding 1)", () => {
+  it("takes the folder before the mic, instructs on screen, and starts without any dialog", async () => {
     const order: string[] = [];
     createFileSinkMock.mockImplementationOnce(async () => {
-      order.push('folder');
-      return { kind: 'live-mirror', name: 'Testordner', openFile: vi.fn(async () => fakeAppendableFile()) } as never;
+      order.push("folder");
+      return {
+        kind: "live-mirror",
+        name: "Testordner",
+        openFile: vi.fn(async () => fakeAppendableFile()),
+      } as never;
     });
     getUserMediaMock.mockImplementationOnce(async () => {
-      order.push('mic');
-      return fakeStream('mic');
+      order.push("mic");
+      return fakeStream("mic");
     });
 
     renderApp();
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
-    act(() => latestEngine().setStatus('ready', { progress: 1 }));
-    await waitFor(() => expect(deviceState()).toBe('ready'));
+    fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+    act(() => latestEngine().setStatus("ready", { progress: 1 }));
+    await waitFor(() => expect(deviceState()).toBe("ready"));
 
     // Nothing to press yet: the red button is gated until a folder exists, and
     // the screen says what to do instead.
-    expect(screen.getByRole('button', { name: 'Aufnahme starten' })).toBeDisabled();
-    const setup = screen.getByRole('button', { name: 'Speicherort wählen' });
+    expect(screen.getByRole("button", { name: "Aufnahme starten" })).toBeDisabled();
+    const setup = screen.getByRole("button", { name: "Speicherort wählen" });
 
     fireEvent.click(setup);
     await waitFor(() => expect(getUserMediaMock).toHaveBeenCalled());
-    expect(order).toEqual(['folder', 'mic']); // …in THAT order — the whole point
+    expect(order).toEqual(["folder", "mic"]); // …in THAT order — the whole point
 
     // Now the screen names the remaining step and the button is live.
     expect(screen.getByText(/roten Knopf in der Mitte die Aufnahme starten/i)).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Aufnahme starten' })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Aufnahme starten" })).not.toBeDisabled();
 
     // Starting opens NO picker any more (the sink is already open).
     createFileSinkMock.mockClear();
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-    await waitFor(() => expect(deviceState()).toBe('recording'));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await waitFor(() => expect(deviceState()).toBe("recording"));
     expect(createFileSinkMock).not.toHaveBeenCalled();
   });
 });
@@ -1212,35 +1300,35 @@ describe('record mode setup order (hardware test 01, finding 1)', () => {
  * from the finished-recording screen, and a reload is what drops the previous
  * session's folder.
  */
-describe('finding 2: a finished recording still has a way back to a fresh storage location', () => {
+describe("finding 2: a finished recording still has a way back to a fresh storage location", () => {
   const realLocation = window.location;
   let reloadMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     reloadMock = vi.fn();
-    Object.defineProperty(window, 'location', {
+    Object.defineProperty(window, "location", {
       configurable: true,
       value: { ...realLocation, reload: reloadMock },
     });
   });
 
   afterEach(() => {
-    Object.defineProperty(window, 'location', { configurable: true, value: realLocation });
+    Object.defineProperty(window, "location", { configurable: true, value: realLocation });
   });
 
-  it('the engraving is offered on the stopped screen and reloads from there', async () => {
+  it("the engraving is offered on the stopped screen and reloads from there", async () => {
     await reachReady();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-    await waitFor(() => expect(deviceState()).toBe('recording'));
-    act(() => latestEngine().emitSegment({ text: 'Hallo Welt', startMs: 0, endMs: 900 }));
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-    await waitFor(() => expect(deviceState()).toBe('stopped'));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await waitFor(() => expect(deviceState()).toBe("recording"));
+    act(() => latestEngine().emitSegment({ text: "Hallo Welt", startMs: 0, endMs: 900 }));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+    await waitFor(() => expect(deviceState()).toBe("stopped"));
 
     // Without this the finished screen would be a dead end: the red button is
     // still live there and would append a second recording into the FIRST
     // one's `transkript.*` files.
-    fireEvent.click(screen.getByRole('button', { name: 'Löschen & neu laden' }));
+    fireEvent.click(screen.getByRole("button", { name: "Löschen & neu laden" }));
     await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
   });
 });
@@ -1257,40 +1345,47 @@ describe('finding 2: a finished recording still has a way back to a fresh storag
  * (b) the end-of-session download section on `StoppedScreen`, sourced from
  * `collectDownloads` reading `coordinator.sink`.
  */
-describe('Firefox/Safari fallback-honesty fix', () => {
+describe("Firefox/Safari fallback-honesty fix", () => {
   it('shows honest "kein Ordner-Zugriff" ("no folder access") copy instead of "Speicherort gewählt" ("storage location chosen") when createFileSink resolves the fallback sink', async () => {
-    createFileSinkMock.mockImplementationOnce(async () => ({
-      kind: 'fallback',
-      name: undefined,
-      openFile: vi.fn(async () => fakeAppendableFile()),
-    }) as never);
+    createFileSinkMock.mockImplementationOnce(
+      async () =>
+        ({
+          kind: "fallback",
+          name: undefined,
+          openFile: vi.fn(async () => fakeAppendableFile()),
+        }) as never,
+    );
 
     renderApp();
     await flush();
-    fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
-    act(() => latestEngine().setStatus('ready', { progress: 1 }));
-    await waitFor(() => expect(deviceState()).toBe('ready'));
+    fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+    act(() => latestEngine().setStatus("ready", { progress: 1 }));
+    await waitFor(() => expect(deviceState()).toBe("ready"));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Speicherort wählen' }));
+    fireEvent.click(screen.getByRole("button", { name: "Speicherort wählen" }));
     await waitFor(() => expect(getUserMediaMock).toHaveBeenCalled());
 
     // The honest fallback note, not the old dishonest default.
     expect(
-      screen.getByText('Kein direkter Ordner-Zugriff in diesem Browser — die Dateien gibt es am Ende als Download. Mikrofon freigegeben.'),
+      screen.getByText(
+        "Kein direkter Ordner-Zugriff in diesem Browser — die Dateien gibt es am Ende als Download. Mikrofon freigegeben.",
+      ),
     ).toBeInTheDocument();
-    expect(screen.queryByText('Speicherort gewählt. Mikrofon freigegeben.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText("Speicherort gewählt. Mikrofon freigegeben."),
+    ).not.toBeInTheDocument();
     // `Steps` (footer) tells the same honest story, not "Speicherort gesetzt" ("location set").
-    expect(screen.getByText('Kein Ordner-Zugriff — im Browser gespeichert')).toBeInTheDocument();
+    expect(screen.getByText("Kein Ordner-Zugriff — im Browser gespeichert")).toBeInTheDocument();
     // The record button still unlocks — a fallback sink is fully functional,
     // only its messaging changed (hasOutputTarget stays true).
-    expect(screen.getByRole('button', { name: 'Aufnahme starten' })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "Aufnahme starten" })).not.toBeDisabled();
   });
 
-  it('offers a download link for every trapped file once a fallback session stops', async () => {
+  it("offers a download link for every trapped file once a fallback session stops", async () => {
     await reachReady();
 
     const fallbackFiles = new Map<string, Blob>([
-      ['transkript.txt', new Blob(['hallo welt'], { type: 'text/plain' })],
+      ["transkript.txt", new Blob(["hallo welt"], { type: "text/plain" })],
     ]);
     // Simulates what the REAL `RecordingCoordinator` retains as `.sink` once
     // `start()` resolves with a fallback sink (or a live-mirror sink that
@@ -1299,19 +1394,21 @@ describe('Firefox/Safari fallback-honesty fix', () => {
     // click so it's already in place once `coordinator.start()`'s mock
     // resolves — matching the real coordinator's own timing.
     (latestCoordinator() as unknown as { sink: unknown }).sink = {
-      kind: 'fallback',
+      kind: "fallback",
       collectDownloads: vi.fn(async () => fallbackFiles),
     };
 
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-    await waitFor(() => expect(deviceState()).toBe('recording'));
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-    await waitFor(() => expect(deviceState()).toBe('stopped'));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await waitFor(() => expect(deviceState()).toBe("recording"));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+    await waitFor(() => expect(deviceState()).toBe("stopped"));
 
-    await waitFor(() => expect(screen.getByRole('link', { name: 'transkript.txt' })).toBeInTheDocument());
+    await waitFor(() =>
+      expect(screen.getByRole("link", { name: "transkript.txt" })).toBeInTheDocument(),
+    );
     // `Steps`' finalize step matches too: "im Browser gespeichert" ("saved in the browser"), not
     // "Gespeichert in …" ("Saved in …") (no folder name — nothing was ever chosen).
-    expect(screen.getByText('Im Browser gespeichert — Download unten')).toBeInTheDocument();
+    expect(screen.getByText("Im Browser gespeichert — Download unten")).toBeInTheDocument();
   });
 });
 
@@ -1329,76 +1426,82 @@ describe('Firefox/Safari fallback-honesty fix', () => {
  * the info view is open does nothing) covers the same intent for the input
  * channel that remains.
  */
-describe('U5: info entry point + info pop-up', () => {
+describe("U5: info entry point + info pop-up", () => {
   // The whole suite is pinned to German by default (`vitest.setup.ts`); the
   // one test below that moves the locale (`setLocale('fr')`) restores it
   // here, so it can't leak into whichever test file runs after this one —
   // same discipline `length.test.ts`/`LocaleSwitch.test.tsx` already take.
-  afterEach(() => setLocale('de'));
+  afterEach(() => setLocale("de"));
 
   it('the "How it works" engraving is visible on idle', async () => {
     renderApp();
     await flush();
-    expect(deviceState()).toBe('idle');
-    expect(screen.getByRole('button', { name: 'So funktioniert es' })).toBeInTheDocument();
+    expect(deviceState()).toBe("idle");
+    expect(screen.getByRole("button", { name: "So funktioniert es" })).toBeInTheDocument();
   });
 
   it('the "How it works" engraving is visible while the device rests (ready, stopped) and gone while recording', async () => {
     await reachReady();
-    expect(deviceState()).toBe('ready');
-    expect(screen.getByRole('button', { name: 'So funktioniert es' })).toBeInTheDocument();
+    expect(deviceState()).toBe("ready");
+    expect(screen.getByRole("button", { name: "So funktioniert es" })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-    await waitFor(() => expect(deviceState()).toBe('recording'));
-    expect(screen.queryByRole('button', { name: 'So funktioniert es' })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await waitFor(() => expect(deviceState()).toBe("recording"));
+    expect(screen.queryByRole("button", { name: "So funktioniert es" })).toBeNull();
 
     // Back on `stopped` it returns: both engravings share one visibility rule
     // ("the device is at rest"), and the pop-up is a modal now — reading it
     // over the finished transcript interrupts nothing.
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-    await waitFor(() => expect(deviceState()).toBe('stopped'));
-    expect(screen.getByRole('button', { name: 'So funktioniert es' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+    await waitFor(() => expect(deviceState()).toBe("stopped"));
+    expect(screen.getByRole("button", { name: "So funktioniert es" })).toBeInTheDocument();
   });
 
   it('the "How it works" engraving is absent on the recovery screen', async () => {
     findCrashCandidatesMock.mockResolvedValueOnce([
-      { id: 'sess-crash-info', status: 'active', heartbeatAt: 5_000, lastSegmentSeq: 0, createdAt: 1_000 },
+      {
+        id: "sess-crash-info",
+        status: "active",
+        heartbeatAt: 5_000,
+        lastSegmentSeq: 0,
+        createdAt: 1_000,
+      },
     ]);
     renderApp();
-    await waitFor(() => expect(deviceState()).toBe('recovery'));
-    expect(screen.queryByRole('button', { name: 'So funktioniert es' })).toBeNull();
+    await waitFor(() => expect(deviceState()).toBe("recovery"));
+    expect(screen.queryByRole("button", { name: "So funktioniert es" })).toBeNull();
   });
 
   it('clicking "How it works" opens the info pop-up WITHOUT changing deviceState, and "Zurück" ("back") closes it again', async () => {
     await reachReady();
-    expect(deviceState()).toBe('ready');
+    expect(deviceState()).toBe("ready");
 
-    fireEvent.click(screen.getByRole('button', { name: 'So funktioniert es' }));
-    expect(deviceState()).toBe('ready'); // KTD8 — unchanged
-    expect(screen.getByText('Was hier passiert')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "So funktioniert es" }));
+    expect(deviceState()).toBe("ready"); // KTD8 — unchanged
+    expect(screen.getByText("Was hier passiert")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
-    expect(deviceState()).toBe('ready'); // still unchanged
-    expect(screen.queryByText('Was hier passiert')).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Zurück" }));
+    expect(deviceState()).toBe("ready"); // still unchanged
+    expect(screen.queryByText("Was hier passiert")).toBeNull();
     // The demo loop's screen is back (the button used to open the info view
     // is again reachable, proving `renderScreen()` fell through past the
     // `infoOpen` branch).
-    expect(screen.getByRole('button', { name: 'So funktioniert es' })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "So funktioniert es" })).toBeInTheDocument();
   });
 
-  it('Escape closes the info view; a second Escape does nothing further', async () => {
+  it("Escape closes the info view; a second Escape does nothing further", async () => {
     await reachReady();
-    fireEvent.click(screen.getByRole('button', { name: 'So funktioniert es' }));
-    expect(screen.getByText('Was hier passiert')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "So funktioniert es" }));
+    expect(screen.getByText("Was hier passiert")).toBeInTheDocument();
 
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(deviceState()).toBe('ready');
-    expect(screen.queryByText('Was hier passiert')).toBeNull();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(deviceState()).toBe("ready");
+    expect(screen.queryByText("Was hier passiert")).toBeNull();
 
     // Second Escape: already closed, nothing left to do, no error, no state change.
-    expect(() => fireEvent.keyDown(window, { key: 'Escape' })).not.toThrow();
-    expect(deviceState()).toBe('ready');
-    expect(screen.queryByText('Was hier passiert')).toBeNull();
+    expect(() => fireEvent.keyDown(window, { key: "Escape" })).not.toThrow();
+    expect(deviceState()).toBe("ready");
+    expect(screen.queryByText("Was hier passiert")).toBeNull();
   });
 
   // Code-review finding 1 (four independent reviewers): the RecordButton had
@@ -1409,30 +1512,30 @@ describe('U5: info entry point + info pop-up', () => {
   // keydown effect's own `if (infoOpen) return;` — but owner decision
   // 2026-08-15 removed that control entirely, so only the click path
   // remains to guard.)
-  it('a click on the red button while the info view is open does nothing; after closing it, the click starts normally', async () => {
+  it("a click on the red button while the info view is open does nothing; after closing it, the click starts normally", async () => {
     await reachReady();
     getUserMediaMock.mockClear();
 
-    fireEvent.click(screen.getByRole('button', { name: 'So funktioniert es' }));
-    expect(screen.getByText('Was hier passiert')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "So funktioniert es" }));
+    expect(screen.getByText("Was hier passiert")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
     expect(getUserMediaMock).not.toHaveBeenCalled();
-    expect(deviceState()).toBe('ready'); // never moved to 'recording'
+    expect(deviceState()).toBe("ready"); // never moved to 'recording'
 
-    fireEvent.click(screen.getByRole('button', { name: 'Zurück' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-    await waitFor(() => expect(deviceState()).toBe('recording'));
+    fireEvent.click(screen.getByRole("button", { name: "Zurück" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await waitFor(() => expect(deviceState()).toBe("recording"));
     expect(getUserMediaMock).toHaveBeenCalledTimes(1);
   });
 
   it('setLocale("fr") renders the info view in the foreign-language table (spot check)', async () => {
     await reachReady();
-    act(() => setLocale('fr'));
-    fireEvent.click(screen.getByRole('button', { name: 'Comment ça marche' }));
+    act(() => setLocale("fr"));
+    fireEvent.click(screen.getByRole("button", { name: "Comment ça marche" }));
     // U5b landed the real French table; the suite itself stays pinned to German
     // by default and `afterEach` above restores 'de'.
-    expect(screen.getByText('Ce qui se passe ici')).toBeInTheDocument();
+    expect(screen.getByText("Ce qui se passe ici")).toBeInTheDocument();
   });
 });
 
@@ -1446,20 +1549,24 @@ describe('U5: info entry point + info pop-up', () => {
 // with `hasOutputTarget` still true but `setupHint` already cleared, which is
 // exactly the branch condition (`!hasOutputTarget || setupHint` both false)
 // that skips `RecordSetupView`.
-describe('code-review finding 2: consent note on the fall-through ready display', () => {
-  it('shows the consent sentence on the fall-through demo-loop ready display too, not only in RecordSetupView', async () => {
+describe("code-review finding 2: consent note on the fall-through ready display", () => {
+  it("shows the consent sentence on the fall-through demo-loop ready display too, not only in RecordSetupView", async () => {
     await reachReady();
 
-    latestLiveCapture().start.mockRejectedValueOnce(new Error('boom'));
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-    await waitFor(() => expect(deviceState()).toBe('ready'));
+    latestLiveCapture().start.mockRejectedValueOnce(new Error("boom"));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await waitFor(() => expect(deviceState()).toBe("ready"));
 
     // Confirm this really is the fall-through display, not `RecordSetupView`'s
     // `ready` branch: only the latter prints `setup.readyMessage`.
-    expect(screen.queryByText('Bereit. Mit dem roten Knopf in der Mitte die Aufnahme starten.')).toBeNull();
+    expect(
+      screen.queryByText("Bereit. Mit dem roten Knopf in der Mitte die Aufnahme starten."),
+    ).toBeNull();
 
     expect(
-      screen.getByText('Mit dem Start bestätigst du: Alle Teilnehmenden wissen von der Aufnahme und sind einverstanden.'),
+      screen.getByText(
+        "Mit dem Start bestätigst du: Alle Teilnehmenden wissen von der Aufnahme und sind einverstanden.",
+      ),
     ).toBeInTheDocument();
   });
 });
@@ -1472,29 +1579,33 @@ describe('code-review finding 2: consent note on the fall-through ready display'
  * A DOM-order lock, because nothing else in the suite would notice the two
  * silently swapping back.
  */
-describe('owner feedback: the consent sentence sits ABOVE the language dropdown on both ready displays', () => {
+describe("owner feedback: the consent sentence sits ABOVE the language dropdown on both ready displays", () => {
   function consentPrecedesLanguageSelect() {
     const consent = screen.getByText(
-      'Mit dem Start bestätigst du: Alle Teilnehmenden wissen von der Aufnahme und sind einverstanden.',
+      "Mit dem Start bestätigst du: Alle Teilnehmenden wissen von der Aufnahme und sind einverstanden.",
     );
-    const language = screen.getByLabelText('Sprache der Aufnahme');
+    const language = screen.getByLabelText("Sprache der Aufnahme");
     // Node.DOCUMENT_POSITION_FOLLOWING (4): `language` comes after `consent`.
     return (consent.compareDocumentPosition(language) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
   }
 
-  it('RecordSetupView ready branch', async () => {
+  it("RecordSetupView ready branch", async () => {
     await reachReady();
-    expect(screen.getByText('Bereit. Mit dem roten Knopf in der Mitte die Aufnahme starten.')).toBeInTheDocument();
+    expect(
+      screen.getByText("Bereit. Mit dem roten Knopf in der Mitte die Aufnahme starten."),
+    ).toBeInTheDocument();
     expect(consentPrecedesLanguageSelect()).toBe(true);
   });
 
-  it('fall-through demo-loop ready display', async () => {
+  it("fall-through demo-loop ready display", async () => {
     await reachReady();
-    latestLiveCapture().start.mockRejectedValueOnce(new Error('boom'));
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-    await waitFor(() => expect(deviceState()).toBe('ready'));
+    latestLiveCapture().start.mockRejectedValueOnce(new Error("boom"));
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await waitFor(() => expect(deviceState()).toBe("ready"));
 
-    expect(screen.queryByText('Bereit. Mit dem roten Knopf in der Mitte die Aufnahme starten.')).toBeNull();
+    expect(
+      screen.queryByText("Bereit. Mit dem roten Knopf in der Mitte die Aufnahme starten."),
+    ).toBeNull();
     expect(consentPrecedesLanguageSelect()).toBe(true);
   });
 });

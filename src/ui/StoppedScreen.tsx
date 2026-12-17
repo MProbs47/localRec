@@ -1,12 +1,12 @@
-import { useEffect, useState } from 'react';
-import type { Problem } from '../session/problem';
-import type { SessionSnapshot } from '../session/sessionController';
-import { t } from '../i18n';
-import { LiveTranscript } from './LiveTranscript';
-import { formatElapsedShort } from './format';
-import { RecordingDots } from './RecordingDots';
-import { SpeakerView } from './SpeakerView';
-import type { TranscriptStore } from './transcriptStore';
+import { useEffect, useState } from "react";
+import type { Problem } from "../session/problem";
+import type { SessionSnapshot } from "../session/sessionController";
+import { t } from "../i18n";
+import { LiveTranscript } from "./LiveTranscript";
+import { formatElapsedShort } from "./format";
+import { RecordingDots } from "./RecordingDots";
+import { SpeakerView } from "./SpeakerView";
+import type { TranscriptStore } from "./transcriptStore";
 
 /**
  * The selectable known-speaker-counts. Up to 8 because AUTO structurally cannot
@@ -80,11 +80,11 @@ export function StoppedScreen({
 }: StoppedScreenProps) {
   const { aligned, canRun, speakerCount, status } = session.annotation;
   const actionLabel =
-    status === 'skipped'
-      ? t('stopped.retryDetection')
-      : status === 'done'
-        ? t('stopped.reDetect')
-        : t('stopped.detectSpeakers');
+    status === "skipped"
+      ? t("stopped.retryDetection")
+      : status === "done"
+        ? t("stopped.reDetect")
+        : t("stopped.detectSpeakers");
 
   return (
     <>
@@ -93,25 +93,31 @@ export function StoppedScreen({
           transcript is already saved; this button runs the slow speaker step
           when the user is ready. After a done run the same row stays available
           to re-run with a stated count (import auto-runs land here too). */}
-      {status !== 'running' && canRun && (
+      {status !== "running" && canRun && (
         <div className="annotation-controls">
-          <div className="annotation-count" role="group" aria-label={t('stopped.speakerCountAriaLabel')}>
+          <div
+            className="annotation-count"
+            role="group"
+            aria-label={t("stopped.speakerCountAriaLabel")}
+          >
             <span className="annotation-count__label">
-              {status === 'done' ? t('stopped.correctSpeakerCount') : t('stopped.speakerCountLabel')}
+              {status === "done"
+                ? t("stopped.correctSpeakerCount")
+                : t("stopped.speakerCountLabel")}
             </span>
             <button
               type="button"
-              className={`annotation-count__chip${speakerCount === null ? ' annotation-count__chip--active' : ''}`}
+              className={`annotation-count__chip${speakerCount === null ? " annotation-count__chip--active" : ""}`}
               aria-pressed={speakerCount === null}
               onClick={() => onSpeakerCountChange(null)}
             >
-              {t('stopped.autoChip')}
+              {t("stopped.autoChip")}
             </button>
             {SPEAKER_COUNT_CHOICES.map((n) => (
               <button
                 key={n}
                 type="button"
-                className={`annotation-count__chip${speakerCount === n ? ' annotation-count__chip--active' : ''}`}
+                className={`annotation-count__chip${speakerCount === n ? " annotation-count__chip--active" : ""}`}
                 aria-pressed={speakerCount === n}
                 onClick={() => onSpeakerCountChange(n)}
               >
@@ -127,31 +133,35 @@ export function StoppedScreen({
       {/* Ranged diarization gives an honest fraction — completed ranges of N —
           shown next to an elapsed clock, same shape as `ImportingScreen`: an
           honest signal that MOVES beats a percentage that cannot. */}
-      {status === 'running' && (
+      {status === "running" && (
         <p className="annotation-status" role="status">
-          {t('annotation.detecting')} <RecordingDots />
+          {t("annotation.detecting")} <RecordingDots />
           {session.annotation.ranges && session.annotation.ranges.total > 0 && (
             <>
-              {' '}
-              {t('annotation.rangeProgress', {
+              {" "}
+              {t("annotation.rangeProgress", {
                 done: String(session.annotation.ranges.done),
                 total: String(session.annotation.ranges.total),
               })}
             </>
-          )}{' '}
-          {t('firstRun.elapsedSince', { elapsed: formatElapsedShort(annotationElapsedMs) })}
+          )}{" "}
+          {t("firstRun.elapsedSince", { elapsed: formatElapsedShort(annotationElapsedMs) })}
         </p>
       )}
-      {status === 'skipped' && annotationProblem && (
+      {status === "skipped" && annotationProblem && (
         <p className="annotation-status annotation-status--error" role="alert">
-          {t('stopped.detectionUnavailable', {
-            error: annotationProblem.detail ?? t('annotation.unknownErrorFallback'),
-          })}{' '}
+          {t("stopped.detectionUnavailable", {
+            error: annotationProblem.detail ?? t("annotation.unknownErrorFallback"),
+          })}{" "}
           {/* C-1: every error carries its raw, machine-readable code. */}
           <span className="annotation-status__code">{annotationProblem.code}</span>
         </p>
       )}
-      {aligned ? <SpeakerView segments={aligned} onRenameSpeaker={onRenameSpeaker} /> : <LiveTranscript store={store} />}
+      {aligned ? (
+        <SpeakerView segments={aligned} onRenameSpeaker={onRenameSpeaker} />
+      ) : (
+        <LiveTranscript store={store} />
+      )}
     </>
   );
 }
@@ -183,7 +193,7 @@ function DownloadSection({
   /** How long the current speaker step has been running, in ms. */
   annotationElapsedMs?: number;
   /** Re-run the collection whenever this changes — `writeSpeakerTranscripts` (App.tsx) adds the `-sprecher.*` files to the SAME sink only once this reaches 'done'. */
-  annotation: 'idle' | 'running' | 'done' | 'skipped';
+  annotation: "idle" | "running" | "done" | "skipped";
 }) {
   const [entries, setEntries] = useState<DownloadEntry[]>([]);
 
@@ -212,11 +222,16 @@ function DownloadSection({
   if (entries.length === 0) return null;
 
   return (
-    <div className="download-section" role="group" aria-label={t('stopped.downloadsHeading')}>
-      <p className="download-section__note">{t('stopped.downloadsNote')}</p>
+    <div className="download-section" role="group" aria-label={t("stopped.downloadsHeading")}>
+      <p className="download-section__note">{t("stopped.downloadsNote")}</p>
       <div className="download-section__list">
         {entries.map((entry) => (
-          <a key={entry.name} className="download-section__link" href={entry.url} download={entry.name}>
+          <a
+            key={entry.name}
+            className="download-section__link"
+            href={entry.url}
+            download={entry.name}
+          >
             {entry.name}
           </a>
         ))}

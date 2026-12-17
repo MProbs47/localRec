@@ -1,4 +1,4 @@
-import { t } from './index';
+import { t } from "./index";
 
 /**
  * Human-facing 1-based label for a 0-based speaker index (`0` → "Sprecher
@@ -9,5 +9,5 @@ import { t } from './index';
  * into the exported speaker transcript).
  */
 export function speakerLabel(speaker: number): string {
-  return t('speaker.label', { n: speaker + 1 });
+  return t("speaker.label", { n: speaker + 1 });
 }

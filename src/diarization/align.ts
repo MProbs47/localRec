@@ -9,7 +9,7 @@
  * `speaker: null`, and the speaker-aware writers fall straight back to their
  * pre-Phase-D output.
  */
-import type { SpeakerTimeline } from './types';
+import type { SpeakerTimeline } from "./types";
 
 /** The minimal transcript-segment shape alignment needs — a time-bounded piece of text. */
 export interface TimedTextSegment {
@@ -33,7 +33,10 @@ function overlapMs(aStart: number, aEnd: number, bStart: number, bEnd: number): 
  * the timeline is empty or nothing overlaps. Ties resolve to the lower speaker
  * index (deterministic).
  */
-export function assignSpeaker(segment: { startMs: number; endMs: number }, timeline: SpeakerTimeline): number | null {
+export function assignSpeaker(
+  segment: { startMs: number; endMs: number },
+  timeline: SpeakerTimeline,
+): number | null {
   const overlapBySpeaker = new Map<number, number>();
   for (const turn of timeline) {
     const o = overlapMs(segment.startMs, segment.endMs, turn.startMs, turn.endMs);

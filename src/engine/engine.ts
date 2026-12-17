@@ -11,13 +11,13 @@
  * `transcription.worker.ts`'s `stop()` doc). Workers can't run under Vitest,
  * so `EngineDeps` injects the worker factory and Comlink-wrap step.
  */
-import * as Comlink from 'comlink';
-import type { WorkerApi, TranscriptMessage } from '../worker/transcription.worker';
-import type { TranscriptSegment } from '../worker/model/transcriptionEngine';
-import type { DiarizationWorkerApi } from '../diarization/diarization.worker';
-import { t } from '../i18n';
+import * as Comlink from "comlink";
+import type { WorkerApi, TranscriptMessage } from "../worker/transcription.worker";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { DiarizationWorkerApi } from "../diarization/diarization.worker";
+import { t } from "../i18n";
 
-export type EngineStatus = 'absent' | 'downloading' | 'ready' | 'failed';
+export type EngineStatus = "absent" | "downloading" | "ready" | "failed";
 
 /**
  * Stall-watchdog budget for `load()`: reset on every `initialize` progress
@@ -64,7 +64,7 @@ type Listener = () => void;
  */
 export type Diarizer = Pick<
   DiarizationWorkerApi,
-  'initialize' | 'beginRangedDiarization' | 'segmentAndEmbedRange' | 'finishDiarization'
+  "initialize" | "beginRangedDiarization" | "segmentAndEmbedRange" | "finishDiarization"
 >;
 
 /** The narrow slice of `Worker` this module calls directly. A real `Worker` satisfies this structurally; tests inject a fake that can also drive the raw `message` channel. */
@@ -92,7 +92,9 @@ export interface EngineDeps {
 }
 
 function defaultCreateTranscriptionWorker(): WorkerLike {
-  return new Worker(new URL('../worker/transcription.worker.ts', import.meta.url), { type: 'module' });
+  return new Worker(new URL("../worker/transcription.worker.ts", import.meta.url), {
+    type: "module",
+  });
 }
 
 function defaultWrapTranscriptionApi(worker: WorkerLike): Comlink.Remote<WorkerApi> {
@@ -100,7 +102,9 @@ function defaultWrapTranscriptionApi(worker: WorkerLike): Comlink.Remote<WorkerA
 }
 
 function defaultCreateDiarizationWorker(): WorkerLike {
-  return new Worker(new URL('../diarization/diarization.worker.ts', import.meta.url), { type: 'module' });
+  return new Worker(new URL("../diarization/diarization.worker.ts", import.meta.url), {
+    type: "module",
+  });
 }
 
 function defaultWrapDiarizationApi(worker: WorkerLike): Comlink.Remote<DiarizationWorkerApi> {
@@ -109,7 +113,9 @@ function defaultWrapDiarizationApi(worker: WorkerLike): Comlink.Remote<Diarizati
 
 /** `navigator.gpu` isn't in the ambient DOM lib (no `@webgpu/types` dependency) — narrow cast. The `typeof navigator` guard is load-bearing: Engine's tests run under `environment: 'node'` (vitest.config.ts), where `navigator` isn't declared at all. */
 function defaultHasWebGpu(): boolean {
-  return typeof navigator !== 'undefined' && Boolean((navigator as Navigator & { gpu?: unknown }).gpu);
+  return (
+    typeof navigator !== "undefined" && Boolean((navigator as Navigator & { gpu?: unknown }).gpu)
+  );
 }
 
 /**
@@ -154,10 +160,10 @@ export class Engine {
    */
   #diarizationBusy = false;
 
-  #status: EngineStatus = 'absent';
+  #status: EngineStatus = "absent";
   #progress = 0;
   #error: string | null = null;
-  #snapshot: EngineSnapshot = { status: 'absent', progress: 0, error: null };
+  #snapshot: EngineSnapshot = { status: "absent", progress: 0, error: null };
   readonly #listeners = new Set<Listener>();
   readonly #segmentListeners = new Set<(message: TranscriptMessage) => void>();
 
@@ -179,9 +185,11 @@ export class Engine {
     this.#wrapDiarizationApi = deps.wrapDiarizationApi ?? defaultWrapDiarizationApi;
     this.#hasWebGpu = deps.hasWebGpu ?? defaultHasWebGpu;
     this.#diarizationWatchdogMs = deps.diarizationWatchdogMs ?? DIARIZATION_STEP_WATCHDOG_MS;
-    this.#diarizationFinishWatchdogMs = deps.diarizationFinishWatchdogMs ?? DIARIZATION_FINISH_WATCHDOG_MS;
+    this.#diarizationFinishWatchdogMs =
+      deps.diarizationFinishWatchdogMs ?? DIARIZATION_FINISH_WATCHDOG_MS;
 
-    const createTranscriptionWorker = deps.createTranscriptionWorker ?? defaultCreateTranscriptionWorker;
+    const createTranscriptionWorker =
+      deps.createTranscriptionWorker ?? defaultCreateTranscriptionWorker;
     const wrapTranscriptionApi = deps.wrapTranscriptionApi ?? defaultWrapTranscriptionApi;
 
     this.#transcriptionWorker = createTranscriptionWorker();
@@ -192,10 +200,10 @@ export class Engine {
     // Attached once, here, so it's live before the first `load()`/`start()`.
     this.#onMessage = (event) => {
       const message = (event as MessageEvent<TranscriptMessage>).data;
-      if (!message || message.type !== 'final') return;
+      if (!message || message.type !== "final") return;
       for (const listener of this.#segmentListeners) listener(message);
     };
-    this.#transcriptionWorker.addEventListener('message', this.#onMessage);
+    this.#transcriptionWorker.addEventListener("message", this.#onMessage);
 
     // A worker that DIES (module-load failure, uncaught async throw) never
     // answers the in-flight Comlink call: `load()`'s `initialize()` promise
@@ -208,11 +216,11 @@ export class Engine {
       // `#finishLoad` (not a bare `#publish`) so a crash mid-load also tears
       // down the stall watchdog above — see its doc comment.
       this.#finishLoad({
-        status: 'failed',
-        error: detail ? t('engine.workerCrashedDetail', { detail }) : t('engine.workerCrashed'),
+        status: "failed",
+        error: detail ? t("engine.workerCrashedDetail", { detail }) : t("engine.workerCrashed"),
       });
     };
-    this.#transcriptionWorker.addEventListener('error', this.#onError);
+    this.#transcriptionWorker.addEventListener("error", this.#onError);
   }
 
   // ─────────────────────── Readiness (useSyncExternalStore) ───────────────
@@ -231,7 +239,7 @@ export class Engine {
   #publish(patch: Partial<EngineSnapshot>): void {
     this.#status = patch.status ?? this.#status;
     this.#progress = patch.progress ?? this.#progress;
-    if ('error' in patch) this.#error = patch.error ?? null;
+    if ("error" in patch) this.#error = patch.error ?? null;
     this.#snapshot = { status: this.#status, progress: this.#progress, error: this.#error };
     for (const listener of this.#listeners) listener();
   }
@@ -241,8 +249,8 @@ export class Engine {
     clearTimeout(this.#stallTimer);
     this.#stallTimer = setTimeout(() => {
       this.#finishLoad({
-        status: 'failed',
-        error: t('engine.modelStalled'),
+        status: "failed",
+        error: t("engine.modelStalled"),
       });
     }, STALL_WATCHDOG_MS);
   }
@@ -267,16 +275,16 @@ export class Engine {
    * build after wasting a download. See `STALL_WATCHDOG_MS` for the timeout.
    */
   load(): void {
-    if (this.#status === 'downloading' || this.#status === 'ready') return;
+    if (this.#status === "downloading" || this.#status === "ready") return;
     if (!this.#hasWebGpu()) {
       this.#publish({
-        status: 'failed',
-        error: t('engine.webgpuUnsupported'),
+        status: "failed",
+        error: t("engine.webgpuUnsupported"),
       });
       return;
     }
     this.#loadSettled = false;
-    this.#publish({ status: 'downloading', progress: 0, error: null });
+    this.#publish({ status: "downloading", progress: 0, error: null });
     this.#armStallTimer();
 
     this.#transcriptionApi
@@ -289,12 +297,15 @@ export class Engine {
       )
       .then(() => {
         if (this.#loadSettled) return;
-        this.#finishLoad({ status: 'ready' });
+        this.#finishLoad({ status: "ready" });
         this.#prefetchDiarizationModels();
       })
       .catch((error: unknown) => {
         if (this.#loadSettled) return;
-        this.#finishLoad({ status: 'failed', error: error instanceof Error ? error.message : String(error) });
+        this.#finishLoad({
+          status: "failed",
+          error: error instanceof Error ? error.message : String(error),
+        });
       });
   }
 
@@ -321,8 +332,11 @@ export class Engine {
     this.#feedAudioErrorLogged = false; // fresh session, fresh right to log its first failure
     this.#transcriptionApi.start(language).catch((error: unknown) => {
       // eslint-disable-next-line no-console
-      console.error('[engine] startLive failed:', error);
-      this.#publish({ status: 'failed', error: error instanceof Error ? error.message : String(error) });
+      console.error("[engine] startLive failed:", error);
+      this.#publish({
+        status: "failed",
+        error: error instanceof Error ? error.message : String(error),
+      });
     });
   }
 
@@ -336,12 +350,17 @@ export class Engine {
    * the console; `#feedAudioErrorLogged` caps it at one line per session.
    */
   feedAudio = (chunk: Float32Array): void => {
-    this.#transcriptionApi.feedAudio(Comlink.transfer(chunk, [chunk.buffer])).catch((error: unknown) => {
-      if (this.#feedAudioErrorLogged) return;
-      this.#feedAudioErrorLogged = true;
-      // eslint-disable-next-line no-console
-      console.error('[engine] feedAudio failed (further failures this session are suppressed):', error);
-    });
+    this.#transcriptionApi
+      .feedAudio(Comlink.transfer(chunk, [chunk.buffer]))
+      .catch((error: unknown) => {
+        if (this.#feedAudioErrorLogged) return;
+        this.#feedAudioErrorLogged = true;
+        // eslint-disable-next-line no-console
+        console.error(
+          "[engine] feedAudio failed (further failures this session are suppressed):",
+          error,
+        );
+      });
   };
 
   /**
@@ -390,9 +409,9 @@ export class Engine {
       .initialize(() => {})
       .catch((error: unknown) => {
         console.info(
-          '[engine] diarization model prefetch failed — the app stays usable, but ' +
-            'speaker detection now needs the network on its first run (offline it ' +
-            'will report SD-3 instead):',
+          "[engine] diarization model prefetch failed — the app stays usable, but " +
+            "speaker detection now needs the network on its first run (offline it " +
+            "will report SD-3 instead):",
           error,
         );
       });
@@ -419,11 +438,14 @@ export class Engine {
       // Without an `'error'` listener a worker that dies outright is silent:
       // the pending Comlink promise never settles and the speaker step spins
       // forever (R20). The rejection below turns that into a message.
-      worker.addEventListener('error', this.#onDiarizationError);
+      worker.addEventListener("error", this.#onDiarizationError);
       const remote = this.#wrapDiarizationApi(worker);
       this.#diarizer = {
         initialize: (onProgress) =>
-          this.#watchDiarization(remote.initialize(Comlink.proxy(onProgress)), this.#diarizationWatchdogMs),
+          this.#watchDiarization(
+            remote.initialize(Comlink.proxy(onProgress)),
+            this.#diarizationWatchdogMs,
+          ),
         // The one call that starts a NEW run (`App.tsx`'s `runAnnotation`/
         // `processAudioBlob` only ever call this to BEGIN a pass, never
         // mid-run) — see `#diarizationBusy`'s doc comment for why gating just
@@ -435,9 +457,12 @@ export class Engine {
             // pass's message goes straight on screen (`annotationProblem` →
             // `StoppedScreen`), so an English sentence here would reach a
             // German (or French, or Italian…) user unfiltered.
-            return Promise.reject(new Error(t('annotation.workerBusy')));
+            return Promise.reject(new Error(t("annotation.workerBusy")));
           }
-          return this.#watchDiarization(remote.beginRangedDiarization(options), this.#diarizationWatchdogMs);
+          return this.#watchDiarization(
+            remote.beginRangedDiarization(options),
+            this.#diarizationWatchdogMs,
+          );
         },
         // Transfers, like every other PCM hand-off here: the worker owns the
         // buffer from this point. A caller that also needs the range must hand
@@ -451,7 +476,10 @@ export class Engine {
         // constant's doc comment for why the per-range budget above is not
         // obviously right for a whole-recording clustering pass.
         finishDiarization: (token, options) =>
-          this.#watchDiarization(remote.finishDiarization(token, options), this.#diarizationFinishWatchdogMs),
+          this.#watchDiarization(
+            remote.finishDiarization(token, options),
+            this.#diarizationFinishWatchdogMs,
+          ),
       };
     }
     return this.#diarizer;
@@ -459,7 +487,8 @@ export class Engine {
 
   /** Rejects every in-flight diarization step when the worker dies, instead of leaving them pending forever. Shared with `#recreateDiarizationWorker`'s deliberate teardown after a stall — both are "this worker will never answer again" events. */
   readonly #onDiarizationError = (event: MessageEvent | Event): void => {
-    const message = (event as unknown as { message?: string }).message ?? 'diarization worker crashed';
+    const message =
+      (event as unknown as { message?: string }).message ?? "diarization worker crashed";
     this.#failAllDiarizationInFlight(new Error(message));
   };
 
@@ -490,7 +519,7 @@ export class Engine {
   #recreateDiarizationWorker(): void {
     const worker = this.#diarizationWorker;
     if (worker) {
-      worker.removeEventListener('error', this.#onDiarizationError);
+      worker.removeEventListener("error", this.#onDiarizationError);
       worker.terminate();
     }
     this.#diarizationWorker = null;
@@ -500,7 +529,7 @@ export class Engine {
     this.#diarizationBusy = false;
     // Localised for the same reason as `beginRangedDiarization`'s refusal
     // above: this rejection can be the one the screen shows.
-    this.#failAllDiarizationInFlight(new Error(t('annotation.workerRecreated')));
+    this.#failAllDiarizationInFlight(new Error(t("annotation.workerRecreated")));
   }
 
   /**
@@ -521,7 +550,7 @@ export class Engine {
     this.#diarizationBusy = true;
     return new Promise<T>((resolve, reject) => {
       const timer = setTimeout(() => {
-        settle(() => reject(new Error(t('annotation.stalled'))));
+        settle(() => reject(new Error(t("annotation.stalled"))));
         this.#recreateDiarizationWorker();
       }, watchdogMs);
       const fail = (error: unknown) => {
@@ -547,10 +576,10 @@ export class Engine {
   dispose(): void {
     clearTimeout(this.#stallTimer); // no leaked watchdog if disposed mid-load
     this.#stallTimer = undefined;
-    this.#transcriptionWorker.removeEventListener('message', this.#onMessage);
-    this.#transcriptionWorker.removeEventListener('error', this.#onError);
+    this.#transcriptionWorker.removeEventListener("message", this.#onMessage);
+    this.#transcriptionWorker.removeEventListener("error", this.#onError);
     this.#transcriptionWorker.terminate();
-    this.#diarizationWorker?.removeEventListener('error', this.#onDiarizationError);
+    this.#diarizationWorker?.removeEventListener("error", this.#onDiarizationError);
     this.#diarizationWorker?.terminate();
     this.#diarizationWorker = null;
     this.#diarizer = null;
@@ -559,6 +588,6 @@ export class Engine {
     // NOT routed through #onDiarizationError: that path reads event.message,
     // which is undefined for a plain Event, and would reject every caller
     // with the generic untranslated fallback.
-    this.#failAllDiarizationInFlight(new Error(t('annotation.workerRecreated')));
+    this.#failAllDiarizationInFlight(new Error(t("annotation.workerRecreated")));
   }
 }

@@ -7,11 +7,11 @@
  * A class component on purpose: `componentDidCatch`/`getDerivedStateFromError`
  * have no hook equivalent, which is why this is the one class in the tree.
  */
-import { Component, type ErrorInfo, type ReactNode } from 'react';
-import { t } from '../i18n';
-import { problemOf } from '../session/problem';
-import { formatProblemReport } from '../diagnostics/report';
-import { buildStamp } from '../diagnostics/build';
+import { Component, type ErrorInfo, type ReactNode } from "react";
+import { t } from "../i18n";
+import { problemOf } from "../session/problem";
+import { formatProblemReport } from "../diagnostics/report";
+import { buildStamp } from "../diagnostics/build";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -29,7 +29,10 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   state: ErrorBoundaryState = { details: null, copied: false };
 
   static getDerivedStateFromError(error: unknown): Partial<ErrorBoundaryState> {
-    return { details: error instanceof Error ? `${error.name}: ${error.message}` : String(error), copied: false };
+    return {
+      details: error instanceof Error ? `${error.name}: ${error.message}` : String(error),
+      copied: false,
+    };
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
@@ -38,17 +41,17 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       return;
     }
     // eslint-disable-next-line no-console
-    console.error('[render] uncaught error:', error, info.componentStack);
+    console.error("[render] uncaught error:", error, info.componentStack);
   }
 
   /** Copies the generalized `APP_CRASHED` report (`formatProblemReport`), the same shape every other error surface produces, including the build stamp. */
   #copy = (): void => {
     const details = this.state.details;
     if (!details) return;
-    const problem = problemOf('APP_CRASHED', { detail: details });
+    const problem = problemOf("APP_CRASHED", { detail: details });
     const report = formatProblemReport(problem, {
       build: buildStamp,
-      userAgent: typeof navigator === 'object' ? navigator.userAgent : 'unknown',
+      userAgent: typeof navigator === "object" ? navigator.userAgent : "unknown",
     });
     void navigator.clipboard
       ?.writeText(report)
@@ -62,18 +65,16 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     if (this.state.details === null) return this.props.children;
     return (
       <div className="first-run first-run--error" role="alert">
-        <p className="first-run__message">{t('errorBoundary.headline')}</p>
+        <p className="first-run__message">{t("errorBoundary.headline")}</p>
         <p className="first-run__error-detail">{this.state.details}</p>
         {/* Every error carries its visible identity — code + build stamp,
             never translated (codes are English-only support text). */}
-        <p className="first-run__error-code">
-          APP_CRASHED · {buildStamp}
-        </p>
+        <p className="first-run__error-code">APP_CRASHED · {buildStamp}</p>
         {/* English, like the error screen's identical button: this is support
             text a user pastes into an issue, and one wording across all
             locales is what makes those pastes comparable. */}
         <button type="button" className="first-run__copy" onClick={this.#copy}>
-          {this.state.copied ? 'Copied' : 'Copy error details'}
+          {this.state.copied ? "Copied" : "Copy error details"}
         </button>
       </div>
     );

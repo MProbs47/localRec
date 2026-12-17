@@ -6,9 +6,9 @@
  * `speaker` is `null` render with no label, so an all-`null` transcript is
  * identical to the plain speaker-less output.
  */
-import type { AlignedSegment } from '../diarization/align';
-import { speakerLabel } from '../i18n/speakerLabel';
-import { formatSrtCue, hasCueText } from './srtWriter';
+import type { AlignedSegment } from "../diarization/align";
+import { speakerLabel } from "../i18n/speakerLabel";
+import { formatSrtCue, hasCueText } from "./srtWriter";
 
 /**
  * Resolves a 0-based speaker index to its display name. Defaults to
@@ -29,9 +29,9 @@ export type SpeakerNameResolver = (speaker: number) => string | undefined;
  * the one place both paths resolve the name, fixes both.
  */
 function prefixFor(speaker: number | null, speakerName: SpeakerNameResolver): string {
-  if (speaker === null) return '';
+  if (speaker === null) return "";
   const name = speakerName(speaker) ?? speakerLabel(speaker);
-  return `${name.replace(/[\r\n]+/g, ' ')}: `;
+  return `${name.replace(/[\r\n]+/g, " ")}: `;
 }
 
 /**
@@ -47,10 +47,11 @@ export function formatTranscriptTextWithSpeakers(
 ): string {
   const lines: string[] = [];
   let currentSpeaker: number | null | undefined;
-  let currentText = '';
+  let currentText = "";
 
   const flush = () => {
-    if (currentText.length > 0) lines.push(prefixFor(currentSpeaker as number | null, speakerName) + currentText);
+    if (currentText.length > 0)
+      lines.push(prefixFor(currentSpeaker as number | null, speakerName) + currentText);
   };
 
   for (const segment of segments) {
@@ -65,7 +66,7 @@ export function formatTranscriptTextWithSpeakers(
     }
   }
   flush();
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
 /**
@@ -87,5 +88,5 @@ export function formatSrtWithSpeakers(
         endMs: segment.endMs,
       }),
     )
-    .join('');
+    .join("");
 }

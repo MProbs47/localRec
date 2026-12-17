@@ -11,10 +11,14 @@
  * `App.tsx` starts the parked import once the folder resolves. When a
  * folder is already set, the file click alone starts the run.
  */
-import { useCallback, useState } from 'react';
-import { pickAudioFile, type AudioFileSourceDeps, type PickedAudioFile } from '../input/audioFileSource';
-import type { SessionSnapshot } from '../session/sessionController';
-import { t } from '../i18n';
+import { useCallback, useState } from "react";
+import {
+  pickAudioFile,
+  type AudioFileSourceDeps,
+  type PickedAudioFile,
+} from "../input/audioFileSource";
+import type { SessionSnapshot } from "../session/sessionController";
+import { t } from "../i18n";
 
 export interface ImportViewProps {
   /** Called once a file is actually picked (never on cancel) — hands the Blob to `App`. */
@@ -28,7 +32,7 @@ export interface ImportViewProps {
    * Firefox/Safari fallback-honesty fix, same meaning as
    * `RecordSetupView.tsx`'s prop doc.
    */
-  output: SessionSnapshot['output'];
+  output: SessionSnapshot["output"];
   /** Opens the folder picker (`App.tsx`'s `createFileSink()`, within this click's gesture); `App.tsx` starts the parked import once it resolves. */
   onChooseFolder: () => void;
   /** The shared transcription-language dropdown (`LanguageSelect`, owned by App) — rendered once the folder is set. */
@@ -73,27 +77,34 @@ export function ImportView({
       <div className="import-view" data-status="needs-folder">
         {/* `import.selectedPending`, not `import.selected`: nothing is being
             processed yet — that only starts when the folder resolves. */}
-        <p className="import-view__message">{t('import.selectedPending', { name: selected.name })}</p>
-        <p className="import-view__selected">{t('import.needsFolderMessage')}</p>
+        <p className="import-view__message">
+          {t("import.selectedPending", { name: selected.name })}
+        </p>
+        <p className="import-view__selected">{t("import.needsFolderMessage")}</p>
         <button type="button" className="import-view__action" onClick={onChooseFolder}>
-          {t('setup.chooseLocation')}
+          {t("setup.chooseLocation")}
         </button>
       </div>
     );
   }
 
   return (
-    <div className="import-view" data-status={picking ? 'picking' : 'idle'}>
-      <p className="import-view__message">{t('import.message')}</p>
+    <div className="import-view" data-status={picking ? "picking" : "idle"}>
+      <p className="import-view__message">{t("import.message")}</p>
       {/* Firefox/Safari fallback-honesty fix: shown instead of trusting a
           silently-resolved OPFS fallback to read like a real chosen folder. */}
-      {output.isFallback && <p className="import-view__selected">{t('import.fallbackNote')}</p>}
-      <button type="button" className="import-view__action" onClick={() => void handlePick()} disabled={picking}>
-        {t('import.pickFile')}
+      {output.isFallback && <p className="import-view__selected">{t("import.fallbackNote")}</p>}
+      <button
+        type="button"
+        className="import-view__action"
+        onClick={() => void handlePick()}
+        disabled={picking}
+      >
+        {t("import.pickFile")}
       </button>
       {languageControl}
       {selected && (
-        <p className="import-view__selected">{t('import.selected', { name: selected.name })}</p>
+        <p className="import-view__selected">{t("import.selected", { name: selected.name })}</p>
       )}
     </div>
   );

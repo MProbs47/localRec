@@ -6,59 +6,68 @@
  * rejected rather than counted into the current one. Only a `Problem` and a
  * `SessionSnapshot` cross out to the UI; nothing is ever written back in.
  */
-import type { FallbackSink, FileSink, FileSystemAccessSink } from '../output/fileSink';
-import { createFileSink } from '../output/fileSink';
+import type { FallbackSink, FileSink, FileSystemAccessSink } from "../output/fileSink";
+import { createFileSink } from "../output/fileSink";
 import {
   RecordingCoordinator,
   type FinalSegment,
   type RecorderHandle,
   type RecorderStarter,
   type RecordingCoordinatorDeps,
-} from './recordingCoordinator';
-import { LiveCapture, type LiveCaptureStartOptions } from '../audio/liveCapture';
-import { startOpusRecorder } from '../audio/recorder';
-import { captureSystemAudio, SystemAudioError } from '../audio/systemAudio';
-import { openProductionRangeSource } from '../audio/fileRangeReader';
-import type { PcmRangeSource } from '../audio/pcmRangeSource';
-import { AudioDecodeError } from '../diarization/audioDecode';
-import type { AlignedSegment, TimedTextSegment } from '../diarization/align';
-import type { Diarizer } from '../engine/engine';
-import { writeSpeakerTranscripts } from '../output/writeSpeakerTranscripts';
-import { postHocRun, type PostHocRunDeps, type PostHocRunResult, type RangeDiarizationConsumer } from './postHocRun';
-import { createRangeDiarizationConsumer } from './rangeDiarizationConsumer';
+} from "./recordingCoordinator";
+import { LiveCapture, type LiveCaptureStartOptions } from "../audio/liveCapture";
+import { startOpusRecorder } from "../audio/recorder";
+import { captureSystemAudio, SystemAudioError } from "../audio/systemAudio";
+import { openProductionRangeSource } from "../audio/fileRangeReader";
+import type { PcmRangeSource } from "../audio/pcmRangeSource";
+import { AudioDecodeError } from "../diarization/audioDecode";
+import type { AlignedSegment, TimedTextSegment } from "../diarization/align";
+import type { Diarizer } from "../engine/engine";
+import { writeSpeakerTranscripts } from "../output/writeSpeakerTranscripts";
+import {
+  postHocRun,
+  type PostHocRunDeps,
+  type PostHocRunResult,
+  type RangeDiarizationConsumer,
+} from "./postHocRun";
+import { createRangeDiarizationConsumer } from "./rangeDiarizationConsumer";
 import {
   diarizationFallback,
   diarizationResult,
   resolveFinishOptions,
   runDiarization,
   type DiarizationRunResult,
-} from './diarizationRun';
-import type { ImportPhase } from './importPipeline';
-import type { TranscriptMessage } from '../worker/transcription.worker';
-import type { TranscriptSegment } from '../worker/model/transcriptionEngine';
-import type { SessionStore } from '../storage/sessionStore';
-import type { WakeLockController } from '../runtime/wakeLock';
+} from "./diarizationRun";
+import type { ImportPhase } from "./importPipeline";
+import type { TranscriptMessage } from "../worker/transcription.worker";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { SessionStore } from "../storage/sessionStore";
+import type { WakeLockController } from "../runtime/wakeLock";
 // Type-only: the language is only passed through to `Engine`, so no UI value
 // or bundle-graph dependency crosses here.
-import type { TranscriptionLanguage } from '../ui/LanguageSelect';
-import { problemOf, type Problem, type ProblemCode } from './problem';
+import type { TranscriptionLanguage } from "../ui/LanguageSelect";
+import { problemOf, type Problem, type ProblemCode } from "./problem";
 
 /** Says a pass's coverage gaps out loud once, at the end. Shared by both post-hoc passes; a failed range is reported last, winning the one-message channel. */
 export function reportPassGaps(
-  pass: Pick<PostHocRunResult, 'emptyRanges' | 'failedRanges' | 'rangeCount'>,
+  pass: Pick<PostHocRunResult, "emptyRanges" | "failedRanges" | "rangeCount">,
   report: (p: Problem) => void,
 ): void {
   if (pass.emptyRanges > 0) {
-    report(problemOf('RANGE_EMPTY', { context: { count: pass.emptyRanges, total: pass.rangeCount } }));
+    report(
+      problemOf("RANGE_EMPTY", { context: { count: pass.emptyRanges, total: pass.rangeCount } }),
+    );
   }
   if (pass.failedRanges > 0) {
-    report(problemOf('RANGE_FAILED', { context: { count: pass.failedRanges, total: pass.rangeCount } }));
+    report(
+      problemOf("RANGE_FAILED", { context: { count: pass.failedRanges, total: pass.rangeCount } }),
+    );
   }
 }
 
 /** The post-hoc speaker stage of one run. `aligned` is non-null only once a pass succeeded; `'skipped'` is the graceful outcome, reported via `DIARIZATION_SKIPPED`. */
 export interface AnnotationState {
-  readonly status: 'idle' | 'running' | 'done' | 'skipped';
+  readonly status: "idle" | "running" | "done" | "skipped";
   readonly aligned: AlignedSegment[] | null;
   /** Whether the on-demand "Sprecher erkennen" ("identify speakers") action has audio to work on — the recorded blob itself stays private. */
   readonly canRun: boolean;
@@ -72,7 +81,7 @@ export interface AnnotationState {
 export interface SessionSnapshot {
   readonly busy: boolean;
   /** Where the run is. `'finished'` covers both a stopped recording and a finished import; `'failed'` is only an unreadable import. */
-  readonly phase: 'idle' | 'recording' | 'processing' | 'finished' | 'failed';
+  readonly phase: "idle" | "recording" | "processing" | "finished" | "failed";
   /** True while `stop()` is still draining/closing the writers. */
   readonly finalizing: boolean;
   readonly processing: {
@@ -95,21 +104,21 @@ class StaleRunError extends Error {
   constructor(token: RunToken, current: RunToken) {
     super(
       `the speaker pass of ${token} tried to touch the session, which is on ${current} — ` +
-        'a newer recording or import has replaced it. The stale pass is discarded rather than applied.',
+        "a newer recording or import has replaced it. The stale pass is discarded rather than applied.",
     );
-    this.name = 'StaleRunError';
+    this.name = "StaleRunError";
   }
 }
 
 /** What a `start()` attempt did. `'start-failed'` is a named override: in meeting mode `'capture-failed'` already means system-audio capture failed. */
 export type StartOutcome =
-  | 'started'
-  | 'rejected'
-  | 'mic-denied'
-  | 'start-failed'
-  | 'no-system-audio'
-  | 'cancelled'
-  | 'capture-failed';
+  | "started"
+  | "rejected"
+  | "mic-denied"
+  | "start-failed"
+  | "no-system-audio"
+  | "cancelled"
+  | "capture-failed";
 
 /** The slice of `Engine` this controller needs — a structural fake in tests, the real `Engine` in production. */
 export interface EngineLike {
@@ -172,16 +181,22 @@ export interface SessionControllerDeps {
   createSink?: () => Promise<FileSink>;
   getUserMedia?: () => Promise<MediaStream>;
   captureSystemAudio?: () => Promise<MediaStream>;
-  startRecorder?: (stream: MediaStream, options: { onChunk: (chunk: Blob) => void }) => RecorderHandle | null;
+  startRecorder?: (
+    stream: MediaStream,
+    options: { onChunk: (chunk: Blob) => void },
+  ) => RecorderHandle | null;
   runPass?: (blob: Blob, deps: PostHocRunDeps) => Promise<PostHocRunResult>;
-  openSource?: (blob: Blob, hooks: { onScanProgress: (fraction: number) => void }) => Promise<PcmRangeSource>;
+  openSource?: (
+    blob: Blob,
+    hooks: { onScanProgress: (fraction: number) => void },
+  ) => Promise<PcmRangeSource>;
 }
 
 type Listener = () => void;
 
 /** A fresh session's speaker stage — the single definition of that reset, reached only through `#beginSession()` below. */
 const INITIAL_ANNOTATION: AnnotationState = {
-  status: 'idle',
+  status: "idle",
   aligned: null,
   canRun: false,
   speakerCount: null,
@@ -190,9 +205,9 @@ const INITIAL_ANNOTATION: AnnotationState = {
 
 const INITIAL_SNAPSHOT: SessionSnapshot = {
   busy: false,
-  phase: 'idle',
+  phase: "idle",
   finalizing: false,
-  processing: { phase: 'decoding' },
+  processing: { phase: "decoding" },
   output: { chosen: false, name: null, isFallback: false },
   annotation: INITIAL_ANNOTATION,
 };
@@ -208,11 +223,11 @@ export class SessionController {
   /** The output folder chosen via `chooseOutputTarget()` this session — reused so a recording start doesn't re-prompt the picker when a choice already exists. */
   #outputSink: FileSink | null = null;
   /** Which shape the current run is, captured at `start()`. Private: `stop()` is its only reader, to choose the live drain vs. the meeting's post-hoc pass. */
-  #mode: 'record' | 'meeting' = 'record';
+  #mode: "record" | "meeting" = "record";
   /** The transcription language for this run, captured at `start()` and at `importAudio()`. `undefined` only before either has ever run. */
   #language: TranscriptionLanguage | undefined;
   /** The token of the run that is current right now. Every entry point mints a new one in `#beginSession()`, invalidating every earlier one. */
-  #runToken: RunToken = 'run-0';
+  #runToken: RunToken = "run-0";
   #runSequence = 0;
   /** The recorded audio a finished run parks for the on-demand "Sprecher erkennen" ("identify speakers") button — not run automatically once the audience has left. */
   #pendingAnnotation: Blob | null = null;
@@ -241,7 +256,9 @@ export class SessionController {
         // Degraded severity keeps this from being pushed off the line by a
         // lesser problem. No `detail`: persistence errors may carry
         // filesystem paths, and the report is built for public pasting.
-        deps.onProblem(problemOf(what === 'audio' ? 'AUDIO_WRITE_FAILED' : 'TRANSCRIPT_WRITE_FAILED'));
+        deps.onProblem(
+          problemOf(what === "audio" ? "AUDIO_WRITE_FAILED" : "TRANSCRIPT_WRITE_FAILED"),
+        );
       },
     });
     this.#capture = (deps.createCapture ?? (() => new LiveCapture()))();
@@ -272,7 +289,7 @@ export class SessionController {
     this.#runToken = `run-${this.#runSequence}`;
     this.#pendingAnnotation = null;
     this.#speakerNames = new Map();
-    this.#deps.clearProblem('DIARIZATION_SKIPPED');
+    this.#deps.clearProblem("DIARIZATION_SKIPPED");
     this.#publishAnnotation(INITIAL_ANNOTATION);
     return this.#runToken;
   }
@@ -282,7 +299,7 @@ export class SessionController {
     try {
       this.#forCurrentRun(token, () => {
         this.#pendingAnnotation = null;
-        this.#deps.clearProblem('DIARIZATION_SKIPPED');
+        this.#deps.clearProblem("DIARIZATION_SKIPPED");
         this.#publishAnnotation(INITIAL_ANNOTATION);
       });
     } catch (error) {
@@ -316,11 +333,11 @@ export class SessionController {
   #discardIfSuperseded(error: unknown): void {
     if (!(error instanceof StaleRunError)) throw error;
     // eslint-disable-next-line no-console
-    console.warn('[session]', (error as Error).message);
+    console.warn("[session]", (error as Error).message);
   }
 
   /** A progress touch from inside a running pass. Its `StaleRunError` is absorbed right here, not thrown outward: this runs inside `postHocRun`'s range loop, which would otherwise count it as a failed range. */
-  #reportAnnotationRanges(token: RunToken, ranges: AnnotationState['ranges']): void {
+  #reportAnnotationRanges(token: RunToken, ranges: AnnotationState["ranges"]): void {
     try {
       this.#setAnnotation(token, { ranges });
     } catch (error) {
@@ -394,19 +411,19 @@ export class SessionController {
       output: {
         chosen: true,
         name: this.#coordinator.outputName,
-        isFallback: this.#coordinator.sink?.kind === 'fallback',
+        isFallback: this.#coordinator.sink?.kind === "fallback",
       },
     });
   }
 
   /** The microphone permission probe, run right after the folder picker closes. The stream is released immediately — only the permission mattered. Touches the output target not at all. */
-  async probeMicrophone(): Promise<'granted' | 'denied'> {
+  async probeMicrophone(): Promise<"granted" | "denied"> {
     try {
       const mic = await this.#getUserMedia();
       for (const track of mic.getTracks()) track.stop();
-      return 'granted';
+      return "granted";
     } catch {
-      return 'denied';
+      return "denied";
     }
   }
 
@@ -415,7 +432,9 @@ export class SessionController {
   }
 
   #getUserMedia(): Promise<MediaStream> {
-    return (this.#deps.getUserMedia ?? (() => navigator.mediaDevices.getUserMedia({ audio: true })))();
+    return (
+      this.#deps.getUserMedia ?? (() => navigator.mediaDevices.getUserMedia({ audio: true }))
+    )();
   }
 
   #captureSystemAudio(): Promise<MediaStream> {
@@ -426,7 +445,10 @@ export class SessionController {
     return (this.#deps.runPass ?? ((b, d) => postHocRun(b, d)))(blob, deps);
   }
 
-  #openSource(blob: Blob, hooks: { onScanProgress: (fraction: number) => void }): Promise<PcmRangeSource> {
+  #openSource(
+    blob: Blob,
+    hooks: { onScanProgress: (fraction: number) => void },
+  ): Promise<PcmRangeSource> {
     return (this.#deps.openSource ?? ((b, h) => openProductionRangeSource(b, h)))(blob, hooks);
   }
 
@@ -434,10 +456,9 @@ export class SessionController {
   #recorderStarter(): RecorderStarter {
     return (onChunk) => {
       try {
-        return (this.#deps.startRecorder ?? ((stream, options) => startOpusRecorder(stream, options)))(
-          this.#capture.recordStream!,
-          { onChunk },
-        );
+        return (
+          this.#deps.startRecorder ?? ((stream, options) => startOpusRecorder(stream, options))
+        )(this.#capture.recordStream!, { onChunk });
       } catch {
         return null; // no MediaRecorder → transcript-only recording, still valid
       }
@@ -453,7 +474,9 @@ export class SessionController {
 
   /** Fallback-ness is recorded here, at sink creation, not guessed later — the sink itself is the only source of truth for how it degraded. */
   #recordOutput(sink: FileSink): void {
-    this.#publish({ output: { chosen: true, name: sink.name ?? null, isFallback: sink.kind === 'fallback' } });
+    this.#publish({
+      output: { chosen: true, name: sink.name ?? null, isFallback: sink.kind === "fallback" },
+    });
   }
 
   // The end-of-session download affordance for a session whose sink never
@@ -464,7 +487,7 @@ export class SessionController {
   collectDownloads = async (): Promise<Map<string, Blob>> => {
     const sink = this.#coordinator.sink;
     if (!sink) return new Map();
-    if (sink.kind === 'fallback') return (sink as FallbackSink).collectDownloads();
+    if (sink.kind === "fallback") return (sink as FallbackSink).collectDownloads();
     const liveMirror = sink as FileSystemAccessSink;
     if (liveMirror.degraded) return liveMirror.collectFallbackDownloads();
     return new Map();
@@ -479,8 +502,8 @@ export class SessionController {
    * run token, not this flag, decides whose writes land.
    */
   async annotate(): Promise<void> {
-    if (this.#snapshot.annotation.status === 'running') {
-      this.#deps.onProblem(problemOf('ANNOTATION_BUSY'));
+    if (this.#snapshot.annotation.status === "running") {
+      this.#deps.onProblem(problemOf("ANNOTATION_BUSY"));
       return;
     }
     const audio = this.#pendingAnnotation;
@@ -549,7 +572,7 @@ export class SessionController {
 
   #speakerRewriteInFlight = false;
   #speakerRewriteQueued = false;
-  #speakerRewriteToken: RunToken = '';
+  #speakerRewriteToken: RunToken = "";
 
   async #rewriteSpeakerTranscripts(token: RunToken): Promise<void> {
     try {
@@ -571,7 +594,7 @@ export class SessionController {
         this.#discardIfSuperseded(error);
         return;
       }
-      this.#deps.onProblem(problemOf('TRANSCRIPT_WRITE_FAILED'));
+      this.#deps.onProblem(problemOf("TRANSCRIPT_WRITE_FAILED"));
     }
   }
 
@@ -585,7 +608,7 @@ export class SessionController {
     for (const segment of segments) {
       this.#deps.transcriptStore.append(segment);
     }
-    this.#publish({ phase: 'finished' });
+    this.#publish({ phase: "finished" });
   }
 
   /**
@@ -597,12 +620,12 @@ export class SessionController {
     const token = this.#runToken; // binds this pass to the session that asked for it
     const segments = this.#currentTranscript();
     if (segments.length === 0) {
-      this.#setAnnotation(token, { status: 'skipped' }); // nothing transcribed → nothing to annotate
+      this.#setAnnotation(token, { status: "skipped" }); // nothing transcribed → nothing to annotate
       return;
     }
 
-    this.#setAnnotation(token, { status: 'running', ranges: null });
-    this.#deps.clearProblem('DIARIZATION_SKIPPED');
+    this.#setAnnotation(token, { status: "running", ranges: null });
+    this.#deps.clearProblem("DIARIZATION_SKIPPED");
     const diarizer = this.#deps.engine.diarizer();
     const result = await runDiarization(
       { segments, knownSpeakerCount: knownSpeakerCount ?? undefined },
@@ -642,12 +665,15 @@ export class SessionController {
         this.#forCurrentRun(token, () => {
           if (result.error) {
             // eslint-disable-next-line no-console
-            console.error('[diarization] skipped — error in runDiarization:', result.error);
-            const message = result.error instanceof Error ? result.error.message : String(result.error);
+            console.error("[diarization] skipped — error in runDiarization:", result.error);
+            const message =
+              result.error instanceof Error ? result.error.message : String(result.error);
             // RAW message only — the localized fallback lives in `StoppedScreen`.
-            this.#deps.onProblem(problemOf('DIARIZATION_SKIPPED', { detail: message || undefined }));
+            this.#deps.onProblem(
+              problemOf("DIARIZATION_SKIPPED", { detail: message || undefined }),
+            );
           }
-          this.#publishAnnotation({ status: 'skipped' });
+          this.#publishAnnotation({ status: "skipped" });
         });
         return;
       }
@@ -664,17 +690,19 @@ export class SessionController {
           // finishes is never lost (SD-2), even though no UI can trigger that
           // today (`SpeakerView` only mounts once `aligned` is already set).
           await this.#forCurrentRun(token, () =>
-            writeSpeakerTranscripts(sink, result.aligned, { speakerName: this.#speakerNameResolver }),
+            writeSpeakerTranscripts(sink, result.aligned, {
+              speakerName: this.#speakerNameResolver,
+            }),
           );
         } catch (error) {
           if (error instanceof StaleRunError) throw error;
-          this.#deps.onProblem(problemOf('TRANSCRIPT_WRITE_FAILED'));
+          this.#deps.onProblem(problemOf("TRANSCRIPT_WRITE_FAILED"));
         }
       }
 
       // Re-checked after the write's own `await` window, so a session that
       // began during it doesn't show the previous run's speaker step as finished.
-      this.#setAnnotation(token, { status: 'done' });
+      this.#setAnnotation(token, { status: "done" });
     } catch (error) {
       this.#discardIfSuperseded(error);
     }
@@ -688,8 +716,8 @@ export class SessionController {
   #beginAnnotation(autoAnnotate: boolean, token: RunToken): RangeDiarizationConsumer | undefined {
     if (!autoAnnotate) return undefined;
     const diarizer = this.#deps.engine.diarizer();
-    this.#setAnnotation(token, { status: 'running' });
-    this.#deps.clearProblem('DIARIZATION_SKIPPED');
+    this.#setAnnotation(token, { status: "running" });
+    this.#deps.clearProblem("DIARIZATION_SKIPPED");
     return createRangeDiarizationConsumer(diarizer, {
       finishOptions: resolveFinishOptions({}),
       prepare: () => diarizer.initialize(() => {}),
@@ -714,7 +742,9 @@ export class SessionController {
       }
       if (!pass.timeline) return;
       void this.#applyAnnotation(
-        segments.length === 0 ? diarizationFallback(segments) : diarizationResult(segments, pass.timeline),
+        segments.length === 0
+          ? diarizationFallback(segments)
+          : diarizationResult(segments, pass.timeline),
         token,
       );
     } catch (error) {
@@ -729,23 +759,23 @@ export class SessionController {
    * second, no collaborator touched when either refuses.
    */
   async start(options: {
-    mode: 'record' | 'meeting';
+    mode: "record" | "meeting";
     language: TranscriptionLanguage;
     startable: boolean;
   }): Promise<StartOutcome> {
     return this.#runExclusive(async () => {
-      if (!options.startable) return 'rejected';
-      if (this.#snapshot.phase !== 'idle' && this.#snapshot.phase !== 'finished') return 'rejected';
+      if (!options.startable) return "rejected";
+      if (this.#snapshot.phase !== "idle" && this.#snapshot.phase !== "finished") return "rejected";
 
       this.#mode = options.mode;
       this.#language = options.language;
-      this.#publish({ phase: 'idle' }); // before anything can fail, so a failed exit never leaves a stale 'finished'
+      this.#publish({ phase: "idle" }); // before anything can fail, so a failed exit never leaves a stale 'finished'
 
       this.#deps.transcriptStore.reset(); // fresh transcript + run token, invalidating an in-flight prior-session pass
       this.#beginSession();
 
-      return options.mode === 'meeting' ? this.#startMeeting() : this.#startRecord();
-    }, 'rejected');
+      return options.mode === "meeting" ? this.#startMeeting() : this.#startRecord();
+    }, "rejected");
   }
 
   /** Local Recording: mic only, live-transcribed. Ordered so a cancelled folder picker aborts cleanly, which is why `engine.startLive()` is the LAST step. */
@@ -757,20 +787,20 @@ export class SessionController {
     try {
       mic = await this.#getUserMedia();
     } catch {
-      return 'mic-denied'; // `App` shows `MicDeniedScreen`; nothing acquired, nothing reported — the screen IS the message
+      return "mic-denied"; // `App` shows `MicDeniedScreen`; nothing acquired, nothing reported — the screen IS the message
     }
     try {
       // A dead mic during a plain recording is reported the same way as during a meeting: the recording keeps running.
       await liveCapture.start({
         mic,
         onPcm: this.#deps.engine.feedAudio,
-        onMicSilence: () => this.#deps.onProblem(problemOf('MIC_SILENT')),
+        onMicSilence: () => this.#deps.onProblem(problemOf("MIC_SILENT")),
       });
     } catch {
       // `liveCapture.start` already tore the mic + graph down itself. No `detail`: may carry filesystem/permission text.
-      this.#deps.onProblem(problemOf('RECORD_START_FAILED'));
+      this.#deps.onProblem(problemOf("RECORD_START_FAILED"));
       liveCapture.stop();
-      return 'start-failed';
+      return "start-failed";
     }
 
     // Open output/persistence/wake-lock + the parallel audio recorder.
@@ -778,16 +808,16 @@ export class SessionController {
       await this.#coordinator.start(this.#recorderStarter());
     } catch {
       // Every disk/permission failure lands here identically. LiveCapture owns the teardown now.
-      this.#deps.onProblem(problemOf('RECORD_START_FAILED'));
+      this.#deps.onProblem(problemOf("RECORD_START_FAILED"));
       liveCapture.stop();
-      return 'start-failed';
+      return "start-failed";
     }
 
     this.#adoptCoordinatorOutput(); // the sink the coordinator retained is authoritative from here on
 
     this.#deps.engine.startLive(this.#language);
-    this.#publish({ phase: 'recording' });
-    return 'started';
+    this.#publish({ phase: "recording" });
+    return "started";
   }
 
   /**
@@ -804,9 +834,10 @@ export class SessionController {
     try {
       system = await this.#captureSystemAudio();
     } catch (error) {
-      if (error instanceof SystemAudioError && error.reason === 'no-audio-track') return 'no-system-audio';
-      if (error instanceof SystemAudioError && error.reason === 'aborted') return 'cancelled';
-      return 'capture-failed';
+      if (error instanceof SystemAudioError && error.reason === "no-audio-track")
+        return "no-system-audio";
+      if (error instanceof SystemAudioError && error.reason === "aborted") return "cancelled";
+      return "capture-failed";
     }
 
     // Mic next; a denied mic tears `system` down here (LiveCapture never saw it).
@@ -814,9 +845,9 @@ export class SessionController {
     try {
       mic = await this.#getUserMedia();
     } catch {
-      this.#deps.onProblem(problemOf('MEETING_START_FAILED'));
+      this.#deps.onProblem(problemOf("MEETING_START_FAILED"));
       system.getTracks().forEach((track) => track.stop());
-      return 'mic-denied';
+      return "mic-denied";
     }
 
     // LiveCapture owns both streams from here on. No `onPcm`: record-only, RMS still drives the VU meter internally.
@@ -824,26 +855,30 @@ export class SessionController {
     // recorded; LiveCapture watches the mic branch alone and reports once, but the recording keeps running.
     const liveCapture = this.#capture;
     try {
-      await liveCapture.start({ mic, system, onMicSilence: () => this.#deps.onProblem(problemOf('MIC_SILENT')) });
+      await liveCapture.start({
+        mic,
+        system,
+        onMicSilence: () => this.#deps.onProblem(problemOf("MIC_SILENT")),
+      });
 
       await this.#coordinator.start(this.#recorderStarter()); // no engine.startLive(): not transcribed live
       this.#adoptCoordinatorOutput();
-      this.#publish({ phase: 'recording' });
-      return 'started';
+      this.#publish({ phase: "recording" });
+      return "started";
     } catch {
       // LiveCapture owns mic/system teardown now.
-      this.#deps.onProblem(problemOf('MEETING_START_FAILED'));
+      this.#deps.onProblem(problemOf("MEETING_START_FAILED"));
       liveCapture.stop();
-      return 'start-failed';
+      return "start-failed";
     }
   }
 
   /** The "end this run" intent — a no-op unless a recording is actually running (see `#runExclusive`'s comment on the phase precondition). */
   async stop(): Promise<void> {
     return this.#runExclusive(async () => {
-      if (this.#snapshot.phase !== 'recording') return;
+      if (this.#snapshot.phase !== "recording") return;
       const token = this.#runToken; // the run being ended — what its parked audio belongs to
-      const wasMeeting = this.#mode === 'meeting';
+      const wasMeeting = this.#mode === "meeting";
       this.#capture.stop();
 
       if (wasMeeting) {
@@ -856,12 +891,12 @@ export class SessionController {
           // Not awaited: the synchronous `phase: 'processing'` inside makes a second meeting stop a no-op.
           void this.#runImport(audio, false);
         } else {
-          this.#publish({ phase: 'finished' }); // no recorder, or the file could not be read — nothing to process
+          this.#publish({ phase: "finished" }); // no recorder, or the file could not be read — nothing to process
         }
         return;
       }
 
-      this.#publish({ phase: 'finished', finalizing: true }); // "wird gespeichert …" ("saving …") until the writers are closed
+      this.#publish({ phase: "finished", finalizing: true }); // "wird gespeichert …" ("saving …") until the writers are closed
       // Order matters, do NOT parallelize: `stopLive()` resolves only after the trailing segment reaches
       // `coordinator.handleFinal`; only then may the coordinator drain and close the writers.
       try {
@@ -890,8 +925,8 @@ export class SessionController {
       return (await this.#coordinator.readRecordedAudio()) ?? null;
     } catch (error) {
       // eslint-disable-next-line no-console
-      console.error('[recording] the written .webm could not be read back:', error);
-      this.#deps.onProblem(problemOf('RECORDING_UNREADABLE'));
+      console.error("[recording] the written .webm could not be read back:", error);
+      this.#deps.onProblem(problemOf("RECORDING_UNREADABLE"));
       return null;
     }
   }
@@ -904,7 +939,7 @@ export class SessionController {
    */
   importAudio(blob: Blob, language: TranscriptionLanguage): Promise<void> {
     return this.#runExclusive(async () => {
-      if (this.#snapshot.phase !== 'idle' && this.#snapshot.phase !== 'finished') return;
+      if (this.#snapshot.phase !== "idle" && this.#snapshot.phase !== "finished") return;
       this.#language = language;
       await this.#runImport(blob, true);
     }, undefined);
@@ -920,7 +955,7 @@ export class SessionController {
   #runImport(blob: Blob, autoAnnotate: boolean): Promise<void> {
     this.#deps.transcriptStore.reset();
     const token = this.#beginSession();
-    this.#publish({ phase: 'processing', processing: { phase: 'decoding' } }); // synchronous, before the first `await`
+    this.#publish({ phase: "processing", processing: { phase: "decoding" } }); // synchronous, before the first `await`
 
     const diarization = this.#beginAnnotation(autoAnnotate, token); // rides along so the file is read once
 
@@ -928,7 +963,8 @@ export class SessionController {
       openSource: (source, hooks) => this.#openSource(source, hooks),
       transcription: {
         // `engine.transcribeFile` hides the transfer + progress-proxy.
-        transcribeFile: (pcm, opts) => this.#deps.engine.transcribeFile(pcm, opts?.onProgress, this.#language),
+        transcribeFile: (pcm, opts) =>
+          this.#deps.engine.transcribeFile(pcm, opts?.onProgress, this.#language),
         coordinator: this.#coordinator,
       },
       onSegment: (segment) => {
@@ -939,7 +975,7 @@ export class SessionController {
     })
       .then((pass) => {
         this.#adoptCoordinatorOutput(); // the import's own output too, whatever the coordinator ended up holding
-        this.#publish({ phase: 'finished' });
+        this.#publish({ phase: "finished" });
         this.#settleAnnotation(blob, pass, token); // inside the chain: a speaker-stage throw lands in the `catch` below
       })
       .catch((error: unknown) => {
@@ -949,19 +985,21 @@ export class SessionController {
           // The screen names WHICH failure it was; `error.details` is already the preformatted diagnostics string.
           // `AUDIO_RANGE_READ_FAILED` cannot reach here structurally, but TypeScript can't prove that, so this
           // narrows defensively and still falls back to a visible, coded `IMPORT_FAILED` rather than a blank screen.
-          if (error.code !== 'AUDIO_RANGE_READ_FAILED') {
+          if (error.code !== "AUDIO_RANGE_READ_FAILED") {
             this.#deps.onProblem(problemOf(error.code, { detail: error.details ?? error.message }));
           } else {
-            this.#deps.onProblem(problemOf('IMPORT_FAILED', { detail: error.message }));
+            this.#deps.onProblem(problemOf("IMPORT_FAILED", { detail: error.message }));
           }
           // eslint-disable-next-line no-console
-          console.error('[import] decode failed:', error.message, error.cause, '\n', error.details);
+          console.error("[import] decode failed:", error.message, error.cause, "\n", error.details);
         } else {
           this.#deps.onProblem(
-            problemOf('IMPORT_FAILED', { detail: error instanceof Error ? error.message : undefined }),
+            problemOf("IMPORT_FAILED", {
+              detail: error instanceof Error ? error.message : undefined,
+            }),
           );
         }
-        this.#publish({ phase: 'failed' });
+        this.#publish({ phase: "failed" });
       });
   }
 }

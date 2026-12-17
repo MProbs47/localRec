@@ -36,7 +36,7 @@ interface MediaRecorderCtorLike {
  * `audio/mp4` (AAC) instead (plan's U3 approach note). No user-facing
  * toggle — this is pure feature detection, the browser decides.
  */
-export const PREFERRED_RECORDER_MIME_TYPES = ['audio/webm;codecs=opus', 'audio/mp4'] as const;
+export const PREFERRED_RECORDER_MIME_TYPES = ["audio/webm;codecs=opus", "audio/mp4"] as const;
 
 /**
  * Picks the first supported MIME type from `PREFERRED_RECORDER_MIME_TYPES`.
@@ -94,7 +94,9 @@ export function startOpusRecorder(
   options: OpusRecorderOptions,
 ): MediaRecorderLike {
   const MediaRecorderCtor = getMediaRecorderCtor();
-  const mimeType = selectRecorderMimeType((candidate) => MediaRecorderCtor.isTypeSupported(candidate));
+  const mimeType = selectRecorderMimeType((candidate) =>
+    MediaRecorderCtor.isTypeSupported(candidate),
+  );
   const recorder = mimeType
     ? new MediaRecorderCtor(stream, { mimeType })
     : new MediaRecorderCtor(stream);

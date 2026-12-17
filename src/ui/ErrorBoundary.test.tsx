@@ -4,10 +4,10 @@
  * root into a blank page (plan 011, U11). A blank page three hours into a run
  * is indistinguishable from a crashed browser and offers nothing to report.
  */
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import '@testing-library/jest-dom/vitest';
-import { ErrorBoundary } from './ErrorBoundary';
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import "@testing-library/jest-dom/vitest";
+import { ErrorBoundary } from "./ErrorBoundary";
 
 afterEach(cleanup);
 
@@ -15,30 +15,30 @@ function Boom({ message }: { message: string }): never {
   throw new Error(message);
 }
 
-describe('ErrorBoundary', () => {
-  it('renders its children untouched while nothing throws', () => {
+describe("ErrorBoundary", () => {
+  it("renders its children untouched while nothing throws", () => {
     render(
       <ErrorBoundary onError={() => {}}>
         <p>the app</p>
       </ErrorBoundary>,
     );
-    expect(screen.getByText('the app')).toBeInTheDocument();
+    expect(screen.getByText("the app")).toBeInTheDocument();
   });
 
-  it('renders a message instead of a blank page when a component throws during render', () => {
+  it("renders a message instead of a blank page when a component throws during render", () => {
     render(
       <ErrorBoundary onError={() => {}}>
         <Boom message="cannot read properties of undefined" />
       </ErrorBoundary>,
     );
 
-    const alert = screen.getByRole('alert');
+    const alert = screen.getByRole("alert");
     expect(alert).toBeInTheDocument();
     // The failure itself is on screen, not only in a console the user cannot open.
     expect(screen.getByText(/cannot read properties of undefined/)).toBeInTheDocument();
   });
 
-  it('reports the failure with its component stack, for the log', () => {
+  it("reports the failure with its component stack, for the log", () => {
     const onError = vi.fn();
     render(
       <ErrorBoundary onError={onError}>
@@ -47,13 +47,13 @@ describe('ErrorBoundary', () => {
     );
 
     expect(onError).toHaveBeenCalledTimes(1);
-    expect((onError.mock.calls[0][0] as Error).message).toBe('boom');
-    expect(onError.mock.calls[0][1]).toHaveProperty('componentStack');
+    expect((onError.mock.calls[0][0] as Error).message).toBe("boom");
+    expect(onError.mock.calls[0][1]).toHaveProperty("componentStack");
   });
 
-  it('offers the same copy-details affordance the error screen has', async () => {
+  it("offers the same copy-details affordance the error screen has", async () => {
     const writeText = vi.fn(async (_text: string) => {});
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
 
     render(
       <ErrorBoundary onError={() => {}}>
@@ -61,10 +61,10 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>,
     );
 
-    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(screen.getByRole("button"));
     expect(writeText).toHaveBeenCalledTimes(1);
-    expect(writeText.mock.calls[0][0]).toContain('boom');
-    await screen.findByText('Copied');
+    expect(writeText.mock.calls[0][0]).toContain("boom");
+    await screen.findByText("Copied");
 
     vi.unstubAllGlobals();
   });
@@ -76,9 +76,9 @@ describe('ErrorBoundary', () => {
    * (`formatProblemReport`, `../diagnostics/report.ts`). `buildStamp` is
    * `'dev'` under vitest (no real `vite build`, see `../diagnostics/build.ts`).
    */
-  it('shows APP_CRASHED and the build stamp, and the copy button stays functional', async () => {
+  it("shows APP_CRASHED and the build stamp, and the copy button stays functional", async () => {
     const writeText = vi.fn(async (_text: string) => {});
-    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
 
     render(
       <ErrorBoundary onError={() => {}}>
@@ -86,14 +86,14 @@ describe('ErrorBoundary', () => {
       </ErrorBoundary>,
     );
 
-    expect(screen.getByText('APP_CRASHED · dev')).toBeInTheDocument();
+    expect(screen.getByText("APP_CRASHED · dev")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button'));
+    fireEvent.click(screen.getByRole("button"));
     expect(writeText).toHaveBeenCalledTimes(1);
     const report = writeText.mock.calls[0][0] as string;
-    expect(report).toContain('code: APP_CRASHED');
-    expect(report).toContain('build: dev');
-    await screen.findByText('Copied');
+    expect(report).toContain("code: APP_CRASHED");
+    expect(report).toContain("build: dev");
+    await screen.findByText("Copied");
 
     vi.unstubAllGlobals();
   });

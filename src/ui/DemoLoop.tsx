@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import { t } from '../i18n';
-import { useLocale } from '../i18n/useLocale';
-import { usePrefersReducedMotion } from './usePrefersReducedMotion';
+import { useEffect, useMemo, useState } from "react";
+import { t } from "../i18n";
+import { useLocale } from "../i18n/useLocale";
+import { usePrefersReducedMotion } from "./usePrefersReducedMotion";
 
 /**
  * Types the four demo lines character by character, then holds and loops.
@@ -22,11 +22,14 @@ export function DemoLoop() {
   const [charCount, setCharCount] = useState(0);
 
   const demoLines = useMemo(
-    () => [t('demo.line1'), t('demo.line2'), t('demo.line3'), t('demo.line4')],
+    () => [t("demo.line1"), t("demo.line2"), t("demo.line3"), t("demo.line4")],
     [locale],
   );
 
-  const totalChars = useMemo(() => demoLines.reduce((n, line) => n + line.length + 1, 0), [demoLines]);
+  const totalChars = useMemo(
+    () => demoLines.reduce((n, line) => n + line.length + 1, 0),
+    [demoLines],
+  );
 
   useEffect(() => {
     if (reduced) {
@@ -58,7 +61,10 @@ export function DemoLoop() {
   return (
     <p className="screen__lines" aria-hidden="true">
       {shown.map((text, i) => (
-        <span key={i} className={i === demoLines.length - 1 ? 'screen__line screen__line--dim' : 'screen__line'}>
+        <span
+          key={i}
+          className={i === demoLines.length - 1 ? "screen__line screen__line--dim" : "screen__line"}
+        >
           {text}
           {i === cursorLine && !reduced && <span className="screen__cursor" />}
           {i < demoLines.length - 1 && <br />}

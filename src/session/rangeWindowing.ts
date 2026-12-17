@@ -17,8 +17,8 @@
  *
  * Everything below is pure — no state, no timers, no I/O.
  */
-import type { TranscriptSegment } from '../worker/model/transcriptionEngine';
-import type { FinalSegment } from './recordingCoordinator';
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { FinalSegment } from "./recordingCoordinator";
 
 /**
  * Adds `windowStartMs` to every segment's `startMs`/`endMs`, turning
@@ -26,7 +26,10 @@ import type { FinalSegment } from './recordingCoordinator';
  * into GLOBAL (whole-recording) timestamps. Pure — no side effects, no
  * dependency on driver state.
  */
-export function offsetSegments(local: TranscriptSegment[], windowStartMs: number): TranscriptSegment[] {
+export function offsetSegments(
+  local: TranscriptSegment[],
+  windowStartMs: number,
+): TranscriptSegment[] {
   return local.map((segment) => ({
     text: segment.text,
     startMs: segment.startMs + windowStartMs,
@@ -121,7 +124,11 @@ export function commitSegments(
  * transcription-only lead-in, prepended to the buffer handed to Whisper and
  * nowhere else.
  */
-export function overlapTail(pcm: Float32Array, overlapMs: number, sampleRate: number): Float32Array {
+export function overlapTail(
+  pcm: Float32Array,
+  overlapMs: number,
+  sampleRate: number,
+): Float32Array {
   if (!(overlapMs > 0) || pcm.length === 0) return new Float32Array(0);
   const samples = Math.min(pcm.length, Math.floor((overlapMs / 1000) * sampleRate));
   if (samples <= 0) return new Float32Array(0);

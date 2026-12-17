@@ -6,8 +6,8 @@
  * frame; this component runs its own `requestAnimationFrame` loop and only
  * calls `setState` when the discrete 0–18 fill actually changes.
  */
-import { useEffect, useRef, useState } from 'react';
-import { t } from '../i18n';
+import { useEffect, useRef, useState } from "react";
+import { t } from "../i18n";
 
 export interface VuMeterProps {
   /** Reads the latest smoothed mic level (~0..1). Called once per frame; must be cheap and allocation-free. */
@@ -44,7 +44,7 @@ export function VuMeter({
   segments = DEFAULT_SEGMENTS,
   columns = DEFAULT_COLUMNS,
   restingSegments = DEFAULT_RESTING,
-  label = t('vu.label'),
+  label = t("vu.label"),
 }: VuMeterProps) {
   const [fill, setFill] = useState(restingSegments);
   const frameRef = useRef<number | null>(null);
@@ -82,12 +82,7 @@ export function VuMeter({
         <div className="vu__col" key={c}>
           {segIndices.map((s) => {
             const litFromBottom = segments - s <= fill;
-            return (
-              <span
-                key={s}
-                className={litFromBottom ? 'vu__seg vu__seg--on' : 'vu__seg'}
-              />
-            );
+            return <span key={s} className={litFromBottom ? "vu__seg vu__seg--on" : "vu__seg"} />;
           })}
         </div>
       ))}

@@ -17,9 +17,9 @@
  * Resampling happens once per range, not per packet, so interpolation never
  * puts a seam at a packet boundary.
  */
-import { TARGET_SAMPLE_RATE } from '../diarization/audioDecode';
-import { SEGMENTATION_WINDOW_SEC } from '../diarization/segmentation';
-import { resampleLinear } from './resample';
+import { TARGET_SAMPLE_RATE } from "../diarization/audioDecode";
+import { SEGMENTATION_WINDOW_SEC } from "../diarization/segmentation";
+import { resampleLinear } from "./resample";
 
 export { TARGET_SAMPLE_RATE };
 
@@ -65,8 +65,8 @@ export interface DecodedSampleLike {
   readonly numberOfFrames: number;
   readonly numberOfChannels: number;
   /** Bytes needed to hold one plane — the destination below must be at least this large. */
-  allocationSize(options: { planeIndex: number; format: 'f32-planar' }): number;
-  copyTo(destination: Float32Array, options: { planeIndex: number; format: 'f32-planar' }): void;
+  allocationSize(options: { planeIndex: number; format: "f32-planar" }): number;
+  copyTo(destination: Float32Array, options: { planeIndex: number; format: "f32-planar" }): void;
   /** Releases the underlying WebCodecs handle. Leaking these starves the decoder. */
   close(): void;
 }
@@ -77,7 +77,10 @@ export interface DecodedSampleLike {
  * The real implementation is `AudioSampleSink.samples()`; a fake generator
  * satisfies it in tests.
  */
-export type RangeSampleReader = (startSec: number, endSec: number) => AsyncIterable<DecodedSampleLike>;
+export type RangeSampleReader = (
+  startSec: number,
+  endSec: number,
+) => AsyncIterable<DecodedSampleLike>;
 
 /** One range of the recording, already at 16 kHz mono. `pcm` is empty when the range covered no decodable audio. */
 export interface PcmRange {
@@ -120,7 +123,11 @@ export interface ReadPcmRangesOptions {
   /** 0..1, reported once per produced range and reaching 1 with the last one. */
   onProgress?: (fraction: number) => void;
   /** Injected only so "once per range, not once per packet" is directly assertable; defaults to `resampleLinear`. */
-  resample?: (input: Float32Array, inputSampleRate: number, outputSampleRate: number) => Float32Array;
+  resample?: (
+    input: Float32Array,
+    inputSampleRate: number,
+    outputSampleRate: number,
+  ) => Float32Array;
 }
 
 const BYTES_PER_FLOAT32 = 4;
@@ -139,7 +146,9 @@ const BYTES_PER_FLOAT32 = 4;
  * A file whose container is broken outright fails at `open` time, in
  * `fileRangeReader.ts`, and stays fatal there.
  */
-export async function* readPcmRanges(options: ReadPcmRangesOptions): AsyncGenerator<PcmRange, void, undefined> {
+export async function* readPcmRanges(
+  options: ReadPcmRangesOptions,
+): AsyncGenerator<PcmRange, void, undefined> {
   const resample = options.resample ?? resampleLinear;
   const rangeSec = roundToSegmentationWindow(options.rangeLengthSec ?? DEFAULT_RANGE_LENGTH_SEC);
   const durationSec = options.durationMs / 1000;
@@ -173,7 +182,9 @@ export async function* readPcmRanges(options: ReadPcmRangesOptions): AsyncGenera
       } else if (sample.sampleRate !== acc.sourceRate) {
         // Placement is arithmetic on one rate; a mid-track rate change would
         // silently misplace every frame after it.
-        throw new Error(`sample rate changed mid-range: ${acc.sourceRate} Hz → ${sample.sampleRate} Hz`);
+        throw new Error(
+          `sample rate changed mid-range: ${acc.sourceRate} Hz → ${sample.sampleRate} Hz`,
+        );
       }
 
       // Where this packet belongs inside the range, from its own timestamp.
@@ -183,7 +194,9 @@ export async function* readPcmRanges(options: ReadPcmRangesOptions): AsyncGenera
       const to = Math.min(frames, mono.length - offset);
       if (to <= from) return;
 
-      const needed = Math.ceil(sample.allocationSize({ planeIndex: 0, format: 'f32-planar' }) / BYTES_PER_FLOAT32);
+      const needed = Math.ceil(
+        sample.allocationSize({ planeIndex: 0, format: "f32-planar" }) / BYTES_PER_FLOAT32,
+      );
       let scratch = acc.scratch;
       if (scratch === null || scratch.length < needed) {
         scratch = new Float32Array(needed);
@@ -194,7 +207,7 @@ export async function* readPcmRanges(options: ReadPcmRangesOptions): AsyncGenera
       // capture worklet: a stereo recording hot on one side must not be
       // silently half-dropped.
       for (let channel = 0; channel < channels; channel++) {
-        sample.copyTo(scratch, { planeIndex: channel, format: 'f32-planar' });
+        sample.copyTo(scratch, { planeIndex: channel, format: "f32-planar" });
         for (let i = from; i < to; i++) mono[offset + i] += scratch[i] / channels;
       }
       if (offset + to > acc.written) acc.written = offset + to;
@@ -245,7 +258,10 @@ export async function* readPcmRanges(options: ReadPcmRangesOptions): AsyncGenera
       // `subarray` would keep the whole accumulator alive behind a short view,
       // so a trimmed tail is copied out instead.
       const filled = written === mono.length ? mono : mono.slice(0, written);
-      pcm = sourceRate === TARGET_SAMPLE_RATE ? filled : resample(filled, sourceRate, TARGET_SAMPLE_RATE);
+      pcm =
+        sourceRate === TARGET_SAMPLE_RATE
+          ? filled
+          : resample(filled, sourceRate, TARGET_SAMPLE_RATE);
     }
 
     options.onProgress?.((index + 1) / rangeCount);
@@ -265,11 +281,10 @@ export class PcmRangeReadError extends Error {
   readonly endSec: number;
 
   constructor(rangeIndex: number, startSec: number, endSec: number, cause: unknown) {
-    super(
-      `range ${rangeIndex} (${startSec.toFixed(1)}–${endSec.toFixed(1)} s) could not be read`,
-      { cause },
-    );
-    this.name = 'PcmRangeReadError';
+    super(`range ${rangeIndex} (${startSec.toFixed(1)}–${endSec.toFixed(1)} s) could not be read`, {
+      cause,
+    });
+    this.name = "PcmRangeReadError";
     this.rangeIndex = rangeIndex;
     this.startSec = startSec;
     this.endSec = endSec;

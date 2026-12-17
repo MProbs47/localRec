@@ -5,14 +5,14 @@
 // (which sources connect to which nodes, and what teardown disconnects)
 // runs for real against these fakes. A real Web-Audio graph stays the plan's
 // documented manual milestone.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
   connectMixedSources,
   type AudioContextLike,
   type AudioNodeLike,
   type MediaStreamAudioDestinationNodeLike,
   type MediaStreamAudioSourceNodeLike,
-} from './mixStreams';
+} from "./mixStreams";
 
 class FakeSourceNode implements MediaStreamAudioSourceNodeLike {
   readonly sourceStream: MediaStream;
@@ -47,7 +47,7 @@ class FakeDestinationNode implements MediaStreamAudioDestinationNodeLike {
 
 class FakeAudioContext implements AudioContextLike {
   createdSources: FakeSourceNode[] = [];
-  destinationStream = { id: 'dest-stream' } as unknown as MediaStream;
+  destinationStream = { id: "dest-stream" } as unknown as MediaStream;
   lastDest: FakeDestinationNode | null = null;
 
   createMediaStreamSource(stream: MediaStream): MediaStreamAudioSourceNodeLike {
@@ -62,12 +62,12 @@ class FakeAudioContext implements AudioContextLike {
   }
 }
 
-const fakeWorkletNode = { id: 'worklet' } as unknown as AudioNodeLike;
-const micStream = { id: 'mic' } as unknown as MediaStream;
-const systemStream = { id: 'system' } as unknown as MediaStream;
+const fakeWorkletNode = { id: "worklet" } as unknown as AudioNodeLike;
+const micStream = { id: "mic" } as unknown as MediaStream;
+const systemStream = { id: "system" } as unknown as MediaStream;
 
-describe('connectMixedSources (KTD-M2: mic + system → worklet AND recorder destination, one stream downstream)', () => {
-  it('connects both mic and system sources to the worklet node and the destination node', () => {
+describe("connectMixedSources (KTD-M2: mic + system → worklet AND recorder destination, one stream downstream)", () => {
+  it("connects both mic and system sources to the worklet node and the destination node", () => {
     const ctx = new FakeAudioContext();
 
     connectMixedSources(ctx, { mic: micStream, system: systemStream }, fakeWorkletNode);
@@ -85,27 +85,39 @@ describe('connectMixedSources (KTD-M2: mic + system → worklet AND recorder des
     expect(sysSrc.connectedTo).toContain(ctx.lastDest);
   });
 
-  it('returns recordStream as exactly the destination node\'s .stream', () => {
+  it("returns recordStream as exactly the destination node's .stream", () => {
     const ctx = new FakeAudioContext();
 
-    const { recordStream } = connectMixedSources(ctx, { mic: micStream, system: systemStream }, fakeWorkletNode);
+    const { recordStream } = connectMixedSources(
+      ctx,
+      { mic: micStream, system: systemStream },
+      fakeWorkletNode,
+    );
 
     expect(recordStream).toBe(ctx.destinationStream);
   });
 
-  it('teardown disconnects both mic and system sources', () => {
+  it("teardown disconnects both mic and system sources", () => {
     const ctx = new FakeAudioContext();
 
-    const { teardown } = connectMixedSources(ctx, { mic: micStream, system: systemStream }, fakeWorkletNode);
+    const { teardown } = connectMixedSources(
+      ctx,
+      { mic: micStream, system: systemStream },
+      fakeWorkletNode,
+    );
     teardown();
 
     expect(ctx.createdSources.every((src) => src.disconnected)).toBe(true);
   });
 
-  it('wires only the mic when no system stream is given, without throwing', () => {
+  it("wires only the mic when no system stream is given, without throwing", () => {
     const ctx = new FakeAudioContext();
 
-    const { recordStream, teardown } = connectMixedSources(ctx, { mic: micStream, system: null }, fakeWorkletNode);
+    const { recordStream, teardown } = connectMixedSources(
+      ctx,
+      { mic: micStream, system: null },
+      fakeWorkletNode,
+    );
 
     expect(ctx.createdSources).toHaveLength(1);
     expect(ctx.createdSources[0].sourceStream).toBe(micStream);
@@ -116,7 +128,7 @@ describe('connectMixedSources (KTD-M2: mic + system → worklet AND recorder des
     expect(ctx.createdSources[0].disconnected).toBe(true);
   });
 
-  it('wires only the mic when system is omitted entirely', () => {
+  it("wires only the mic when system is omitted entirely", () => {
     const ctx = new FakeAudioContext();
 
     connectMixedSources(ctx, { mic: micStream }, fakeWorkletNode);

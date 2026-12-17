@@ -50,13 +50,23 @@ export interface ContainerInfo {
 }
 
 function fourcc(view: DataView, offset: number): string {
-  let out = '';
+  let out = "";
   for (let i = 0; i < 4; i++) out += String.fromCharCode(view.getUint8(offset + i));
   return out;
 }
 
 /** mp4 boxes whose payload is more boxes — the only ones the walk descends into. Anything else (notably `mdat`) is skipped by its declared size. */
-const MP4_CONTAINER_BOXES = new Set(['moov', 'trak', 'mdia', 'minf', 'stbl', 'edts', 'mvex', 'moof', 'traf']);
+const MP4_CONTAINER_BOXES = new Set([
+  "moov",
+  "trak",
+  "mdia",
+  "minf",
+  "stbl",
+  "edts",
+  "mvex",
+  "moof",
+  "traf",
+]);
 
 /**
  * Skips an MPEG-4 descriptor's variable-length size field (7 payload bits per
@@ -113,7 +123,7 @@ function parseEsds(view: DataView, start: number, end: number, info: ContainerIn
 /** Scans an `mp4a` sample entry's child boxes for `esds`. The fixed AudioSampleEntry fields before them vary by version, so the fourcc is searched for rather than computed. */
 function findEsds(view: DataView, start: number, end: number, info: ContainerInfo): void {
   for (let offset = start; offset + 4 <= end; offset++) {
-    if (fourcc(view, offset) === 'esds') {
+    if (fourcc(view, offset) === "esds") {
       parseEsds(view, offset + 4, end, info);
       return;
     }
@@ -158,7 +168,12 @@ function parseMvhd(view: DataView, start: number, end: number, info: ContainerIn
  * channelcount field) and is rejected, while 1920 would never pass anyway. That
  * keeps this working for audio codecs nobody thought to list.
  */
-function parseAudioSampleEntry(view: DataView, payloadStart: number, end: number, info: ContainerInfo): void {
+function parseAudioSampleEntry(
+  view: DataView,
+  payloadStart: number,
+  end: number,
+  info: ContainerInfo,
+): void {
   if (payloadStart + 28 > end) return;
   const channels = view.getUint16(payloadStart + 16);
   const sampleRate = view.getUint16(payloadStart + 24); // integer part of the 16.16 fixed-point value
@@ -187,7 +202,7 @@ function parseStsd(view: DataView, start: number, end: number, info: ContainerIn
     }
     const entryEnd = Math.min(offset + entrySize, end);
     parseAudioSampleEntry(view, offset + 8, entryEnd, info);
-    if (format === 'mp4a') findEsds(view, offset + 8, entryEnd, info);
+    if (format === "mp4a") findEsds(view, offset + 8, entryEnd, info);
     offset += entrySize;
   }
 }
@@ -236,17 +251,21 @@ function walkMp4Boxes(
     }
     if (offset + size > end) {
       if (sliced) {
-        info.notes.push(`box '${type}' (declared ${size} bytes) extends past the sniffed head slice — not read, not necessarily truncated`);
+        info.notes.push(
+          `box '${type}' (declared ${size} bytes) extends past the sniffed head slice — not read, not necessarily truncated`,
+        );
       } else {
         // The load-bearing note for an interrupted recording: a box claiming
         // more bytes than the file holds is exactly what an aborted mp4
         // writer leaves behind, and exactly what a browser demuxer rejects.
-        info.notes.push(`box '${type}' claims ${size} bytes, ${end - offset} left (truncated or misdeclared)`);
+        info.notes.push(
+          `box '${type}' claims ${size} bytes, ${end - offset} left (truncated or misdeclared)`,
+        );
       }
       return;
     }
-    if (type === 'stsd') parseStsd(view, offset + headerSize, offset + size, info);
-    else if (type === 'mvhd') parseMvhd(view, offset + headerSize, offset + size, info);
+    if (type === "stsd") parseStsd(view, offset + headerSize, offset + size, info);
+    else if (type === "mvhd") parseMvhd(view, offset + headerSize, offset + size, info);
     else if (MP4_CONTAINER_BOXES.has(type) && depth < 8) {
       walkMp4Boxes(view, offset + headerSize, offset + size, depth + 1, info, sliced);
     }
@@ -266,7 +285,7 @@ function walkMp4Boxes(
  * reading as file corruption when it is really just "past the sniffed head".
  */
 export function sniffContainer(bytes: Uint8Array, sliced = false): ContainerInfo {
-  const info: ContainerInfo = { container: 'unknown', notes: [] };
+  const info: ContainerInfo = { container: "unknown", notes: [] };
   try {
     if (bytes.byteLength < 12) {
       info.notes.push(`only ${bytes.byteLength} bytes — too short to identify`);
@@ -274,23 +293,28 @@ export function sniffContainer(bytes: Uint8Array, sliced = false): ContainerInfo
     }
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     const head = fourcc(view, 0);
-    if (fourcc(view, 4) === 'ftyp') {
-      info.container = 'mp4';
+    if (fourcc(view, 4) === "ftyp") {
+      info.container = "mp4";
       info.brand = fourcc(view, 8);
       info.sampleFormats = [];
       walkMp4Boxes(view, 0, bytes.byteLength, 0, info, sliced);
       if (info.sampleFormats.length === 0) {
-        info.notes.push('no stsd sample entry found — moov missing or unreadable');
+        info.notes.push("no stsd sample entry found — moov missing or unreadable");
       }
       return info;
     }
-    if (head === 'RIFF' && fourcc(view, 8) === 'WAVE') info.container = 'wav';
-    else if (head === 'OggS') info.container = 'ogg';
-    else if (head === 'fLaC') info.container = 'flac';
-    else if (view.getUint32(0) === 0x1a45dfa3) info.container = 'matroska'; // webm/mkv EBML
-    else if (head.startsWith('ID3')) info.container = 'mp3';
-    else if (view.getUint8(0) === 0xff && (view.getUint8(1) & 0xe0) === 0xe0) info.container = 'mp3-or-adts';
-    else info.notes.push(`unrecognised magic bytes ${[...bytes.subarray(0, 8)].map((b) => b.toString(16).padStart(2, '0')).join(' ')}`);
+    if (head === "RIFF" && fourcc(view, 8) === "WAVE") info.container = "wav";
+    else if (head === "OggS") info.container = "ogg";
+    else if (head === "fLaC") info.container = "flac";
+    else if (view.getUint32(0) === 0x1a45dfa3)
+      info.container = "matroska"; // webm/mkv EBML
+    else if (head.startsWith("ID3")) info.container = "mp3";
+    else if (view.getUint8(0) === 0xff && (view.getUint8(1) & 0xe0) === 0xe0)
+      info.container = "mp3-or-adts";
+    else
+      info.notes.push(
+        `unrecognised magic bytes ${[...bytes.subarray(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join(" ")}`,
+      );
   } catch (error) {
     info.notes.push(`container sniff failed: ${describeThrown(error)}`);
   }
@@ -301,15 +325,15 @@ export function sniffContainer(bytes: Uint8Array, sliced = false): ContainerInfo
 
 /** The codec strings probed, shortest-label-first so the report line stays one line. Chosen to cover every codec that plausibly ends up in a meeting recording plus the two (`ac-3`/`ec-3`) Chromium does not decode. */
 const PROBED_CODECS: readonly (readonly [label: string, mimeType: string])[] = [
-  ['aac-lc', 'audio/mp4; codecs="mp4a.40.2"'],
-  ['he-aac', 'audio/mp4; codecs="mp4a.40.5"'],
-  ['xhe-aac', 'audio/mp4; codecs="mp4a.40.42"'],
-  ['ac-3', 'audio/mp4; codecs="ac-3"'],
-  ['ec-3', 'audio/mp4; codecs="ec-3"'],
-  ['alac', 'audio/mp4; codecs="alac"'],
-  ['opus-webm', 'audio/webm; codecs="opus"'],
-  ['mp3', 'audio/mpeg'],
-  ['flac', 'audio/flac'],
+  ["aac-lc", 'audio/mp4; codecs="mp4a.40.2"'],
+  ["he-aac", 'audio/mp4; codecs="mp4a.40.5"'],
+  ["xhe-aac", 'audio/mp4; codecs="mp4a.40.42"'],
+  ["ac-3", 'audio/mp4; codecs="ac-3"'],
+  ["ec-3", 'audio/mp4; codecs="ec-3"'],
+  ["alac", 'audio/mp4; codecs="alac"'],
+  ["opus-webm", 'audio/webm; codecs="opus"'],
+  ["mp3", "audio/mpeg"],
+  ["flac", "audio/flac"],
 ];
 
 /** The narrow slice of `MediaSource` the probe needs — absent in Node, so injected (see file header). */
@@ -320,7 +344,7 @@ export interface CodecProbeEnvLike {
 /** Which codecs this browser installation admits to supporting. `null` when there is no `MediaSource` to ask — itself worth reporting rather than guessing. */
 export function probeCodecSupport(env: CodecProbeEnvLike): Record<string, boolean> | null {
   const mediaSource = env.MediaSource;
-  if (!mediaSource || typeof mediaSource.isTypeSupported !== 'function') return null;
+  if (!mediaSource || typeof mediaSource.isTypeSupported !== "function") return null;
   const support: Record<string, boolean> = {};
   for (const [label, mimeType] of PROBED_CODECS) {
     try {
@@ -337,7 +361,7 @@ export function probeCodecSupport(env: CodecProbeEnvLike): Record<string, boolea
 /** Turns anything a `catch` can hand over into one readable line. A `DOMException`'s `name` is the discriminating part (`EncodingError` vs. `NotSupportedError`), so it is kept. */
 export function describeThrown(error: unknown): string {
   if (error instanceof Error) return error.name ? `${error.name}: ${error.message}` : error.message;
-  if (error === undefined) return '(none)';
+  if (error === undefined) return "(none)";
   return String(error);
 }
 
@@ -351,15 +375,15 @@ export function formatDuration(seconds: number): string {
   const total = Math.round(seconds);
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
-  return `${hours}:${String(minutes).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+  return `${hours}:${String(minutes).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
 }
 
 /** Human names for the `esds` object types worth calling out by name — the ones that explain a rejected decode. */
 const AUDIO_OBJECT_TYPE_NAMES: Record<number, string> = {
-  2: 'AAC-LC',
-  5: 'HE-AAC',
-  29: 'HE-AACv2',
-  42: 'xHE-AAC/USAC (not decodable by Chromium)',
+  2: "AAC-LC",
+  5: "HE-AAC",
+  29: "HE-AACv2",
+  42: "xHE-AAC/USAC (not decodable by Chromium)",
 };
 
 export interface DiagnosticsInput {
@@ -394,16 +418,16 @@ export interface DiagnosticsInput {
 export function formatAudioFacts(input: DiagnosticsInput): string[] {
   const lines: string[] = [];
 
-  const fileParts = [input.fileExtension ?? '(no extension)'];
+  const fileParts = [input.fileExtension ?? "(no extension)"];
   if (input.fileSize !== undefined) fileParts.push(formatBytes(input.fileSize));
-  fileParts.push(input.fileType ? input.fileType : '(no MIME type)');
-  lines.push(`file: ${fileParts.join(' | ')}`);
+  fileParts.push(input.fileType ? input.fileType : "(no MIME type)");
+  lines.push(`file: ${fileParts.join(" | ")}`);
 
   const container = input.container;
   if (container) {
     const parts = [container.container];
     if (container.brand) parts.push(`brand ${container.brand.trim()}`);
-    if (container.sampleFormats?.length) parts.push(`tracks ${container.sampleFormats.join(',')}`);
+    if (container.sampleFormats?.length) parts.push(`tracks ${container.sampleFormats.join(",")}`);
     if (container.audioChannels !== undefined) {
       parts.push(`${container.audioChannels} ch @ ${container.audioSampleRate} Hz`);
     }
@@ -412,14 +436,14 @@ export function formatAudioFacts(input: DiagnosticsInput): string[] {
     }
     if (container.audioObjectType !== undefined) {
       const name = AUDIO_OBJECT_TYPE_NAMES[container.audioObjectType];
-      parts.push(`aot ${container.audioObjectType}${name ? ` (${name})` : ''}`);
+      parts.push(`aot ${container.audioObjectType}${name ? ` (${name})` : ""}`);
     }
-    lines.push(`container: ${parts.join(' | ')}`);
+    lines.push(`container: ${parts.join(" | ")}`);
 
     if (container.durationSeconds !== undefined) {
       lines.push(`duration: ${formatDuration(container.durationSeconds)}`);
     } else {
-      lines.push('duration: unknown');
+      lines.push("duration: unknown");
     }
 
     for (const note of container.notes) lines.push(`note: ${note}`);
@@ -427,10 +451,12 @@ export function formatAudioFacts(input: DiagnosticsInput): string[] {
 
   if (input.audioContext) lines.push(`audio context: ${input.audioContext}`);
 
-  if (input.codecSupport === null) lines.push('codecs: no MediaSource to probe');
+  if (input.codecSupport === null) lines.push("codecs: no MediaSource to probe");
   else if (input.codecSupport) {
-    const flags = Object.entries(input.codecSupport).map(([label, ok]) => `${label}=${ok ? 'yes' : 'no'}`);
-    lines.push(`codecs: ${flags.join(' ')}`);
+    const flags = Object.entries(input.codecSupport).map(
+      ([label, ok]) => `${label}=${ok ? "yes" : "no"}`,
+    );
+    lines.push(`codecs: ${flags.join(" ")}`);
   }
 
   return lines;
@@ -443,10 +469,14 @@ export function formatAudioFacts(input: DiagnosticsInput): string[] {
  * passed in, so the whole format is unit-testable.
  */
 export function formatDiagnosticsReport(input: DiagnosticsInput): string {
-  const lines: string[] = ['localRec audio decode report', `code: ${input.code}`, `cause: ${describeThrown(input.cause)}`];
+  const lines: string[] = [
+    "localRec audio decode report",
+    `code: ${input.code}`,
+    `cause: ${describeThrown(input.cause)}`,
+  ];
   lines.push(...formatAudioFacts(input));
   if (input.userAgent) lines.push(`browser: ${input.userAgent}`);
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
 // --- Real-globals access point (manual milestone, not unit-tested) ---------
@@ -477,32 +507,32 @@ interface DiagnosticsEnvLike extends CodecProbeEnvLike {
  * report; size and duration still identify the file (C-3's own tradeoff).
  */
 const KNOWN_AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
-  '.mp3',
-  '.m4a',
-  '.m4b',
-  '.mp4',
-  '.aac',
-  '.wav',
-  '.wave',
-  '.flac',
-  '.ogg',
-  '.oga',
-  '.opus',
-  '.webm',
-  '.weba',
-  '.mka',
-  '.mkv',
-  '.mov',
-  '.avi',
-  '.wma',
-  '.amr',
-  '.3gp',
-  '.3g2',
-  '.caf',
-  '.aiff',
-  '.aif',
-  '.aifc',
-  '.ts',
+  ".mp3",
+  ".m4a",
+  ".m4b",
+  ".mp4",
+  ".aac",
+  ".wav",
+  ".wave",
+  ".flac",
+  ".ogg",
+  ".oga",
+  ".opus",
+  ".webm",
+  ".weba",
+  ".mka",
+  ".mkv",
+  ".mov",
+  ".avi",
+  ".wma",
+  ".amr",
+  ".3gp",
+  ".3g2",
+  ".caf",
+  ".aiff",
+  ".aif",
+  ".aifc",
+  ".ts",
 ]);
 
 /**
@@ -522,7 +552,7 @@ const KNOWN_AUDIO_EXTENSIONS: ReadonlySet<string> = new Set([
  */
 export function fileExtensionOf(name: string | undefined): string | undefined {
   if (!name) return undefined;
-  const dotIndex = name.lastIndexOf('.');
+  const dotIndex = name.lastIndexOf(".");
   if (dotIndex <= 0) return undefined; // no dot, or a dotfile's leading dot
   const candidate = name.slice(dotIndex).toLowerCase();
   return KNOWN_AUDIO_EXTENSIONS.has(candidate) ? candidate : undefined;
@@ -553,7 +583,10 @@ export async function collectAudioDecodeDiagnostics(
     try {
       container = sniffContainer(new Uint8Array(await blob.arrayBuffer()));
     } catch (error) {
-      container = { container: 'unreadable', notes: [`re-reading the file failed: ${describeThrown(error)}`] };
+      container = {
+        container: "unreadable",
+        notes: [`re-reading the file failed: ${describeThrown(error)}`],
+      };
     }
   }
   // A closed-allowlist extension only, never free text from the name (C-3):

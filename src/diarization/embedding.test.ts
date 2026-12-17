@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
-import { WeSpeakerEmbedder, WESPEAKER_EMBEDDING_DIM, type OrtSessionLike, type OrtTensorLike } from './embedding';
+import { describe, expect, it, vi } from "vitest";
+import {
+  WeSpeakerEmbedder,
+  WESPEAKER_EMBEDDING_DIM,
+  type OrtSessionLike,
+  type OrtTensorLike,
+} from "./embedding";
 
 const tensor = (data: Float32Array, dims: number[]): OrtTensorLike => ({ data, dims });
 
@@ -13,8 +18,8 @@ function fakeSession(
   embedding: Float32Array,
   names: { input?: string; output?: string } = {},
 ): OrtSessionLike & { lastFeats?: OrtTensorLike } {
-  const input = names.input ?? 'input_features';
-  const output = names.output ?? 'embeddings';
+  const input = names.input ?? "input_features";
+  const output = names.output ?? "embeddings";
   const session: OrtSessionLike & { lastFeats?: OrtTensorLike } = {
     inputNames: [input],
     outputNames: [output],
@@ -26,7 +31,7 @@ function fakeSession(
   return session;
 }
 
-describe('WeSpeakerEmbedder', () => {
+describe("WeSpeakerEmbedder", () => {
   it("feeds [1, numFrames, 80] feats under the session's declared input name and returns the model embedding", async () => {
     const embedding = new Float32Array(WESPEAKER_EMBEDDING_DIM).fill(0.5);
     const session = fakeSession(embedding);
@@ -40,17 +45,17 @@ describe('WeSpeakerEmbedder', () => {
     expect(out).toEqual(embedding);
   });
 
-  it('uses whatever input/output names the model declares (not a hardcoded feats/embs)', async () => {
+  it("uses whatever input/output names the model declares (not a hardcoded feats/embs)", async () => {
     const embedding = new Float32Array(WESPEAKER_EMBEDDING_DIM).fill(0.25);
     // A model that names its tensors differently again — the embedder must still work.
-    const session = fakeSession(embedding, { input: 'feats', output: 'embs' });
+    const session = fakeSession(embedding, { input: "feats", output: "embs" });
     const embedder = new WeSpeakerEmbedder(session, tensor);
     const out = await embedder.embed(new Float32Array(16000));
     expect(session.lastFeats).toBeDefined();
     expect(out).toEqual(embedding);
   });
 
-  it('copies the embedding out of the session-owned buffer (no aliasing)', async () => {
+  it("copies the embedding out of the session-owned buffer (no aliasing)", async () => {
     const modelBuffer = new Float32Array(WESPEAKER_EMBEDDING_DIM).fill(1);
     const embedder = new WeSpeakerEmbedder(fakeSession(modelBuffer), tensor);
     const out = await embedder.embed(new Float32Array(16000));
@@ -59,18 +64,21 @@ describe('WeSpeakerEmbedder', () => {
     expect(out[0]).toBe(1);
   });
 
-  it('returns a zero embedding for a sub-frame segment without invoking the model', async () => {
+  it("returns a zero embedding for a sub-frame segment without invoking the model", async () => {
     const run = vi.fn();
-    const embedder = new WeSpeakerEmbedder({ run, inputNames: ['input_features'], outputNames: ['embeddings'] }, tensor);
+    const embedder = new WeSpeakerEmbedder(
+      { run, inputNames: ["input_features"], outputNames: ["embeddings"] },
+      tensor,
+    );
     const out = await embedder.embed(new Float32Array(100)); // < one 400-sample frame
     expect(run).not.toHaveBeenCalled();
     expect(out).toEqual(new Float32Array(WESPEAKER_EMBEDDING_DIM));
   });
 
-  it('throws a clear error if the model output lacks the embedding tensor', async () => {
+  it("throws a clear error if the model output lacks the embedding tensor", async () => {
     const badSession: OrtSessionLike = {
-      inputNames: ['input_features'],
-      outputNames: ['embeddings'],
+      inputNames: ["input_features"],
+      outputNames: ["embeddings"],
       async run() {
         return {};
       },
@@ -86,13 +94,15 @@ describe('WeSpeakerEmbedder', () => {
  * ORDER (input order must be preserved) and the padded frame count the batch
  * was run at. Records how many times the graph was actually run.
  */
-function fakeBatchSession(dim: number): OrtSessionLike & { lastFeats?: OrtTensorLike; runCalls: number } {
+function fakeBatchSession(
+  dim: number,
+): OrtSessionLike & { lastFeats?: OrtTensorLike; runCalls: number } {
   const session: OrtSessionLike & { lastFeats?: OrtTensorLike; runCalls: number } = {
-    inputNames: ['input_features'],
-    outputNames: ['embeddings'],
+    inputNames: ["input_features"],
+    outputNames: ["embeddings"],
     runCalls: 0,
     async run(feeds) {
-      const feats = feeds['input_features'];
+      const feats = feeds["input_features"];
       session.lastFeats = feats;
       session.runCalls++;
       const [n, maxFrames] = feats.dims;
@@ -107,15 +117,18 @@ function fakeBatchSession(dim: number): OrtSessionLike & { lastFeats?: OrtTensor
   return session;
 }
 
-describe('WeSpeakerEmbedder.embedBatch', () => {
-  it('returns [] for an empty batch without invoking the model', async () => {
+describe("WeSpeakerEmbedder.embedBatch", () => {
+  it("returns [] for an empty batch without invoking the model", async () => {
     const run = vi.fn();
-    const embedder = new WeSpeakerEmbedder({ run, inputNames: ['input_features'], outputNames: ['embeddings'] }, tensor);
+    const embedder = new WeSpeakerEmbedder(
+      { run, inputNames: ["input_features"], outputNames: ["embeddings"] },
+      tensor,
+    );
     expect(await embedder.embedBatch([])).toEqual([]);
     expect(run).not.toHaveBeenCalled();
   });
 
-  it('embeds many segments in ONE run, padded to the batch max frames, order preserved', async () => {
+  it("embeds many segments in ONE run, padded to the batch max frames, order preserved", async () => {
     const session = fakeBatchSession(WESPEAKER_EMBEDDING_DIM);
     const embedder = new WeSpeakerEmbedder(session, tensor);
 
@@ -131,11 +144,15 @@ describe('WeSpeakerEmbedder.embedBatch', () => {
     expect(out[0][1]).toBe(198); // both rows ran at the padded frame count
   });
 
-  it('gives sub-frame members a zero embedding and still batches the rest in one run', async () => {
+  it("gives sub-frame members a zero embedding and still batches the rest in one run", async () => {
     const session = fakeBatchSession(WESPEAKER_EMBEDDING_DIM);
     const embedder = new WeSpeakerEmbedder(session, tensor);
 
-    const out = await embedder.embedBatch([new Float32Array(16000), new Float32Array(100), new Float32Array(16000)]);
+    const out = await embedder.embedBatch([
+      new Float32Array(16000),
+      new Float32Array(100),
+      new Float32Array(16000),
+    ]);
 
     expect(session.runCalls).toBe(1);
     expect(session.lastFeats?.dims).toEqual([2, 98, 80]); // only the two real 1 s segments are fed
@@ -145,7 +162,7 @@ describe('WeSpeakerEmbedder.embedBatch', () => {
     expect(out[2][0]).toBe(1);
   });
 
-  it('embed() delegates to embedBatch (single-item convenience)', async () => {
+  it("embed() delegates to embedBatch (single-item convenience)", async () => {
     const session = fakeBatchSession(WESPEAKER_EMBEDDING_DIM);
     const embedder = new WeSpeakerEmbedder(session, tensor);
     const out = await embedder.embed(new Float32Array(16000));

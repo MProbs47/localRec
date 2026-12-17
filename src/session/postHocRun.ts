@@ -7,12 +7,16 @@
  * `coordinator.stop()` and the reader's dispose unconditionally on every
  * exit path, so nothing is ever left open or stuck `active`.
  */
-import type { PcmRangeSource } from '../audio/pcmRangeSource';
-import type { SpeakerTimeline } from '../diarization/types';
-import { t } from '../i18n';
-import { createRangeTranscriber, type ImportPhase, type ImportPipelineCoordinator } from './importPipeline';
-import type { FinalSegment } from './recordingCoordinator';
-import type { TranscriptSegment } from '../worker/model/transcriptionEngine';
+import type { PcmRangeSource } from "../audio/pcmRangeSource";
+import type { SpeakerTimeline } from "../diarization/types";
+import { t } from "../i18n";
+import {
+  createRangeTranscriber,
+  type ImportPhase,
+  type ImportPipelineCoordinator,
+} from "./importPipeline";
+import type { FinalSegment } from "./recordingCoordinator";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 
 /**
  * The speaker half of a pass, as this module drives it — the worker's
@@ -34,7 +38,10 @@ export interface PostHocRunDeps {
    * `openFileRangeSource` with the diagnostics collector wired in. Rejections
    * (unsupported codec, no audio track, empty file) surface as-is.
    */
-  openSource: (blob: Blob, hooks: { onScanProgress: (fraction: number) => void }) => Promise<PcmRangeSource>;
+  openSource: (
+    blob: Blob,
+    hooks: { onScanProgress: (fraction: number) => void },
+  ) => Promise<PcmRangeSource>;
   /**
    * The transcription half of a pass, present or absent as a whole.
    *
@@ -149,10 +156,10 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
   };
 
   try {
-    beginPhase('decoding');
+    beginPhase("decoding");
     source = await deps.openSource(blob, { onScanProgress: report });
 
-    beginPhase('transcribing');
+    beginPhase("transcribing");
     await deps.transcription?.coordinator.start(() => null);
 
     /**
@@ -176,15 +183,14 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
 
     if (diarization) await guardDiarization(() => diarization!.begin());
 
-    const transcriber =
-      deps.transcription
-        ? createRangeTranscriber({
-            transcribeFile: deps.transcription.transcribeFile,
-            coordinator: deps.transcription.coordinator,
-            onSegment: deps.onSegment,
-            signal: deps.signal,
-          })
-        : null;
+    const transcriber = deps.transcription
+      ? createRangeTranscriber({
+          transcribeFile: deps.transcription.transcribeFile,
+          coordinator: deps.transcription.coordinator,
+          onSegment: deps.onSegment,
+          signal: deps.signal,
+        })
+      : null;
 
     const rangeCount = source.rangeCount;
     let emptyRanges = 0;
@@ -199,7 +205,7 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
       if (range.error) {
         failedRanges++;
         const marker: FinalSegment = {
-          text: t('transcript.rangeGap'),
+          text: t("transcript.rangeGap"),
           startMs: range.startMs,
           endMs: range.endMs,
         };
@@ -229,7 +235,9 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
       // lead-in would splice audio from before the gap onto audio from after
       // it. It early-returns on its own (`importPipeline.ts`).
       if (transcriber) {
-        await transcriber.transcribeRange(range, (fraction) => report((range.index + fraction) / rangeCount));
+        await transcriber.transcribeRange(range, (fraction) =>
+          report((range.index + fraction) / rangeCount),
+        );
       }
       // The speaker consumer, unlike the transcriber, carries no per-range
       // state that an empty range has to reset — so it is simply not called.

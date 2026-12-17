@@ -8,8 +8,8 @@
  * and the RecordButton (App's `startMeeting`) does the capture. `hint`
  * surfaces a recoverable retry message without ever becoming an error screen.
  */
-import type { SessionSnapshot } from '../session/sessionController';
-import { t } from '../i18n';
+import type { SessionSnapshot } from "../session/sessionController";
+import { t } from "../i18n";
 
 export function MeetingView({
   output,
@@ -23,7 +23,7 @@ export function MeetingView({
    * Firefox/Safari fallback-honesty fix, same meaning as
    * `RecordSetupView.tsx`'s prop doc.
    */
-  output: SessionSnapshot['output'];
+  output: SessionSnapshot["output"];
   onChooseFolder: () => void;
   hint: string | null;
   /** The shared transcription-language dropdown (`LanguageSelect`, owned by App) — rendered once the folder is set. */
@@ -32,25 +32,25 @@ export function MeetingView({
   if (!output.chosen) {
     return (
       <div className="meeting-view" data-status="needs-folder">
-        <p className="meeting-view__message">{t('meeting.needsFolderMessage')}</p>
+        <p className="meeting-view__message">{t("meeting.needsFolderMessage")}</p>
         <button type="button" className="meeting-view__action" onClick={onChooseFolder}>
-          {t('setup.chooseFolder')}
+          {t("setup.chooseFolder")}
         </button>
       </div>
     );
   }
   return (
     <div className="meeting-view" data-status="ready">
-      <p className="meeting-view__message">{t('meeting.shareInstruction')}</p>
+      <p className="meeting-view__message">{t("meeting.shareInstruction")}</p>
       {/* Firefox/Safari fallback-honesty fix: shown instead of trusting a
           silently-resolved OPFS fallback to read like a real chosen folder. */}
-      {output.isFallback && <p className="meeting-view__aside">{t('meeting.fallbackNote')}</p>}
-      <p className="meeting-view__aside">{t('meeting.aside')}</p>
+      {output.isFallback && <p className="meeting-view__aside">{t("meeting.fallbackNote")}</p>}
+      <p className="meeting-view__aside">{t("meeting.aside")}</p>
       {/* R11/KTD11: same consent sentence as `RecordSetupView`, same
           reasoning — one sentence, no checkbox, no gating, rendered only in
           this `ready` state. Ordered above the language dropdown so it
           stays readable when `RecordButton` crowds the screen's bottom edge. */}
-      <p className="consent-note">{t('consent.note')}</p>
+      <p className="consent-note">{t("consent.note")}</p>
       {languageControl}
       {hint && (
         <p className="meeting-view__hint" role="alert">

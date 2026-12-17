@@ -1,11 +1,11 @@
-import type { ImportPhase } from '../session/importPipeline';
-import type { Problem } from '../session/problem';
-import { formatProblemReport } from '../diagnostics/report';
-import { buildStamp } from '../diagnostics/build';
-import { t } from '../i18n';
-import { formatElapsedShort } from './format';
-import { RecordingDots } from './RecordingDots';
-import { CopyReportButton } from './CopyReportButton';
+import type { ImportPhase } from "../session/importPipeline";
+import type { Problem } from "../session/problem";
+import { formatProblemReport } from "../diagnostics/report";
+import { buildStamp } from "../diagnostics/build";
+import { t } from "../i18n";
+import { formatElapsedShort } from "./format";
+import { RecordingDots } from "./RecordingDots";
+import { CopyReportButton } from "./CopyReportButton";
 
 /** The four `idle`/`downloading`/`importing`/`error` screens, sharing the `first-run` CSS wrapper. */
 
@@ -13,9 +13,9 @@ import { CopyReportButton } from './CopyReportButton';
 export function IdleScreen({ onStartDownload }: { onStartDownload: () => void }) {
   return (
     <div className="first-run" data-status="idle">
-      <p className="first-run__message">{t('firstRun.idleMessage')}</p>
+      <p className="first-run__message">{t("firstRun.idleMessage")}</p>
       <button type="button" className="first-run__action" onClick={onStartDownload}>
-        {t('firstRun.startDownload')}
+        {t("firstRun.startDownload")}
       </button>
     </div>
   );
@@ -25,10 +25,10 @@ export function DownloadingScreen({ loadProgress }: { loadProgress: number }) {
   const mb = Math.round(loadProgress * 1500);
   return (
     <div className="first-run" data-status="downloading">
-      <p className="first-run__message">{t('firstRun.downloadingMessage')}</p>
+      <p className="first-run__message">{t("firstRun.downloadingMessage")}</p>
       <progress className="first-run__progress" value={loadProgress} max={1} />
       <p className="first-run__progress-label">
-        {t('firstRun.downloadProgress', { mb, pct: Math.round(loadProgress * 100) })}
+        {t("firstRun.downloadProgress", { mb, pct: Math.round(loadProgress * 100) })}
       </p>
     </div>
   );
@@ -49,18 +49,19 @@ export function ImportingScreen({
   importPhase: ImportPhase;
   importElapsedMs: number;
 }) {
-  const label = importPhase === 'decoding' ? t('firstRun.decodingLabel') : t('firstRun.transcribingLabel');
+  const label =
+    importPhase === "decoding" ? t("firstRun.decodingLabel") : t("firstRun.transcribingLabel");
   return (
     <div className="first-run" data-status="importing">
       <p className="first-run__message">
         {label} <RecordingDots />
       </p>
       <p className="first-run__progress-label">
-        {t('firstRun.elapsedSince', { elapsed: formatElapsedShort(importElapsedMs) })}
+        {t("firstRun.elapsedSince", { elapsed: formatElapsedShort(importElapsedMs) })}
       </p>
       {importElapsedMs >= 90_000 && (
         <p className="first-run__progress-label first-run__progress-label--note">
-          {t('firstRun.longRunningNote')}
+          {t("firstRun.longRunningNote")}
         </p>
       )}
     </div>
@@ -76,7 +77,13 @@ export function ImportingScreen({
  * has room for about three lines, and the report has to leave the machine
  * through the clipboard for users whose organisation blocks DevTools.
  */
-export function ErrorScreen({ problem, onStartDownload }: { problem: Problem | null; onStartDownload: () => void }) {
+export function ErrorScreen({
+  problem,
+  onStartDownload,
+}: {
+  problem: Problem | null;
+  onStartDownload: () => void;
+}) {
   // Defensive: `DeviceScreen` only routes here while `fatalProblemOf(problems)`
   // is non-null, so this should not happen in practice — mirrors the shape of
   // today's null-message case (an empty screen, not a crash).
@@ -89,8 +96,8 @@ export function ErrorScreen({ problem, onStartDownload }: { problem: Problem | n
     );
   }
 
-  const modelLoadFailed = problem.code === 'MODEL_LOAD_FAILED';
-  const headline = modelLoadFailed ? t('problem.MODEL_LOAD_FAILED') : t('problem.IMPORT_FAILED');
+  const modelLoadFailed = problem.code === "MODEL_LOAD_FAILED";
+  const headline = modelLoadFailed ? t("problem.MODEL_LOAD_FAILED") : t("problem.IMPORT_FAILED");
 
   // Checked inline (not through a separately-stored boolean) so TypeScript's
   // narrowing of `problem.code` survives into the ternary's "then" branch —
@@ -99,10 +106,12 @@ export function ErrorScreen({ problem, onStartDownload }: { problem: Problem | n
   // `StringKey` on its own, no cast needed (a cast here would silently
   // defeat the compile-time key check `RunStatus.tsx`'s own comment names).
   const message = modelLoadFailed
-    ? (problem.detail ?? t('problem.MODEL_LOAD_FAILED'))
-    : problem.code === 'AUDIO_EMPTY_FILE' || problem.code === 'AUDIO_DECODE_REJECTED' || problem.code === 'AUDIO_NO_AUDIO_TRACK'
+    ? (problem.detail ?? t("problem.MODEL_LOAD_FAILED"))
+    : problem.code === "AUDIO_EMPTY_FILE" ||
+        problem.code === "AUDIO_DECODE_REJECTED" ||
+        problem.code === "AUDIO_NO_AUDIO_TRACK"
       ? t(`problem.${problem.code}`)
-      : (problem.detail ?? t('error.importFailedDetailFallback'));
+      : (problem.detail ?? t("error.importFailedDetailFallback"));
 
   return (
     <div className="first-run first-run--error" role="alert">
@@ -110,12 +119,14 @@ export function ErrorScreen({ problem, onStartDownload }: { problem: Problem | n
       {/* Every error carries its raw, machine-readable code. */}
       <p className="first-run__error-code">{problem.code}</p>
       <p className="first-run__error-detail">{message}</p>
-      <CopyReportButton report={formatProblemReport(problem, { build: buildStamp, userAgent: navigator.userAgent })} />
+      <CopyReportButton
+        report={formatProblemReport(problem, { build: buildStamp, userAgent: navigator.userAgent })}
+      />
       {/* A transient model-download blip must not brick the session — offer
           a retry (only for model-load failures, not import errors). */}
       {modelLoadFailed && (
         <button type="button" className="first-run__action" onClick={onStartDownload}>
-          {t('common.retry')}
+          {t("common.retry")}
         </button>
       )}
     </div>

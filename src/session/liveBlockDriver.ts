@@ -18,9 +18,9 @@
  * environment. Real live-feel (RTF, latency-to-first-block, WebGPU backlog
  * behavior) is a manual milestone, not this unit.
  */
-import type { TranscribeOptions, TranscriptSegment } from '../worker/model/transcriptionEngine';
-import { commitSegments, offsetSegments } from './rangeWindowing';
-import type { FinalSegment } from './recordingCoordinator';
+import type { TranscribeOptions, TranscriptSegment } from "../worker/model/transcriptionEngine";
+import { commitSegments, offsetSegments } from "./rangeWindowing";
+import type { FinalSegment } from "./recordingCoordinator";
 
 /** 16 kHz mono PCM everywhere (CLAUDE.md) — the fixed sample rate assumed by every ms<->sample conversion below. */
 export const DEFAULT_SAMPLE_RATE = 16_000;
@@ -35,7 +35,7 @@ export const DEFAULT_TICK_INTERVAL_MS = 1_000;
  * Moved to `rangeWindowing.ts` and re-exported here: this driver is still a
  * consumer, and the ranged post-hoc path is now the second one (KTD7).
  */
-export { commitSegments, offsetSegments } from './rangeWindowing';
+export { commitSegments, offsetSegments } from "./rangeWindowing";
 
 /**
  * Drops leading samples of `pcm` older than `keepFromMs`, returning the
@@ -70,7 +70,10 @@ export function pruneBuffer(
   }
 
   const deltaMs = keepFromMs - bufferStartMs;
-  const samplesToDrop = Math.min(pcm.length, Math.max(0, Math.floor((deltaMs / 1000) * sampleRate)));
+  const samplesToDrop = Math.min(
+    pcm.length,
+    Math.max(0, Math.floor((deltaMs / 1000) * sampleRate)),
+  );
 
   return { pcm: pcm.slice(samplesToDrop), bufferStartMs: keepFromMs };
 }
@@ -206,10 +209,16 @@ export class LiveBlockDriver {
     const pendingMs = (this.#pendingPcm.length / this.#sampleRate) * 1000;
     if (pendingMs <= this.#maxBufferMs) return;
     const keepFromMs = this.#pendingStartMs + pendingMs - this.#maxBufferMs;
-    const capped = pruneBuffer(this.#pendingPcm, this.#pendingStartMs, keepFromMs, this.#sampleRate);
+    const capped = pruneBuffer(
+      this.#pendingPcm,
+      this.#pendingStartMs,
+      keepFromMs,
+      this.#sampleRate,
+    );
     this.#pendingPcm = capped.pcm;
     this.#pendingStartMs = capped.bufferStartMs;
-    if (this.#committedUntilMs < this.#pendingStartMs) this.#committedUntilMs = this.#pendingStartMs;
+    if (this.#committedUntilMs < this.#pendingStartMs)
+      this.#committedUntilMs = this.#pendingStartMs;
   }
 
   /**
@@ -298,7 +307,12 @@ export class LiveBlockDriver {
     // Prune against the CURRENT buffer (post any appends during the await
     // above), never against `window` — see `#tick`'s doc comment.
     const keepFromMs = Math.max(0, this.#committedUntilMs - this.#overlapMs);
-    const pruned = pruneBuffer(this.#pendingPcm, this.#pendingStartMs, keepFromMs, this.#sampleRate);
+    const pruned = pruneBuffer(
+      this.#pendingPcm,
+      this.#pendingStartMs,
+      keepFromMs,
+      this.#sampleRate,
+    );
     this.#pendingPcm = pruned.pcm;
     this.#pendingStartMs = pruned.bufferStartMs;
   }

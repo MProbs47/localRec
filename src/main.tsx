@@ -1,5 +1,5 @@
-import { StrictMode } from 'react';
-import { createRoot } from 'react-dom/client';
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
 // Self-hosted fonts — @fontsource ships local woff2 + @font-face, bundled and
 // served same-origin so the app starts offline and satisfies the CSP
 // (default-src 'self'); never Google Fonts.
@@ -10,19 +10,19 @@ import { createRoot } from 'react-dom/client';
 // 4 KB inline limit and get inlined as `data:` URIs — which `default-src
 // 'self'` blocks (no `font-src` is set, by design). latin + latin-ext
 // together cover all five locales (umlauts, accents, ß, œ).
-import '@fontsource/inter/latin-600.css';
-import '@fontsource/inter/latin-ext-600.css';
-import '@fontsource/inter/latin-800.css';
-import '@fontsource/inter/latin-ext-800.css';
-import '@fontsource/jetbrains-mono/latin-400.css';
-import '@fontsource/jetbrains-mono/latin-ext-400.css';
-import '@fontsource/jetbrains-mono/latin-500.css';
-import '@fontsource/jetbrains-mono/latin-ext-500.css';
-import App from './App';
-import { ErrorBoundary } from './ui/ErrorBoundary';
-import { MobileView } from './ui/MobileView';
-import { getLocale, resolveLocale, setLocale, subscribeLocale } from './i18n';
-import { readStoredLocale } from './i18n/localeStorage';
+import "@fontsource/inter/latin-600.css";
+import "@fontsource/inter/latin-ext-600.css";
+import "@fontsource/inter/latin-800.css";
+import "@fontsource/inter/latin-ext-800.css";
+import "@fontsource/jetbrains-mono/latin-400.css";
+import "@fontsource/jetbrains-mono/latin-ext-400.css";
+import "@fontsource/jetbrains-mono/latin-500.css";
+import "@fontsource/jetbrains-mono/latin-ext-500.css";
+import App from "./App";
+import { ErrorBoundary } from "./ui/ErrorBoundary";
+import { MobileView } from "./ui/MobileView";
+import { getLocale, resolveLocale, setLocale, subscribeLocale } from "./i18n";
+import { readStoredLocale } from "./i18n/localeStorage";
 
 // U3/KTD15 + U4/KTD17: resolve the UI locale once at startup — a stored
 // choice from an earlier `LocaleSwitch` click wins first (R2's override),
@@ -46,9 +46,9 @@ subscribeLocale(() => {
   document.documentElement.lang = getLocale();
 });
 
-const rootElement = document.getElementById('root');
+const rootElement = document.getElementById("root");
 if (!rootElement) {
-  throw new Error('#root element missing from index.html');
+  throw new Error("#root element missing from index.html");
 }
 
 /**
@@ -65,7 +65,7 @@ if (!rootElement) {
 const PHONE_SHORT_EDGE_PX = 560;
 
 const isPhone =
-  window.matchMedia('(pointer: coarse)').matches &&
+  window.matchMedia("(pointer: coarse)").matches &&
   Math.min(window.innerWidth, window.innerHeight) <= PHONE_SHORT_EDGE_PX;
 
 // Without an error boundary, a throw during render would empty the root into

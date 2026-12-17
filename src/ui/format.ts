@@ -1,5 +1,5 @@
 /** Formatting helpers used across the device's footer/screens. */
-import { t } from '../i18n';
+import { t } from "../i18n";
 
 /** mm:ss / HH:MM:SS recording timer (§4/§8), always zero-padded. */
 export function formatTimer(ms: number): string {
@@ -7,7 +7,7 @@ export function formatTimer(ms: number): string {
   const hours = Math.floor(totalSeconds / 3600);
   const minutes = Math.floor((totalSeconds % 3600) / 60);
   const seconds = totalSeconds % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
+  const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 }
 
@@ -17,7 +17,7 @@ export function formatElapsedShort(ms: number): string {
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
   const seconds = total % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
+  const pad = (n: number) => String(n).padStart(2, "0");
   return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
 }
 
@@ -32,6 +32,6 @@ export function formatRecoveryDuration(ms: number): string {
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;
   return hours > 0
-    ? `${hours}${t('format.hours')} ${minutes}${t('format.minutes')}`
-    : `${minutes}${t('format.minutes')}`;
+    ? `${hours}${t("format.hours")} ${minutes}${t("format.minutes")}`
+    : `${minutes}${t("format.minutes")}`;
 }

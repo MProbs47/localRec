@@ -15,13 +15,19 @@
  * decided upstream by `App.tsx`'s `insertProblem` — `RunStatus` itself has no
  * precedence logic, only rendering.
  */
-import type { Problem } from '../session/problem';
-import { formatProblemReport } from '../diagnostics/report';
-import { buildStamp } from '../diagnostics/build';
-import { t, type StringKey } from '../i18n';
-import { CopyReportButton } from './CopyReportButton';
+import type { Problem } from "../session/problem";
+import { formatProblemReport } from "../diagnostics/report";
+import { buildStamp } from "../diagnostics/build";
+import { t, type StringKey } from "../i18n";
+import { CopyReportButton } from "./CopyReportButton";
 
-export function RunStatus({ problem, onDismiss }: { problem: Problem | null; onDismiss: () => void }) {
+export function RunStatus({
+  problem,
+  onDismiss,
+}: {
+  problem: Problem | null;
+  onDismiss: () => void;
+}) {
   if (!problem) return null;
   // The template literal's type is checked against `StringKey`'s union at
   // compile time (KTD-E3-adjacent guarantee) — a `ProblemCode` with no
@@ -36,16 +42,19 @@ export function RunStatus({ problem, onDismiss }: { problem: Problem | null; onD
           outside `.run-status__message` so App.test.tsx's word-identical
           textContent pin on that span stays untouched. */}
       <span className="run-status__code">{problem.code}</span>
-      {problem.severity === 'degraded' && (
+      {problem.severity === "degraded" && (
         <CopyReportButton
-          report={formatProblemReport(problem, { build: buildStamp, userAgent: navigator.userAgent })}
+          report={formatProblemReport(problem, {
+            build: buildStamp,
+            userAgent: navigator.userAgent,
+          })}
         />
       )}
       <button
         type="button"
         className="run-status__dismiss"
         onClick={onDismiss}
-        aria-label={t('runStatus.dismissLabel')}
+        aria-label={t("runStatus.dismissLabel")}
       >
         ×
       </button>

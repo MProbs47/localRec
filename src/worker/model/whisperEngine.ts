@@ -27,19 +27,19 @@ import {
   type DataType,
   type ProgressCallback,
   type AutomaticSpeechRecognitionOutput,
-} from '@huggingface/transformers';
+} from "@huggingface/transformers";
 import type {
   LoadProgressCallback,
   TranscribeOptions,
   TranscriptionEngine,
   TranscriptSegment,
-} from './transcriptionEngine';
-import { createProgressAggregator } from './progress';
+} from "./transcriptionEngine";
+import { createProgressAggregator } from "./progress";
 
-export const MODEL_ID = 'onnx-community/whisper-large-v3-turbo';
+export const MODEL_ID = "onnx-community/whisper-large-v3-turbo";
 
 /** Immutable commit SHA `MODEL_ID` is pinned to (owner-supplied 2026-09-02). Changing it changes the download URLs, so every installation re-fetches ~1.5 GB once. */
-export const WHISPER_MODEL_REVISION = '360ebcde2559d60bb474678be3c1de9ef347d01a';
+export const WHISPER_MODEL_REVISION = "360ebcde2559d60bb474678be3c1de9ef347d01a";
 
 /**
  * KTD-W4(b): long-form chunk window in seconds. MUST stay <= 29 — at
@@ -71,7 +71,7 @@ export const STRIDE_LENGTH_S = 5;
  * allocation. These keys select `encoder_model_fp16.onnx` +
  * `decoder_model_merged_q4f16.onnx` instead.
  */
-export const DTYPE_CONFIG = { encoder_model: 'fp16', decoder_model_merged: 'q4f16' } as const;
+export const DTYPE_CONFIG = { encoder_model: "fp16", decoder_model_merged: "q4f16" } as const;
 
 /**
  * KTD-W4(a): q8 decoder on WebGPU produces garbage output (transformers.js
@@ -79,7 +79,7 @@ export const DTYPE_CONFIG = { encoder_model: 'fp16', decoder_model_merged: 'q4f1
  * runtime guard so this ban can never silently regress if `DTYPE_CONFIG`
  * is edited later without re-reading this comment.
  */
-const BANNED_DECODER_DTYPE = 'q8';
+const BANNED_DECODER_DTYPE = "q8";
 
 /**
  * Weight-file count for `createProgressAggregator` (`progress.ts`): the two
@@ -102,7 +102,7 @@ interface AsrCallOptions {
   return_timestamps: true;
   /** A Whisper language code, or `null` (`TranscribeOptions.language: 'auto'`) — CAUTION: transformers.js has no language detection; `null` hard-defaults to the `<|en|>` token ("TODO: Implement language detection" in its Whisper modeling source), which effectively translates non-English speech. */
   language: string | null;
-  task: 'transcribe' | 'translate';
+  task: "transcribe" | "translate";
 }
 
 /**
@@ -120,14 +120,17 @@ export interface AsrPipelineLike {
 type DtypeConfig = Record<string, DataType>;
 
 interface CreatePipelineOptions {
-  device: 'webgpu';
+  device: "webgpu";
   dtype: DtypeConfig;
   progress_callback: ProgressCallback;
   revision: string;
 }
 
 /** Injectable pipeline factory — see this file's header comment for why. */
-export type CreateAsrPipeline = (modelId: string, options: CreatePipelineOptions) => Promise<AsrPipelineLike>;
+export type CreateAsrPipeline = (
+  modelId: string,
+  options: CreatePipelineOptions,
+) => Promise<AsrPipelineLike>;
 
 /**
  * Type-shim note: transformers.js'
@@ -143,13 +146,13 @@ function asAsrPipeline(instance: unknown): AsrPipelineLike {
 }
 
 const defaultCreatePipeline: CreateAsrPipeline = async (modelId, options) =>
-  asAsrPipeline(await pipeline('automatic-speech-recognition', modelId, options));
+  asAsrPipeline(await pipeline("automatic-speech-recognition", modelId, options));
 
 function assertSafeDecoderDtype(dtype: DtypeConfig): void {
   if (dtype.decoder_model_merged === BANNED_DECODER_DTYPE) {
     throw new Error(
       `WhisperEngine: decoder dtype '${BANNED_DECODER_DTYPE}' is banned on WebGPU ` +
-        '(produces garbage output, transformers.js issue #1317)',
+        "(produces garbage output, transformers.js issue #1317)",
     );
   }
 }
@@ -173,19 +176,24 @@ export class WhisperEngine implements TranscriptionEngine {
     // fp32 encoder has that). Pass a `.onnx` matcher so the aggregate actually
     // moves; the default matcher would keep the bar at 0 for the whole download.
     const reportProgress = createProgressAggregator(WHISPER_MODEL_FILE_COUNT, onProgress, (file) =>
-      file.endsWith('.onnx'),
+      file.endsWith(".onnx"),
     );
     const progress_callback: ProgressCallback = (info) => {
       // Narrow transformers.js' `ProgressInfo` union down to the per-file
       // shape `progress.ts` understands; other event kinds (e.g. 'ready',
       // 'initiate') carry no file/byte progress and are ignored here.
-      if ('file' in info && 'loaded' in info && 'total' in info) {
-        reportProgress({ status: info.status, file: info.file, loaded: info.loaded, total: info.total });
+      if ("file" in info && "loaded" in info && "total" in info) {
+        reportProgress({
+          status: info.status,
+          file: info.file,
+          loaded: info.loaded,
+          total: info.total,
+        });
       }
     };
 
     this.#asr = await this.#createPipeline(MODEL_ID, {
-      device: 'webgpu',
+      device: "webgpu",
       dtype: this.#dtype,
       progress_callback,
       revision: WHISPER_MODEL_REVISION,
@@ -193,15 +201,15 @@ export class WhisperEngine implements TranscriptionEngine {
   }
 
   async warmup(): Promise<void> {
-    const asr = this.#requirePipeline('warmup');
+    const asr = this.#requirePipeline("warmup");
     // Throwaway call purely to force WebGPU shader/kernel compilation now
     // (R20); the result is discarded.
     await asr(WARMUP_PCM, {
       chunk_length_s: this.#safeChunkLengthS(),
       stride_length_s: STRIDE_LENGTH_S,
       return_timestamps: true,
-      language: 'de',
-      task: 'transcribe',
+      language: "de",
+      task: "transcribe",
     });
   }
 
@@ -217,7 +225,7 @@ export class WhisperEngine implements TranscriptionEngine {
     // than pretending to support real interruption.
     if (opts?.signal?.aborted) return [];
 
-    const asr = this.#requirePipeline('transcribe');
+    const asr = this.#requirePipeline("transcribe");
 
     // Best-effort only (documented on `TranscribeOptions.onProgress`):
     // transformers.js' long-form transcription path is a single opaque
@@ -229,14 +237,14 @@ export class WhisperEngine implements TranscriptionEngine {
     // language detection" in modeling_whisper.js) — null falls back to the
     // <|en|> token, which on non-English audio effectively translates instead
     // of transcribing. Hence App.tsx defaults to 'de', not 'auto'.
-    const language = opts?.language ?? 'de';
+    const language = opts?.language ?? "de";
     opts?.onProgress?.(0);
     const out = await asr(pcm, {
       chunk_length_s: this.#safeChunkLengthS(),
       stride_length_s: STRIDE_LENGTH_S,
       return_timestamps: true,
-      language: language === 'auto' ? null : language,
-      task: opts?.task ?? 'transcribe',
+      language: language === "auto" ? null : language,
+      task: opts?.task ?? "transcribe",
     });
     opts?.onProgress?.(1);
 

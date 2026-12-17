@@ -1,17 +1,17 @@
-import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
-import { defineConfig, type Plugin } from 'vite';
-import react from '@vitejs/plugin-react';
-import { VitePWA, type VitePWAOptions } from 'vite-plugin-pwa';
-import { CSP_HEADER_STRING } from './src/trust/csp';
+import { execFileSync } from "node:child_process";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
+import { defineConfig, type Plugin } from "vite";
+import react from "@vitejs/plugin-react";
+import { VitePWA, type VitePWAOptions } from "vite-plugin-pwa";
+import { CSP_HEADER_STRING } from "./src/trust/csp";
 import {
   READER_PACKAGE,
   checkEmittedReaderChunk,
   checkReaderIsPrecached,
   checkReaderPackage,
   type ScannedFile,
-} from './src/trust/dependencyIntegrity';
+} from "./src/trust/dependencyIntegrity";
 
 /**
  * `vite-plugin-pwa` options, exported by name so tests can assert on the
@@ -61,18 +61,12 @@ import {
  * keeps that true across a dependency bump instead of merely asserting it.
  */
 export const pwaOptions: Partial<VitePWAOptions> = {
-  registerType: 'autoUpdate',
+  registerType: "autoUpdate",
   // public/manifest.webmanifest is hand-authored (installability, KTD8);
   // the plugin must not generate or inject a second one.
   manifest: false,
   workbox: {
-    globIgnores: [
-      '**/*.onnx',
-      '**/*.onnx_data',
-      '**/*.onnx.data',
-      '**/models/**',
-      '**/*.wasm',
-    ],
+    globIgnores: ["**/*.onnx", "**/*.onnx_data", "**/*.onnx.data", "**/models/**", "**/*.wasm"],
     runtimeCaching: [
       {
         // The onnxruntime-web WASM backend (see above). CacheFirst because the
@@ -84,10 +78,10 @@ export const pwaOptions: Partial<VitePWAOptions> = {
         // the `.wasm` suffix: the SW must never cache a cross-origin wasm —
         // defense-in-depth against any future third-party fetch slipping
         // through (see plan 006 F1/F3).
-        urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith('.wasm'),
-        handler: 'CacheFirst',
+        urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.endsWith(".wasm"),
+        handler: "CacheFirst",
         options: {
-          cacheName: 'onnx-runtime-wasm',
+          cacheName: "onnx-runtime-wasm",
           expiration: { maxEntries: 4 },
           cacheableResponse: { statuses: [0, 200] },
         },
@@ -106,11 +100,11 @@ export const pwaOptions: Partial<VitePWAOptions> = {
 // silently absent locally. `credentialless` costs nothing locally: a plain
 // `npm run dev`/`vite preview` origin has no cross-origin embeds to break.
 export const DEV_PARITY_HEADERS = {
-  'X-Content-Type-Options': 'nosniff',
-  'Referrer-Policy': 'no-referrer',
-  'Permissions-Policy': 'camera=(), geolocation=(), microphone=(self)',
-  'Cross-Origin-Opener-Policy': 'same-origin',
-  'Cross-Origin-Embedder-Policy': 'credentialless',
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Permissions-Policy": "camera=(), geolocation=(), microphone=(self)",
+  "Cross-Origin-Opener-Policy": "same-origin",
+  "Cross-Origin-Embedder-Policy": "credentialless",
 };
 
 /**
@@ -135,7 +129,7 @@ export const DEV_PARITY_HEADERS = {
  */
 export const PREVIEW_HEADERS = {
   ...DEV_PARITY_HEADERS,
-  'Content-Security-Policy': CSP_HEADER_STRING,
+  "Content-Security-Policy": CSP_HEADER_STRING,
 };
 
 /**
@@ -187,9 +181,9 @@ export function checkBuildOutput(files: readonly BuiltFile[]): BuildOutputReport
     if (file.bytes > CLOUDFLARE_PAGES_MAX_FILE_BYTES) {
       const over = file.bytes - CLOUDFLARE_PAGES_MAX_FILE_BYTES;
       problems.push(
-        `${file.path} is ${file.bytes.toLocaleString('en-US')} B — ` +
-          `${over.toLocaleString('en-US')} B over Cloudflare Pages' ` +
-          `${CLOUDFLARE_PAGES_MAX_FILE_BYTES.toLocaleString('en-US')} B per-file limit. ` +
+        `${file.path} is ${file.bytes.toLocaleString("en-US")} B — ` +
+          `${over.toLocaleString("en-US")} B over Cloudflare Pages' ` +
+          `${CLOUDFLARE_PAGES_MAX_FILE_BYTES.toLocaleString("en-US")} B per-file limit. ` +
           `Pages would reject the whole deploy.`,
       );
     }
@@ -199,14 +193,14 @@ export function checkBuildOutput(files: readonly BuiltFile[]): BuildOutputReport
   if (ortWasm.length !== 1) {
     problems.push(
       ortWasm.length === 0
-        ? 'no ort-wasm-simd-threaded*.wasm in the output — ONNX Runtime cannot start, ' +
-          'so transcription and the first offline reload are both broken.'
+        ? "no ort-wasm-simd-threaded*.wasm in the output — ONNX Runtime cannot start, " +
+            "so transcription and the first offline reload are both broken."
         : `${ortWasm.length} ORT WASM binaries in the output (${ortWasm
             .map((f) => f.path)
-            .join(', ')}) — expected exactly 1. Two runtimes means two \`env\` ` +
-          'singletons: the wasmPaths pin reaches only one of them, and the other ' +
-          'falls back to its jsdelivr default, which the CSP blocks in production. ' +
-          'Import `onnxruntime-web/webgpu` everywhere, never the bare entry.',
+            .join(", ")}) — expected exactly 1. Two runtimes means two \`env\` ` +
+            "singletons: the wasmPaths pin reaches only one of them, and the other " +
+            "falls back to its jsdelivr default, which the CSP blocks in production. " +
+            "Import `onnxruntime-web/webgpu` everywhere, never the bare entry.",
     );
   }
 
@@ -223,7 +217,7 @@ export function checkBuildOutput(files: readonly BuiltFile[]): BuildOutputReport
  * chunk it landed in. A thrown-error message rather than an identifier:
  * minification mangles names but keeps string literals.
  */
-const READER_CODE_MARKER = 'planeIndex out of range';
+const READER_CODE_MARKER = "planeIndex out of range";
 
 /**
  * Recursively walks `dir`, turning each file whose name passes `match` into
@@ -234,22 +228,31 @@ const READER_CODE_MARKER = 'planeIndex out of range';
  * into. Parameterizing both of those instead of the walk itself is what lets
  * all three keep their exact previous behaviour as thin one-liners.
  */
-function walk<T>(dir: string, root: string, match: (name: string) => boolean, toResult: (full: string, path: string) => T): T[] {
+function walk<T>(
+  dir: string,
+  root: string,
+  match: (name: string) => boolean,
+  toResult: (full: string, path: string) => T,
+): T[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = join(dir, entry.name);
     if (entry.isDirectory()) return walk(full, root, match, toResult);
     if (!entry.isFile() || !match(entry.name)) return [];
-    return [toResult(full, relative(root, full).split('\\').join('/'))];
+    return [toResult(full, relative(root, full).split("\\").join("/"))];
   });
 }
 
 /** Every text file under `dir`, recursively, with POSIX-relative paths. */
-function collectTextFiles(dir: string, root = dir, extensions = ['.js', '.mjs', '.cjs']): ScannedFile[] {
+function collectTextFiles(
+  dir: string,
+  root = dir,
+  extensions = [".js", ".mjs", ".cjs"],
+): ScannedFile[] {
   return walk(
     dir,
     root,
     (name) => extensions.some((ext) => name.endsWith(ext)),
-    (full, path) => ({ path, text: readFileSync(full, 'utf-8') }),
+    (full, path) => ({ path, text: readFileSync(full, "utf-8") }),
   );
 }
 
@@ -258,7 +261,7 @@ function collectBinaries(dir: string, root = dir): string[] {
   return walk(
     dir,
     root,
-    (name) => name.endsWith('.wasm'),
+    (name) => name.endsWith(".wasm"),
     (_full, path) => path,
   );
 }
@@ -274,27 +277,32 @@ export function checkReaderIntegrity(outDir: string, packageDir: string): string
 
   // The ESM under `dist/modules` is what the bundler consumes; `.d.ts` files
   // are types, never run, and their prose trips every substring rule.
-  const packageModules = resolve(packageDir, 'dist/modules');
+  const packageModules = resolve(packageDir, "dist/modules");
   problems.push(
     ...(existsSync(packageModules)
-      ? checkReaderPackage(collectTextFiles(packageModules, packageDir, ['.js', '.mjs', '.cjs']), collectBinaries(packageDir))
-      : [`${READER_PACKAGE} is not installed at ${packageDir} — the R12 scan cannot confirm anything.`]),
+      ? checkReaderPackage(
+          collectTextFiles(packageModules, packageDir, [".js", ".mjs", ".cjs"]),
+          collectBinaries(packageDir),
+        )
+      : [
+          `${READER_PACKAGE} is not installed at ${packageDir} — the R12 scan cannot confirm anything.`,
+        ]),
   );
 
-  const assetsDir = resolve(outDir, 'assets');
-  const chunks = existsSync(assetsDir) ? collectTextFiles(assetsDir, resolve(outDir), ['.js']) : [];
+  const assetsDir = resolve(outDir, "assets");
+  const chunks = existsSync(assetsDir) ? collectTextFiles(assetsDir, resolve(outDir), [".js"]) : [];
   const readerChunks = chunks.filter((chunk) => chunk.text.includes(READER_CODE_MARKER));
 
   if (readerChunks.length === 0) {
     problems.push(
       `No emitted chunk contains the reader (looked for ${JSON.stringify(READER_CODE_MARKER)}). ` +
-        'Either the reader stopped being bundled — in which case importing a file is broken — or the marker went stale.',
+        "Either the reader stopped being bundled — in which case importing a file is broken — or the marker went stale.",
     );
     return problems;
   }
 
-  const swPath = resolve(outDir, 'sw.js');
-  const serviceWorker = existsSync(swPath) ? readFileSync(swPath, 'utf-8') : '';
+  const swPath = resolve(outDir, "sw.js");
+  const serviceWorker = existsSync(swPath) ? readFileSync(swPath, "utf-8") : "";
   for (const chunk of readerChunks) {
     problems.push(...checkEmittedReaderChunk(chunk.path, chunk.text));
     problems.push(...checkReaderIsPrecached(serviceWorker, chunk.path));
@@ -319,28 +327,30 @@ function collectFiles(dir: string, root = dir): BuiltFile[] {
  * (and `enforce: 'post'`) so the PWA plugin's generated service worker is
  * already on disk and gets measured too.
  */
-function buildOutputGuard(outDir = 'dist'): Plugin {
+function buildOutputGuard(outDir = "dist"): Plugin {
   return {
-    name: 'localrec:build-output-guard',
-    apply: 'build',
-    enforce: 'post',
+    name: "localrec:build-output-guard",
+    apply: "build",
+    enforce: "post",
     closeBundle() {
       const { problems, largest } = checkBuildOutput(collectFiles(resolve(outDir)));
       // R11/R12: the reader ships as ordinary JavaScript in the precached
       // shell, with no binary and no network call. Enforced here, against the
       // artifact, so a version bump cannot quietly break the offline promise.
-      problems.push(...checkReaderIntegrity(resolve(outDir), resolve('node_modules', READER_PACKAGE)));
+      problems.push(
+        ...checkReaderIntegrity(resolve(outDir), resolve("node_modules", READER_PACKAGE)),
+      );
 
       if (problems.length > 0) {
         throw new Error(
-          `Build output is not publishable:\n${problems.map((p) => `  - ${p}`).join('\n')}`,
+          `Build output is not publishable:\n${problems.map((p) => `  - ${p}`).join("\n")}`,
         );
       }
 
       if (largest) {
         const pct = ((largest.bytes / CLOUDFLARE_PAGES_MAX_FILE_BYTES) * 100).toFixed(1);
         console.log(
-          `\nlargest file: ${largest.path} — ${largest.bytes.toLocaleString('en-US')} B ` +
+          `\nlargest file: ${largest.path} — ${largest.bytes.toLocaleString("en-US")} B ` +
             `(${pct} % of Cloudflare's per-file limit)`,
         );
       }
@@ -383,7 +393,7 @@ export function computeBuildStamp(
     try {
       sha = gitShortSha();
     } catch {
-      sha = 'unknown';
+      sha = "unknown";
     }
   }
   const date = now().toISOString().slice(0, 10);
@@ -392,7 +402,7 @@ export function computeBuildStamp(
 
 /** The real `git rev-parse --short HEAD` lookup — kept apart from `computeBuildStamp` so that function stays pure and testable. */
 function readGitShortSha(): string {
-  return execFileSync('git', ['rev-parse', '--short', 'HEAD'], { encoding: 'utf-8' }).trim();
+  return execFileSync("git", ["rev-parse", "--short", "HEAD"], { encoding: "utf-8" }).trim();
 }
 
 /**
@@ -404,16 +414,12 @@ function readGitShortSha(): string {
  */
 export default defineConfig(({ command }) => ({
   // Cloudflare Pages serves the app from the domain root (KTD12).
-  base: '/',
-  plugins: [
-    react(),
-    VitePWA(pwaOptions),
-    buildOutputGuard(),
-  ],
+  base: "/",
+  plugins: [react(), VitePWA(pwaOptions), buildOutputGuard()],
   server: { headers: DEV_PARITY_HEADERS },
   preview: { headers: PREVIEW_HEADERS },
   define:
-    command === 'build'
+    command === "build"
       ? {
           __LOCALREC_BUILD__: JSON.stringify(computeBuildStamp(process.env, readGitShortSha)),
         }

@@ -13,9 +13,9 @@
  * no whole-recording entry point — a whole file is simply a run with one
  * range, which is what keeps the two from drifting.
  */
-import { clusterWithDurationGuard, type ClusterOptions } from './clustering';
-import type { DiarizationEngine } from './DiarizationEngine';
-import type { SpeakerTimeline, SpeakerTurn } from './types';
+import { clusterWithDurationGuard, type ClusterOptions } from "./clustering";
+import type { DiarizationEngine } from "./DiarizationEngine";
+import type { SpeakerTimeline, SpeakerTurn } from "./types";
 
 /** 16 kHz — the rate `audio/pcmRangeSource.ts` resamples every range to and the diarization models expect. */
 export const DIARIZATION_SAMPLE_RATE = 16000;
@@ -53,7 +53,12 @@ export const DEFAULT_EMBED_BATCH_SIZE = 16;
 export const DEFAULT_MIN_SPEAKER_SHARE = 0.1;
 
 /** Slices the PCM for a `[startMs, endMs)` region, clamped to the buffer bounds. */
-function sliceByMs(pcm: Float32Array, startMs: number, endMs: number, sampleRate: number): Float32Array {
+function sliceByMs(
+  pcm: Float32Array,
+  startMs: number,
+  endMs: number,
+  sampleRate: number,
+): Float32Array {
   const from = Math.max(0, Math.round((startMs / 1000) * sampleRate));
   const to = Math.min(pcm.length, Math.round((endMs / 1000) * sampleRate));
   return pcm.subarray(from, Math.max(from, to));
@@ -158,11 +163,16 @@ export function createRangedDiarizer(
       // signal gates on.
       const order = segments
         .map((_, i) => i)
-        .sort((a, b) => segments[a].endMs - segments[a].startMs - (segments[b].endMs - segments[b].startMs));
+        .sort(
+          (a, b) =>
+            segments[a].endMs - segments[a].startMs - (segments[b].endMs - segments[b].startMs),
+        );
       const embeddings = new Array<Float32Array>(segments.length);
       for (let start = 0; start < order.length; start += batchSize) {
         const chunk = order.slice(start, start + batchSize);
-        const slices = chunk.map((i) => sliceByMs(pcm, segments[i].startMs, segments[i].endMs, sampleRate));
+        const slices = chunk.map((i) =>
+          sliceByMs(pcm, segments[i].startMs, segments[i].endMs, sampleRate),
+        );
         const embs = await engine.embedBatch(slices);
         chunk.forEach((i, k) => (embeddings[i] = embs[k]));
       }
@@ -194,7 +204,8 @@ export function createRangedDiarizer(
         inTimeOrder.map((s) => s.endMs - s.startMs),
         {
           clustering: finishOptions.clustering,
-          minReliableDurationMs: finishOptions.minReliableDurationMs ?? DEFAULT_MIN_RELIABLE_DURATION_MS,
+          minReliableDurationMs:
+            finishOptions.minReliableDurationMs ?? DEFAULT_MIN_RELIABLE_DURATION_MS,
           minSpeakerShare: finishOptions.minSpeakerShare ?? DEFAULT_MIN_SPEAKER_SHARE,
           knownSpeakerCount: finishOptions.knownSpeakerCount,
           // One line in the worker console per run. A wrong speaker count is only
@@ -205,9 +216,10 @@ export function createRangedDiarizer(
           // also the number R21's headroom is judged against, so it is recorded
           // here rather than estimated afterwards.
           onDiagnostics: (info) => {
-            const secs = (list: readonly number[]) => list.map((ms) => (ms / 1000).toFixed(1)).join(', ');
+            const secs = (list: readonly number[]) =>
+              list.map((ms) => (ms / 1000).toFixed(1)).join(", ");
             console.info(
-              `[diarize] segments=${info.segments} reliable=${info.reliable} known=${finishOptions.knownSpeakerCount ?? 'auto'} ` +
+              `[diarize] segments=${info.segments} reliable=${info.reliable} known=${finishOptions.knownSpeakerCount ?? "auto"} ` +
                 `phase1=[${secs(info.phase1DurationsMs)}]s → speakers=[${secs(info.keptDurationsMs)}]s`,
             );
           },

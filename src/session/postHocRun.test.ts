@@ -4,17 +4,17 @@
  * loop's contract — one pass, one lifecycle, honest progress, and a teardown
  * that survives any failure.
  */
-import { describe, expect, it, vi } from 'vitest';
-import { postHocRun } from './postHocRun';
-import type { ImportPhase, ImportPipelineCoordinator } from './importPipeline';
-import { PcmRangeReadError, type PcmRange, type PcmRangeSource } from '../audio/pcmRangeSource';
-import type { FinalSegment } from './recordingCoordinator';
-import type { TranscriptSegment } from '../worker/model/transcriptionEngine';
+import { describe, expect, it, vi } from "vitest";
+import { postHocRun } from "./postHocRun";
+import type { ImportPhase, ImportPipelineCoordinator } from "./importPipeline";
+import { PcmRangeReadError, type PcmRange, type PcmRangeSource } from "../audio/pcmRangeSource";
+import type { FinalSegment } from "./recordingCoordinator";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 
 const RATE = 16_000;
-const FILE = new Blob(['x']);
+const FILE = new Blob(["x"]);
 
-type Event = 'open' | 'coordinator:start' | `range:${number}` | 'coordinator:stop' | 'dispose';
+type Event = "open" | "coordinator:start" | `range:${number}` | "coordinator:stop" | "dispose";
 
 function fakeSource(events: Event[], rangeCount: number, opts: { failAt?: number } = {}) {
   const pulls: number[] = [];
@@ -26,41 +26,59 @@ function fakeSource(events: Event[], rangeCount: number, opts: { failAt?: number
         if (opts.failAt === index) throw new Error(`range ${index} could not be read`);
         pulls.push(index);
         events.push(`range:${index}`);
-        yield { index, startMs: index * 10_000, endMs: (index + 1) * 10_000, pcm: new Float32Array(10 * RATE) };
+        yield {
+          index,
+          startMs: index * 10_000,
+          endMs: (index + 1) * 10_000,
+          pcm: new Float32Array(10 * RATE),
+        };
       }
     },
     dispose: vi.fn(async () => {
-      events.push('dispose');
+      events.push("dispose");
     }),
   };
   return { source, pulls };
 }
 
-function fakeCoordinator(events: Event[], opts: { failStart?: Error } = {}): ImportPipelineCoordinator {
+function fakeCoordinator(
+  events: Event[],
+  opts: { failStart?: Error } = {},
+): ImportPipelineCoordinator {
   return {
     start: vi.fn(async () => {
-      events.push('coordinator:start');
+      events.push("coordinator:start");
       if (opts.failStart) throw opts.failStart;
     }),
     handleFinal: vi.fn(async () => {}),
     stop: vi.fn(async () => {
-      events.push('coordinator:stop');
+      events.push("coordinator:stop");
     }),
   };
 }
 
 interface DepsExtra {
   transcribeFile?: (pcm: Float32Array) => Promise<TranscriptSegment[]>;
-  openSource?: (blob: Blob, hooks: { onScanProgress: (fraction: number) => void }) => Promise<PcmRangeSource>;
+  openSource?: (
+    blob: Blob,
+    hooks: { onScanProgress: (fraction: number) => void },
+  ) => Promise<PcmRangeSource>;
 }
 
-function deps(events: Event[], source: PcmRangeSource, coordinator: ImportPipelineCoordinator, extra: DepsExtra = {}) {
-  const transcribeFile = vi.fn(extra.transcribeFile ?? (async (): Promise<TranscriptSegment[]> => []));
+function deps(
+  events: Event[],
+  source: PcmRangeSource,
+  coordinator: ImportPipelineCoordinator,
+  extra: DepsExtra = {},
+) {
+  const transcribeFile = vi.fn(
+    extra.transcribeFile ?? (async (): Promise<TranscriptSegment[]> => []),
+  );
   return {
     openSource: vi.fn(
       extra.openSource ??
         (async () => {
-          events.push('open');
+          events.push("open");
           return source;
         }),
     ),
@@ -69,31 +87,34 @@ function deps(events: Event[], source: PcmRangeSource, coordinator: ImportPipeli
   };
 }
 
-describe('postHocRun: one pass, one lifecycle', () => {
-  it('opens the file, starts the coordinator once, walks every range once, then stops and disposes', async () => {
+describe("postHocRun: one pass, one lifecycle", () => {
+  it("opens the file, starts the coordinator once, walks every range once, then stops and disposes", async () => {
     const events: Event[] = [];
     const { source, pulls } = fakeSource(events, 3);
     const coordinator = fakeCoordinator(events);
     const phases: ImportPhase[] = [];
 
-    await postHocRun(FILE, { ...deps(events, source, coordinator), onPhase: (p) => phases.push(p) });
+    await postHocRun(FILE, {
+      ...deps(events, source, coordinator),
+      onPhase: (p) => phases.push(p),
+    });
 
-    expect(phases).toEqual(['decoding', 'transcribing']);
+    expect(phases).toEqual(["decoding", "transcribing"]);
     expect(events).toEqual([
-      'open',
-      'coordinator:start',
-      'range:0',
-      'range:1',
-      'range:2',
-      'coordinator:stop',
-      'dispose',
+      "open",
+      "coordinator:start",
+      "range:0",
+      "range:1",
+      "range:2",
+      "coordinator:stop",
+      "dispose",
     ]);
     expect(pulls).toEqual([0, 1, 2]);
     expect(coordinator.start).toHaveBeenCalledTimes(1);
     expect(coordinator.stop).toHaveBeenCalledTimes(1);
   });
 
-  it('pulls each range exactly once, not twice', async () => {
+  it("pulls each range exactly once, not twice", async () => {
     const events: Event[] = [];
     const { source, pulls } = fakeSource(events, 5);
     const coordinator = fakeCoordinator(events);
@@ -104,7 +125,7 @@ describe('postHocRun: one pass, one lifecycle', () => {
     expect(new Set(pulls).size).toBe(pulls.length);
   });
 
-  it('reports how many ranges the recording was read as', async () => {
+  it("reports how many ranges the recording was read as", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 3);
     const coordinator = fakeCoordinator(events);
@@ -115,7 +136,7 @@ describe('postHocRun: one pass, one lifecycle', () => {
     expect(result.timeline).toBeNull();
   });
 
-  it('writes every transcribed segment through the coordinator, in time order', async () => {
+  it("writes every transcribed segment through the coordinator, in time order", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 3);
     const coordinator = fakeCoordinator(events);
@@ -123,7 +144,9 @@ describe('postHocRun: one pass, one lifecycle', () => {
 
     await postHocRun(FILE, {
       ...deps(events, source, coordinator, {
-        transcribeFile: async (): Promise<TranscriptSegment[]> => [{ text: 'said', startMs: 0, endMs: 1000 }],
+        transcribeFile: async (): Promise<TranscriptSegment[]> => [
+          { text: "said", startMs: 0, endMs: 1000 },
+        ],
       }),
       onSegment: (segment: FinalSegment) => seen.push(segment),
     });
@@ -146,8 +169,8 @@ describe('postHocRun: one pass, one lifecycle', () => {
  * end, specifically so Block B's early `break` (see the loop below, fired
  * when neither consumer is left) cannot skip it.
  */
-describe('postHocRun: Block C — flushes the last range’s withheld segment', () => {
-  it('flushes a segment withheld by the final range once the range loop has run its course', async () => {
+describe("postHocRun: Block C — flushes the last range’s withheld segment", () => {
+  it("flushes a segment withheld by the final range once the range loop has run its course", async () => {
     const events: Event[] = [];
     const coordinator = fakeCoordinator(events);
     const seen: FinalSegment[] = [];
@@ -163,7 +186,9 @@ describe('postHocRun: Block C — flushes the last range’s withheld segment', 
     // exactly the shape the defer window withholds, since a next range's 2 s
     // lead-in could in principle still recover it whole.
     const transcribeFile = vi.fn(
-      async (): Promise<TranscriptSegment[]> => [{ text: 'cut off at the very end', startMs: 9000, endMs: 10_000 }],
+      async (): Promise<TranscriptSegment[]> => [
+        { text: "cut off at the very end", startMs: 9000, endMs: 10_000 },
+      ],
     );
 
     await postHocRun(FILE, {
@@ -174,7 +199,7 @@ describe('postHocRun: Block C — flushes the last range’s withheld segment', 
 
     // Had `flush()` not run, this segment would still be sitting in the
     // transcriber's `pending` and never reach the transcript at all.
-    expect(seen).toEqual([{ text: 'cut off at the very end', startMs: 9000, endMs: 10_000 }]);
+    expect(seen).toEqual([{ text: "cut off at the very end", startMs: 9000, endMs: 10_000 }]);
     expect(coordinator.handleFinal).toHaveBeenCalledWith(seen[0]);
   });
 
@@ -188,13 +213,13 @@ describe('postHocRun: Block C — flushes the last range’s withheld segment', 
    * `transcriber?.flush()` call is exercised (as a no-op) on exactly the path
    * that breaks.
    */
-  it('does not error calling flush on a speakers-only pass that breaks out of the loop early', async () => {
+  it("does not error calling flush on a speakers-only pass that breaks out of the loop early", async () => {
     const events: Event[] = [];
     const { source, pulls } = fakeSource(events, 5);
     const consumer = {
       begin: vi.fn(async () => {}),
       segmentAndEmbedRange: vi.fn(async () => {
-        throw new Error('embedder session died');
+        throw new Error("embedder session died");
       }),
       finish: vi.fn(async () => []),
     };
@@ -202,7 +227,7 @@ describe('postHocRun: Block C — flushes the last range’s withheld segment', 
     await expect(
       postHocRun(FILE, {
         openSource: vi.fn(async () => {
-          events.push('open');
+          events.push("open");
           return source;
         }),
         diarization: consumer,
@@ -220,7 +245,7 @@ describe('postHocRun: Block C — flushes the last range’s withheld segment', 
  * blob and the speaker path decoded the same blob again, because
  * `runDiarization` received the `Blob` rather than the PCM.
  */
-describe('postHocRun: one pass, both consumers', () => {
+describe("postHocRun: one pass, both consumers", () => {
   function fakeDiarization(timeline = [{ startMs: 0, endMs: 1000, speaker: 0 }]) {
     const received: { length: number; startMs: number }[] = [];
     let begun = 0;
@@ -236,13 +261,16 @@ describe('postHocRun: one pass, both consumers', () => {
     return { consumer, received, begun: () => begun };
   }
 
-  it('feeds every range to both consumers, in order, and clusters once at the end', async () => {
+  it("feeds every range to both consumers, in order, and clusters once at the end", async () => {
     const events: Event[] = [];
     const { source, pulls } = fakeSource(events, 3);
     const coordinator = fakeCoordinator(events);
     const { consumer, received } = fakeDiarization();
 
-    const result = await postHocRun(FILE, { ...deps(events, source, coordinator), diarization: consumer });
+    const result = await postHocRun(FILE, {
+      ...deps(events, source, coordinator),
+      diarization: consumer,
+    });
 
     // Each range pulled ONCE, not once per consumer.
     expect(pulls).toEqual([0, 1, 2]);
@@ -257,7 +285,7 @@ describe('postHocRun: one pass, both consumers', () => {
    * would leave the other a zero-length `Float32Array` — an empty transcript or
    * an empty timeline, with nothing thrown at all. This fake transfers for real.
    */
-  it('gives the second consumer PCM the first one cannot detach', async () => {
+  it("gives the second consumer PCM the first one cannot detach", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 3);
     const coordinator = fakeCoordinator(events);
@@ -279,14 +307,14 @@ describe('postHocRun: one pass, both consumers', () => {
     expect(received.map((r) => r.length)).toEqual([10 * RATE, 10 * RATE, 10 * RATE]);
   });
 
-  it('runs a speakers-only pass without reopening the transcript session (the meeting’s second pass)', async () => {
+  it("runs a speakers-only pass without reopening the transcript session (the meeting’s second pass)", async () => {
     const events: Event[] = [];
     const { source, pulls } = fakeSource(events, 2);
     const { consumer, received } = fakeDiarization();
 
     const result = await postHocRun(FILE, {
       openSource: vi.fn(async () => {
-        events.push('open');
+        events.push("open");
         return source;
       }),
       diarization: consumer,
@@ -297,10 +325,10 @@ describe('postHocRun: one pass, both consumers', () => {
     expect(result.timeline).not.toBeNull();
     // No coordinator at all: a second pass must not rewrite .txt/.srt or open a
     // second session for a recording that already has one.
-    expect(events).toEqual(['open', 'range:0', 'range:1', 'dispose']);
+    expect(events).toEqual(["open", "range:0", "range:1", "dispose"]);
   });
 
-  it('does not cluster when no speaker consumer took part', async () => {
+  it("does not cluster when no speaker consumer took part", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 2);
     const coordinator = fakeCoordinator(events);
@@ -316,12 +344,12 @@ describe('postHocRun: one pass, both consumers', () => {
    * the import-failed branch and discarded a transcript that had already been
    * written to disk and drawn on screen.
    */
-  it('keeps transcribing — and keeps the transcript — when the speaker consumer dies mid-run', async () => {
+  it("keeps transcribing — and keeps the transcript — when the speaker consumer dies mid-run", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 3);
     const coordinator = fakeCoordinator(events);
     const { consumer } = fakeDiarization();
-    const boom = new Error('embedder session died');
+    const boom = new Error("embedder session died");
     consumer.segmentAndEmbedRange = vi.fn(async () => {
       throw boom;
     });
@@ -351,18 +379,18 @@ describe('postHocRun: one pass, both consumers', () => {
    * for a result nobody reads, with the decode time indistinguishable from
    * outside from "the run is still working".
    */
-  it('stops pulling ranges once the only consumer has failed, on a speakers-only pass', async () => {
+  it("stops pulling ranges once the only consumer has failed, on a speakers-only pass", async () => {
     const events: Event[] = [];
     const { source, pulls } = fakeSource(events, 5);
     const { consumer } = fakeDiarization();
-    const boom = new Error('embedder session died');
+    const boom = new Error("embedder session died");
     consumer.segmentAndEmbedRange = vi.fn(async () => {
       throw boom;
     });
 
     const result = await postHocRun(FILE, {
       openSource: vi.fn(async () => {
-        events.push('open');
+        events.push("open");
         return source;
       }),
       diarization: consumer,
@@ -379,12 +407,12 @@ describe('postHocRun: one pass, both consumers', () => {
     expect(source.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('contains a failing begin() the same way — the run is a transcription run that lost its speakers', async () => {
+  it("contains a failing begin() the same way — the run is a transcription run that lost its speakers", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 2);
     const coordinator = fakeCoordinator(events);
     const { consumer } = fakeDiarization();
-    const boom = new Error('models unavailable offline');
+    const boom = new Error("models unavailable offline");
     consumer.begin = vi.fn(async () => {
       throw boom;
     });
@@ -397,17 +425,20 @@ describe('postHocRun: one pass, both consumers', () => {
     expect(result.diarizationError).toBe(boom);
   });
 
-  it('contains a failing finish() too — every range embedded, only the clustering died', async () => {
+  it("contains a failing finish() too — every range embedded, only the clustering died", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 2);
     const coordinator = fakeCoordinator(events);
     const { consumer } = fakeDiarization();
-    const boom = new Error('clustering ran out of memory');
+    const boom = new Error("clustering ran out of memory");
     consumer.finish = vi.fn(async () => {
       throw boom;
     });
 
-    const result = await postHocRun(FILE, { ...deps(events, source, coordinator), diarization: consumer });
+    const result = await postHocRun(FILE, {
+      ...deps(events, source, coordinator),
+      diarization: consumer,
+    });
 
     expect(consumer.segmentAndEmbedRange).toHaveBeenCalledTimes(2);
     expect(result.timeline).toBeNull();
@@ -422,7 +453,7 @@ describe('postHocRun: one pass, both consumers', () => {
    * The counting half is what makes "minutes of this recording decoded to
    * nothing" visible at all.
    */
-  it('skips the speaker consumer for empty ranges, counts them, and never reuses one empty buffer', async () => {
+  it("skips the speaker consumer for empty ranges, counts them, and never reuses one empty buffer", async () => {
     const { consumer, received } = fakeDiarization();
     const buffers: ArrayBufferLike[] = [];
     const source: PcmRangeSource = {
@@ -452,7 +483,7 @@ describe('postHocRun: one pass, both consumers', () => {
     expect(buffers[0]).not.toBe(buffers[1]);
   });
 
-  it('still shows the transcriber an empty range, so the next range does not splice across the gap', async () => {
+  it("still shows the transcriber an empty range, so the next range does not splice across the gap", async () => {
     const events: Event[] = [];
     const coordinator = fakeCoordinator(events);
     const seen: number[] = [];
@@ -491,7 +522,7 @@ describe('postHocRun: one pass, both consumers', () => {
    * screen at once, so the gap survives into the exported file rather than
    * living only in a status line the user can dismiss.
    */
-  it('writes a gap marker for a failed range and keeps transcribing the rest', async () => {
+  it("writes a gap marker for a failed range and keeps transcribing the rest", async () => {
     const events: Event[] = [];
     const coordinator = fakeCoordinator(events);
     const seen: FinalSegment[] = [];
@@ -505,7 +536,7 @@ describe('postHocRun: one pass, both consumers', () => {
           startMs: 10_000,
           endMs: 20_000,
           pcm: new Float32Array(0),
-          error: new PcmRangeReadError(1, 10, 20, new Error('disk read failed')),
+          error: new PcmRangeReadError(1, 10, 20, new Error("disk read failed")),
         };
         yield { index: 2, startMs: 20_000, endMs: 30_000, pcm: new Float32Array(10 * RATE) };
       },
@@ -527,7 +558,7 @@ describe('postHocRun: one pass, both consumers', () => {
     expect(seen).toHaveLength(1);
     expect(seen[0].startMs).toBe(10_000);
     expect(seen[0].endMs).toBe(20_000);
-    expect(seen[0].text).toContain('nicht gelesen werden');
+    expect(seen[0].text).toContain("nicht gelesen werden");
     expect(coordinator.handleFinal).toHaveBeenCalledWith(seen[0]);
     // A failed range is not an "empty" one: they are different facts and the
     // caller words them differently.
@@ -540,8 +571,14 @@ describe('postHocRun: one pass, both consumers', () => {
     const coordinator = fakeCoordinator(events);
     const { consumer } = fakeDiarization();
 
-    const withSpeakers = await postHocRun(FILE, { ...deps(events, source, coordinator), diarization: consumer });
-    const without = await postHocRun(FILE, deps(events, fakeSource(events, 2).source, fakeCoordinator(events)));
+    const withSpeakers = await postHocRun(FILE, {
+      ...deps(events, source, coordinator),
+      diarization: consumer,
+    });
+    const without = await postHocRun(
+      FILE,
+      deps(events, fakeSource(events, 2).source, fakeCoordinator(events)),
+    );
 
     expect(withSpeakers.diarizationError).toBeUndefined();
     expect(without.diarizationError).toBeUndefined();
@@ -559,22 +596,24 @@ describe('postHocRun: one pass, both consumers', () => {
  * write and this file's failed-range marker) must do the same, or a single
  * refused write would abort a multi-hour import wherever it happened to land.
  */
-describe('postHocRun: a refused write does not end the run', () => {
-  it('keeps transcribing every remaining range when handleFinal rejects for one segment', async () => {
+describe("postHocRun: a refused write does not end the run", () => {
+  it("keeps transcribing every remaining range when handleFinal rejects for one segment", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 3);
     const coordinator = fakeCoordinator(events);
-    const boom = new Error('QuotaExceededError');
+    const boom = new Error("QuotaExceededError");
     let calls = 0;
     coordinator.handleFinal = vi.fn(async () => {
       calls += 1;
       if (calls === 1) throw boom;
     });
     const transcribeFile = vi.fn(
-      async (): Promise<TranscriptSegment[]> => [{ text: 'said', startMs: 0, endMs: 1000 }],
+      async (): Promise<TranscriptSegment[]> => [{ text: "said", startMs: 0, endMs: 1000 }],
     );
 
-    const result = await postHocRun(FILE, { ...deps(events, source, coordinator, { transcribeFile }) });
+    const result = await postHocRun(FILE, {
+      ...deps(events, source, coordinator, { transcribeFile }),
+    });
 
     // The rejected write did not stop the run: every range was still
     // transcribed and handed to the coordinator.
@@ -583,12 +622,12 @@ describe('postHocRun: a refused write does not end the run', () => {
     expect(result.rangeCount).toBe(3);
   });
 
-  it('keeps going past a refused write for a failed-range gap marker', async () => {
+  it("keeps going past a refused write for a failed-range gap marker", async () => {
     const events: Event[] = [];
     const coordinator = fakeCoordinator(events);
-    const boom = new Error('QuotaExceededError');
+    const boom = new Error("QuotaExceededError");
     coordinator.handleFinal = vi.fn(async (segment: FinalSegment) => {
-      if (segment.text.includes('nicht gelesen werden')) throw boom;
+      if (segment.text.includes("nicht gelesen werden")) throw boom;
     });
     const source: PcmRangeSource = {
       durationMs: 30_000,
@@ -600,7 +639,7 @@ describe('postHocRun: a refused write does not end the run', () => {
           startMs: 10_000,
           endMs: 20_000,
           pcm: new Float32Array(0),
-          error: new PcmRangeReadError(1, 10, 20, new Error('disk read failed')),
+          error: new PcmRangeReadError(1, 10, 20, new Error("disk read failed")),
         };
         yield { index: 2, startMs: 20_000, endMs: 30_000, pcm: new Float32Array(10 * RATE) };
       },
@@ -619,8 +658,8 @@ describe('postHocRun: a refused write does not end the run', () => {
   });
 });
 
-describe('postHocRun: progress', () => {
-  it('sweeps 0..1 across the ranges, monotonically, ending at 1 exactly once', async () => {
+describe("postHocRun: progress", () => {
+  it("sweeps 0..1 across the ranges, monotonically, ending at 1 exactly once", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 4);
     const coordinator = fakeCoordinator(events);
@@ -649,7 +688,7 @@ describe('postHocRun: progress', () => {
     expect(transcribing.filter((f) => f === 1)).toHaveLength(1);
   });
 
-  it('reports the duration scan while the file is being opened', async () => {
+  it("reports the duration scan while the file is being opened", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 1);
     const coordinator = fakeCoordinator(events);
@@ -658,7 +697,7 @@ describe('postHocRun: progress', () => {
     await postHocRun(FILE, {
       ...deps(events, source, coordinator, {
         openSource: async (_blob: Blob, hooks: { onScanProgress: (f: number) => void }) => {
-          events.push('open');
+          events.push("open");
           hooks.onScanProgress(0.25);
           hooks.onScanProgress(0.75);
           return source;
@@ -672,24 +711,24 @@ describe('postHocRun: progress', () => {
   });
 });
 
-describe('postHocRun: teardown survives every failure', () => {
-  it('stops the coordinator and disposes the reader when a range dies mid-run', async () => {
+describe("postHocRun: teardown survives every failure", () => {
+  it("stops the coordinator and disposes the reader when a range dies mid-run", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 5, { failAt: 3 });
     const coordinator = fakeCoordinator(events);
 
-    await expect(postHocRun(FILE, deps(events, source, coordinator))).rejects.toThrow('range 3');
+    await expect(postHocRun(FILE, deps(events, source, coordinator))).rejects.toThrow("range 3");
 
     expect(coordinator.stop).toHaveBeenCalledTimes(1);
     expect(source.dispose).toHaveBeenCalledTimes(1);
-    expect(events.slice(-2)).toEqual(['coordinator:stop', 'dispose']);
+    expect(events.slice(-2)).toEqual(["coordinator:stop", "dispose"]);
   });
 
-  it('never opens the coordinator when the file cannot be opened, but still stops it once', async () => {
+  it("never opens the coordinator when the file cannot be opened, but still stops it once", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 1);
     const coordinator = fakeCoordinator(events);
-    const openError = new Error('AUDIO_DECODE_REJECTED: ac-3');
+    const openError = new Error("AUDIO_DECODE_REJECTED: ac-3");
 
     await expect(
       postHocRun(FILE, {
@@ -706,10 +745,10 @@ describe('postHocRun: teardown survives every failure', () => {
     expect(source.dispose).not.toHaveBeenCalled();
   });
 
-  it('disposes the reader even when stopping the coordinator throws', async () => {
+  it("disposes the reader even when stopping the coordinator throws", async () => {
     const events: Event[] = [];
     const { source } = fakeSource(events, 2);
-    const stopError = new Error('sink close failed');
+    const stopError = new Error("sink close failed");
     const coordinator = fakeCoordinator(events);
     coordinator.stop = vi.fn(async () => {
       throw stopError;
@@ -720,10 +759,10 @@ describe('postHocRun: teardown survives every failure', () => {
     expect(source.dispose).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects with the coordinator.start() failure and never transcribes', async () => {
+  it("rejects with the coordinator.start() failure and never transcribes", async () => {
     const events: Event[] = [];
     const { source, pulls } = fakeSource(events, 3);
-    const startError = new Error('folder picker cancelled');
+    const startError = new Error("folder picker cancelled");
     const coordinator = fakeCoordinator(events, { failStart: startError });
     const runDeps = deps(events, source, coordinator);
 

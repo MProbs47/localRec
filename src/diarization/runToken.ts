@@ -26,7 +26,7 @@ export function createRunTokenGate(): RunTokenGate {
   // one worker, and a counter makes a mismatch message say which run was stale
   // and how far behind it was.
   let sequence = 0;
-  let current: DiarizationRunToken = 'run-0';
+  let current: DiarizationRunToken = "run-0";
 
   return {
     next() {
@@ -38,7 +38,7 @@ export function createRunTokenGate(): RunTokenGate {
       if (token === current) return;
       throw new Error(
         `diarization.${call} was called for ${token}, but the worker is on ${current} — ` +
-          'two ranged runs overlapped. The stale run is refused rather than mixed into the current one.',
+          "two ranged runs overlapped. The stale run is refused rather than mixed into the current one.",
       );
     },
     current() {

@@ -4,7 +4,7 @@
 // `MediaStreamLike`, `MediaStreamTrackLike`), so the track-cleanup/error-
 // classification logic under test runs for real against these fakes. A real
 // screen-picker prompt stays the plan's documented manual milestone (U5).
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
   canCaptureSystemAudio,
   captureSystemAudio,
@@ -13,7 +13,7 @@ import {
   type MediaStreamLike,
   type MediaStreamTrackLike,
   type SystemAudioDeps,
-} from './systemAudio';
+} from "./systemAudio";
 
 class FakeTrack implements MediaStreamTrackLike {
   stopped = false;
@@ -53,13 +53,13 @@ function depsWithStream(stream: FakeMediaStream): SystemAudioDeps {
   };
 }
 
-describe('captureSystemAudio (KTD-M1: request video+audio, discard video, keep audio-only stream)', () => {
+describe("captureSystemAudio (KTD-M1: request video+audio, discard video, keep audio-only stream)", () => {
   // Owner feedback (2026-07-27): every step the picker can skip is one the
   // user doesn't have to find. These hints are the only lever the platform
   // offers — the "Systemaudio freigeben" ("share system audio") checkbox itself is Chrome's alone
   // (see `DISPLAY_MEDIA_CONSTRAINTS`). Asserted here so a later edit can't
   // silently drop them back to a bare `{audio:true, video:true}`.
-  it('asks the picker to open on the screen pane, with system audio offered and this tab hidden', async () => {
+  it("asks the picker to open on the screen pane, with system audio offered and this tab hidden", async () => {
     const stream = new FakeMediaStream([new FakeTrack()], [new FakeTrack()]);
     const seen: DisplayMediaConstraintsLike[] = [];
 
@@ -75,15 +75,15 @@ describe('captureSystemAudio (KTD-M1: request video+audio, discard video, keep a
     expect(seen).toEqual([
       {
         audio: true,
-        video: { displaySurface: 'monitor' },
-        systemAudio: 'include',
-        selfBrowserSurface: 'exclude',
-        surfaceSwitching: 'exclude',
+        video: { displaySurface: "monitor" },
+        systemAudio: "include",
+        selfBrowserSurface: "exclude",
+        surfaceSwitching: "exclude",
       },
     ]);
   });
 
-  it('stops and removes the video track, keeping only the audio track', async () => {
+  it("stops and removes the video track, keeping only the audio track", async () => {
     const videoTrack = new FakeTrack();
     const audioTrack = new FakeTrack();
     const stream = new FakeMediaStream([videoTrack], [audioTrack]);
@@ -95,7 +95,7 @@ describe('captureSystemAudio (KTD-M1: request video+audio, discard video, keep a
     expect(result).toBe(stream as unknown as MediaStream);
   });
 
-  it('stops and removes every video track when there is more than one', async () => {
+  it("stops and removes every video track when there is more than one", async () => {
     const videoTracks = [new FakeTrack(), new FakeTrack()];
     const audioTrack = new FakeTrack();
     const stream = new FakeMediaStream(videoTracks, [audioTrack]);
@@ -111,15 +111,15 @@ describe('captureSystemAudio (KTD-M1: request video+audio, discard video, keep a
 
     const error = await captureSystemAudio(depsWithStream(stream)).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(SystemAudioError);
-    expect((error as SystemAudioError).reason).toBe('no-audio-track');
+    expect((error as SystemAudioError).reason).toBe("no-audio-track");
   });
 
-  it('signals user-cancel (NotAllowedError) as an aborted SystemAudioError, not a generic throw', async () => {
+  it("signals user-cancel (NotAllowedError) as an aborted SystemAudioError, not a generic throw", async () => {
     const deps: SystemAudioDeps = {
       mediaDevices: {
         getDisplayMedia: async () => {
-          const error = new Error('Permission denied');
-          error.name = 'NotAllowedError';
+          const error = new Error("Permission denied");
+          error.name = "NotAllowedError";
           throw error;
         },
       },
@@ -127,15 +127,15 @@ describe('captureSystemAudio (KTD-M1: request video+audio, discard video, keep a
 
     const error = await captureSystemAudio(deps).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(SystemAudioError);
-    expect((error as SystemAudioError).reason).toBe('aborted');
+    expect((error as SystemAudioError).reason).toBe("aborted");
   });
 
-  it('signals user-cancel (AbortError) as an aborted SystemAudioError', async () => {
+  it("signals user-cancel (AbortError) as an aborted SystemAudioError", async () => {
     const deps: SystemAudioDeps = {
       mediaDevices: {
         getDisplayMedia: async () => {
-          const error = new Error('The user aborted a request');
-          error.name = 'AbortError';
+          const error = new Error("The user aborted a request");
+          error.name = "AbortError";
           throw error;
         },
       },
@@ -143,38 +143,38 @@ describe('captureSystemAudio (KTD-M1: request video+audio, discard video, keep a
 
     const error = await captureSystemAudio(deps).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(SystemAudioError);
-    expect((error as SystemAudioError).reason).toBe('aborted');
+    expect((error as SystemAudioError).reason).toBe("aborted");
   });
 
   it('re-throws other errors distinguishably from "aborted"/"no-audio-track"', async () => {
     const deps: SystemAudioDeps = {
       mediaDevices: {
         getDisplayMedia: async () => {
-          throw new Error('NotFoundError: no display surfaces');
+          throw new Error("NotFoundError: no display surfaces");
         },
       },
     };
 
     const error = await captureSystemAudio(deps).catch((e: unknown) => e);
     if (error instanceof SystemAudioError) {
-      expect(error.reason).not.toBe('aborted');
-      expect(error.reason).not.toBe('no-audio-track');
+      expect(error.reason).not.toBe("aborted");
+      expect(error.reason).not.toBe("no-audio-track");
     } else {
       expect(error).toBeInstanceOf(Error);
     }
   });
 });
 
-describe('canCaptureSystemAudio (KTD-M3: feature detection, no UA sniffing)', () => {
-  it('returns false when mediaDevices.getDisplayMedia is absent', () => {
+describe("canCaptureSystemAudio (KTD-M3: feature detection, no UA sniffing)", () => {
+  it("returns false when mediaDevices.getDisplayMedia is absent", () => {
     expect(canCaptureSystemAudio({ navigator: { mediaDevices: {} } })).toBe(false);
   });
 
-  it('returns false when navigator.mediaDevices itself is absent', () => {
+  it("returns false when navigator.mediaDevices itself is absent", () => {
     expect(canCaptureSystemAudio({ navigator: {} })).toBe(false);
   });
 
-  it('returns true when getDisplayMedia is a function', () => {
+  it("returns true when getDisplayMedia is a function", () => {
     const stream = new FakeMediaStream([], []);
     expect(
       canCaptureSystemAudio({

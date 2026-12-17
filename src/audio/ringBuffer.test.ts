@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { RingBuffer } from './ringBuffer';
+import { describe, expect, it } from "vitest";
+import { RingBuffer } from "./ringBuffer";
 
-describe('RingBuffer (bounded model-input audio buffer, R14)', () => {
-  it('never exceeds its fixed capacity and overwrites the oldest samples once full', () => {
+describe("RingBuffer (bounded model-input audio buffer, R14)", () => {
+  it("never exceeds its fixed capacity and overwrites the oldest samples once full", () => {
     const buffer = new RingBuffer(3);
     buffer.write(new Float32Array([1, 2, 3, 4, 5]));
 
@@ -11,7 +11,7 @@ describe('RingBuffer (bounded model-input audio buffer, R14)', () => {
     expect(buffer.availableSamples).toBe(0);
   });
 
-  it('never grows internal size beyond capacity across many small writes', () => {
+  it("never grows internal size beyond capacity across many small writes", () => {
     const buffer = new RingBuffer(10);
     for (let i = 0; i < 50; i++) {
       buffer.write(new Float32Array([i]));
@@ -22,7 +22,7 @@ describe('RingBuffer (bounded model-input audio buffer, R14)', () => {
     expect(Array.from(buffer.readAvailable())).toEqual([40, 41, 42, 43, 44, 45, 46, 47, 48, 49]);
   });
 
-  it('a single write longer than capacity keeps only the trailing `capacity` samples', () => {
+  it("a single write longer than capacity keeps only the trailing `capacity` samples", () => {
     const buffer = new RingBuffer(4);
     buffer.write(new Float32Array([1, 2, 3, 4, 5, 6, 7]));
 
@@ -30,7 +30,7 @@ describe('RingBuffer (bounded model-input audio buffer, R14)', () => {
     expect(Array.from(buffer.read(4))).toEqual([4, 5, 6, 7]);
   });
 
-  it('returns fewer samples than requested (never throws) when not enough data is available', () => {
+  it("returns fewer samples than requested (never throws) when not enough data is available", () => {
     const buffer = new RingBuffer(8);
     buffer.write(new Float32Array([1, 2]));
 
@@ -39,7 +39,7 @@ describe('RingBuffer (bounded model-input audio buffer, R14)', () => {
     expect(buffer.availableSamples).toBe(0);
   });
 
-  it('delivers contiguous, correctly ordered samples across a write/read cycle that wraps the buffer', () => {
+  it("delivers contiguous, correctly ordered samples across a write/read cycle that wraps the buffer", () => {
     const buffer = new RingBuffer(4);
     buffer.write(new Float32Array([1, 2, 3]));
     expect(Array.from(buffer.read(2))).toEqual([1, 2]); // readIndex now at 2, one sample (3) left
@@ -52,7 +52,7 @@ describe('RingBuffer (bounded model-input audio buffer, R14)', () => {
     expect(Array.from(buffer.readAvailable())).toEqual([3, 4, 5, 6]);
   });
 
-  it('repeated wrap-spanning write/read cycles stay contiguous and in order (long-run soak)', () => {
+  it("repeated wrap-spanning write/read cycles stay contiguous and in order (long-run soak)", () => {
     // Capacity comfortably exceeds one round's write, and each round drains
     // exactly what it wrote (net-zero growth) — no overwrite ever happens
     // here, so this isolates the "does the wrap-around index math stay
@@ -83,7 +83,7 @@ describe('RingBuffer (bounded model-input audio buffer, R14)', () => {
     expect(consumed.at(-1)).toBe(59);
   });
 
-  it('rejects a non-positive or non-integer capacity', () => {
+  it("rejects a non-positive or non-integer capacity", () => {
     expect(() => new RingBuffer(0)).toThrow(RangeError);
     expect(() => new RingBuffer(-1)).toThrow(RangeError);
     expect(() => new RingBuffer(1.5)).toThrow(RangeError);

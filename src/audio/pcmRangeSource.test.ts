@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from "vitest";
 import {
   DEFAULT_RANGE_LENGTH_SEC,
   PcmRangeReadError,
@@ -8,7 +8,7 @@ import {
   TARGET_SAMPLE_RATE,
   type DecodedSampleLike,
   type PcmRange,
-} from './pcmRangeSource';
+} from "./pcmRangeSource";
 
 /**
  * A decoded packet the way the real reader hands one over, minus WebCodecs.
@@ -38,8 +38,9 @@ function packet(options: {
       return frames * 4;
     },
     copyTo(destination, copyOptions) {
-      if (destination.length < frames) throw new RangeError('Destination buffer is too small');
-      for (let i = 0; i < frames; i++) destination[i] = value(copyOptions.planeIndex, startFrame + i);
+      if (destination.length < frames) throw new RangeError("Destination buffer is too small");
+      for (let i = 0; i < frames; i++)
+        destination[i] = value(copyOptions.planeIndex, startFrame + i);
     },
     close() {
       this.closed += 1;
@@ -88,26 +89,26 @@ async function collect(source: AsyncIterable<PcmRange>): Promise<PcmRange[]> {
   return out;
 }
 
-describe('roundToSegmentationWindow', () => {
-  it('rounds a range length up to a whole multiple of the 10 s segmentation window', () => {
+describe("roundToSegmentationWindow", () => {
+  it("rounds a range length up to a whole multiple of the 10 s segmentation window", () => {
     expect(roundToSegmentationWindow(600)).toBe(600);
     expect(roundToSegmentationWindow(601)).toBe(610);
     expect(roundToSegmentationWindow(45)).toBe(50);
   });
 
-  it('never returns less than one window', () => {
+  it("never returns less than one window", () => {
     expect(roundToSegmentationWindow(0)).toBe(10);
     expect(roundToSegmentationWindow(-5)).toBe(10);
     expect(roundToSegmentationWindow(1)).toBe(10);
   });
 
-  it('the default range length is already on the grid', () => {
+  it("the default range length is already on the grid", () => {
     expect(roundToSegmentationWindow(DEFAULT_RANGE_LENGTH_SEC)).toBe(DEFAULT_RANGE_LENGTH_SEC);
   });
 });
 
-describe('rangeCountFor', () => {
-  it('counts whole and partial ranges, and nothing for an empty recording', () => {
+describe("rangeCountFor", () => {
+  it("counts whole and partial ranges, and nothing for an empty recording", () => {
     expect(rangeCountFor(0, 10)).toBe(0);
     expect(rangeCountFor(10_000, 10)).toBe(1);
     expect(rangeCountFor(10_001, 10)).toBe(2);
@@ -115,12 +116,12 @@ describe('rangeCountFor', () => {
   });
 });
 
-describe('readPcmRanges', () => {
+describe("readPcmRanges", () => {
   // 16 kHz source, so `resampleLinear` is a passthrough and every asserted
   // value is the global frame index itself.
   const RATE = TARGET_SAMPLE_RATE;
 
-  it('yields contiguous ranges whose frame counts match the requested length', async () => {
+  it("yields contiguous ranges whose frame counts match the requested length", async () => {
     const { read } = fakeReader({ totalFrames: 90 * RATE, sampleRate: RATE, packetFrames: 1024 });
     const ranges = await collect(readPcmRanges({ durationMs: 90_000, read, rangeLengthSec: 30 }));
 
@@ -129,7 +130,7 @@ describe('readPcmRanges', () => {
     expect(ranges.map((r) => r.pcm.length)).toEqual([30 * RATE, 30 * RATE, 30 * RATE]);
   });
 
-  it('splits a packet that straddles a boundary, dropping and duplicating nothing', async () => {
+  it("splits a packet that straddles a boundary, dropping and duplicating nothing", async () => {
     // 1000-frame packets against a 10 s (160 000-frame) range: 160 000 / 1000
     // divides evenly, so shift the grid by making the packets 999 frames — now
     // every range boundary lands inside a packet.
@@ -151,7 +152,7 @@ describe('readPcmRanges', () => {
     expect(misplaced.slice(0, 5)).toEqual([]);
   });
 
-  it('leaves the final range short rather than zero-padding it', async () => {
+  it("leaves the final range short rather than zero-padding it", async () => {
     const totalFrames = 25 * RATE;
     const { read } = fakeReader({ totalFrames, sampleRate: RATE, packetFrames: 1024 });
     const ranges = await collect(readPcmRanges({ durationMs: 25_000, read, rangeLengthSec: 10 }));
@@ -161,7 +162,7 @@ describe('readPcmRanges', () => {
     expect(ranges[2].pcm[5 * RATE - 1]).toBe(totalFrames - 1);
   });
 
-  it('trims the tail to what actually decoded when the container overstates the duration', async () => {
+  it("trims the tail to what actually decoded when the container overstates the duration", async () => {
     // The container says 25 s; only 24.5 s of audio is there. The difference
     // must come back as a short range, never as half a second of silence that
     // Whisper would then be asked to transcribe.
@@ -173,7 +174,7 @@ describe('readPcmRanges', () => {
     expect(ranges[2].pcm[ranges[2].pcm.length - 1]).toBe(totalFrames - 1);
   });
 
-  it('rounds a requested range length up to the segmentation window', async () => {
+  it("rounds a requested range length up to the segmentation window", async () => {
     const { read } = fakeReader({ totalFrames: 40 * RATE, sampleRate: RATE, packetFrames: 1024 });
     // 12 s asked for → 20 s used, so a 40 s recording is 2 ranges, not 4.
     const ranges = await collect(readPcmRanges({ durationMs: 40_000, read, rangeLengthSec: 12 }));
@@ -182,7 +183,7 @@ describe('readPcmRanges', () => {
     expect(ranges.map((r) => r.pcm.length)).toEqual([20 * RATE, 20 * RATE]);
   });
 
-  it('downmixes multi-channel audio as the mean of all channels', async () => {
+  it("downmixes multi-channel audio as the mean of all channels", async () => {
     // Hot on one side only: channel 0 silent, channel 1 at 1. The mean is 0.5;
     // "keep channel 0" would return silence and "sum" would return 1.
     const { read } = fakeReader({
@@ -198,13 +199,15 @@ describe('readPcmRanges', () => {
     expect(range.pcm[range.pcm.length - 1]).toBeCloseTo(0.5, 6);
   });
 
-  it('resamples once per range, not once per packet', async () => {
+  it("resamples once per range, not once per packet", async () => {
     const packetFrames = 1024;
     const totalFrames = 20 * 48_000;
     const { read } = fakeReader({ totalFrames, sampleRate: 48_000, packetFrames });
     const resample = vi.fn((input: Float32Array) => new Float32Array(Math.round(input.length / 3)));
 
-    const ranges = await collect(readPcmRanges({ durationMs: 20_000, read, rangeLengthSec: 10, resample }));
+    const ranges = await collect(
+      readPcmRanges({ durationMs: 20_000, read, rangeLengthSec: 10, resample }),
+    );
 
     // Two ranges, and far more than two packets — one resample each.
     expect(ranges).toHaveLength(2);
@@ -213,8 +216,12 @@ describe('readPcmRanges', () => {
     expect(resample.mock.calls.map((call) => call[0].length)).toEqual([10 * 48_000, 10 * 48_000]);
   });
 
-  it('allocates the source-rate accumulator once per range, at its expected size', async () => {
-    const { read } = fakeReader({ totalFrames: 20 * 48_000, sampleRate: 48_000, packetFrames: 1024 });
+  it("allocates the source-rate accumulator once per range, at its expected size", async () => {
+    const { read } = fakeReader({
+      totalFrames: 20 * 48_000,
+      sampleRate: 48_000,
+      packetFrames: 1024,
+    });
 
     const RealFloat32Array = Float32Array;
     const allocated: number[] = [];
@@ -237,20 +244,24 @@ describe('readPcmRanges', () => {
     expect(rangeSized).toEqual([10 * 48_000, 10 * 48_000]);
   });
 
-  it('closes every sample it is handed', async () => {
-    const { read, emitted } = fakeReader({ totalFrames: 20 * RATE, sampleRate: RATE, packetFrames: 1024 });
+  it("closes every sample it is handed", async () => {
+    const { read, emitted } = fakeReader({
+      totalFrames: 20 * RATE,
+      sampleRate: RATE,
+      packetFrames: 1024,
+    });
     await collect(readPcmRanges({ durationMs: 20_000, read, rangeLengthSec: 10 }));
 
     expect(emitted.length).toBeGreaterThan(10);
     expect(emitted.every((sample) => sample.closed === 1)).toBe(true);
   });
 
-  it('closes the sample in flight when placing it throws, and marks the range failed', async () => {
+  it("closes the sample in flight when placing it throws, and marks the range failed", async () => {
     const handed: ReturnType<typeof packet>[] = [];
     const read = async function* () {
       const bad = packet({ startFrame: 0, frames: 1024, sampleRate: RATE });
       bad.copyTo = () => {
-        throw new Error('decoder handle went away');
+        throw new Error("decoder handle went away");
       };
       handed.push(bad);
       yield bad;
@@ -273,16 +284,21 @@ describe('readPcmRanges', () => {
    * continues". A generator cannot be resumed after it throws, so the
    * containment has to be inside the loop; that is what this pins.
    */
-  it('keeps going past a mid-stream read failure, marking that range and only that range', async () => {
-    const { read: healthy, emitted } = fakeReader({ totalFrames: 40 * RATE, sampleRate: RATE, packetFrames: 1024 });
+  it("keeps going past a mid-stream read failure, marking that range and only that range", async () => {
+    const { read: healthy, emitted } = fakeReader({
+      totalFrames: 40 * RATE,
+      sampleRate: RATE,
+      packetFrames: 1024,
+    });
     let rangeSeen = -1;
     const read = async function* (startSec: number, endSec: number) {
       rangeSeen += 1;
       if (rangeSeen === 2) {
         // Half the range arrives, then the read dies — the failure a silently
         // short recording would otherwise hide.
-        for await (const sample of healthy(startSec, startSec + (endSec - startSec) / 2)) yield sample;
-        throw new Error('disk read failed');
+        for await (const sample of healthy(startSec, startSec + (endSec - startSec) / 2))
+          yield sample;
+        throw new Error("disk read failed");
       }
       yield* healthy(startSec, endSec);
     };
@@ -296,7 +312,7 @@ describe('readPcmRanges', () => {
     const failed = ranges[2];
     expect(failed.error).toBeInstanceOf(PcmRangeReadError);
     expect(failed.error?.rangeIndex).toBe(2);
-    expect(failed.error?.message).toContain('range 2');
+    expect(failed.error?.message).toContain("range 2");
     // The half that DID decode is dropped rather than yielded as if it covered
     // the whole span — a partial range would put the first half of the audio
     // under the timestamps of both halves, which nothing downstream could spot.
@@ -309,9 +325,9 @@ describe('readPcmRanges', () => {
     expect(emitted.every((sample) => sample.closed === 1)).toBe(true);
   });
 
-  it('gives each failed range its own empty buffer, so one transfer cannot empty the next', async () => {
+  it("gives each failed range its own empty buffer, so one transfer cannot empty the next", async () => {
     const read = async function* () {
-      throw new Error('the decoder is gone');
+      throw new Error("the decoder is gone");
     };
 
     const ranges = await collect(readPcmRanges({ durationMs: 30_000, read, rangeLengthSec: 10 }));
@@ -320,8 +336,12 @@ describe('readPcmRanges', () => {
     expect(new Set(ranges.map((r) => r.pcm.buffer)).size).toBe(3);
   });
 
-  it('closes everything it read when the consumer abandons the run', async () => {
-    const { read, emitted } = fakeReader({ totalFrames: 40 * RATE, sampleRate: RATE, packetFrames: 1024 });
+  it("closes everything it read when the consumer abandons the run", async () => {
+    const { read, emitted } = fakeReader({
+      totalFrames: 40 * RATE,
+      sampleRate: RATE,
+      packetFrames: 1024,
+    });
 
     for await (const range of readPcmRanges({ durationMs: 40_000, read, rangeLengthSec: 10 })) {
       if (range.index === 1) break;
@@ -331,17 +351,24 @@ describe('readPcmRanges', () => {
     expect(emitted.every((sample) => sample.closed === 1)).toBe(true);
   });
 
-  it('reports progress once per range and reaches 1 exactly once', async () => {
+  it("reports progress once per range and reaches 1 exactly once", async () => {
     const { read } = fakeReader({ totalFrames: 40 * RATE, sampleRate: RATE, packetFrames: 1024 });
     const seen: number[] = [];
 
-    await collect(readPcmRanges({ durationMs: 40_000, read, rangeLengthSec: 10, onProgress: (f) => seen.push(f) }));
+    await collect(
+      readPcmRanges({
+        durationMs: 40_000,
+        read,
+        rangeLengthSec: 10,
+        onProgress: (f) => seen.push(f),
+      }),
+    );
 
     expect(seen).toEqual([0.25, 0.5, 0.75, 1]);
     expect(seen.filter((f) => f === 1)).toHaveLength(1);
   });
 
-  it('retains one range at a time, not one per range read so far', async () => {
+  it("retains one range at a time, not one per range read so far", async () => {
     const { read } = fakeReader({ totalFrames: 40 * RATE, sampleRate: RATE, packetFrames: 1024 });
     const ranges = await collect(readPcmRanges({ durationMs: 40_000, read, rangeLengthSec: 10 }));
 
@@ -349,11 +376,17 @@ describe('readPcmRanges', () => {
     // accumulator that the whole run would have to keep alive.
     const buffers = new Set(ranges.map((range) => range.pcm.buffer));
     expect(buffers.size).toBe(ranges.length);
-    expect(ranges.every((range) => range.pcm.byteLength === range.pcm.buffer.byteLength)).toBe(true);
+    expect(ranges.every((range) => range.pcm.byteLength === range.pcm.buffer.byteLength)).toBe(
+      true,
+    );
   });
 
-  it('yields an empty range rather than a gap when a stretch decodes to nothing', async () => {
-    const { read: healthy } = fakeReader({ totalFrames: 30 * RATE, sampleRate: RATE, packetFrames: 1024 });
+  it("yields an empty range rather than a gap when a stretch decodes to nothing", async () => {
+    const { read: healthy } = fakeReader({
+      totalFrames: 30 * RATE,
+      sampleRate: RATE,
+      packetFrames: 1024,
+    });
     const read = async function* (startSec: number, endSec: number) {
       if (startSec === 10) return; // this stretch yields no packets at all
       yield* healthy(startSec, endSec);
@@ -368,7 +401,7 @@ describe('readPcmRanges', () => {
     expect(ranges[2].pcm[0]).toBe(20 * RATE);
   });
 
-  it('yields nothing for a zero-length recording', async () => {
+  it("yields nothing for a zero-length recording", async () => {
     const read = async function* () {};
     expect(await collect(readPcmRanges({ durationMs: 0, read }))).toEqual([]);
   });

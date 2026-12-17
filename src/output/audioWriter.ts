@@ -4,7 +4,7 @@
  * already produces Opus-in-WebM (or the platform's MP4 fallback) chunks that
  * are valid to just concatenate onto the growing output file.
  */
-import type { AppendableFile } from './fileSink';
+import type { AppendableFile } from "./fileSink";
 
 /**
  * Thin I/O wrapper over one `.webm` `AppendableFile`: opens once at session

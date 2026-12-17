@@ -8,9 +8,9 @@
  * bug report, deliberately English no matter the UI locale, enforced by
  * `../trust/i18nBoundary.ts`.
  */
-import { formatAudioFacts, type DiagnosticsInput } from '../diarization/audioDiagnostics';
-import type { AudioDecodeErrorCode } from '../diarization/audioDecode';
-import type { Problem, ProblemCode } from '../session/problem';
+import { formatAudioFacts, type DiagnosticsInput } from "../diarization/audioDiagnostics";
+import type { AudioDecodeErrorCode } from "../diarization/audioDecode";
+import type { Problem, ProblemCode } from "../session/problem";
 
 export interface ReportEnv {
   /** `src/diagnostics/build.ts`'s `buildStamp`. */
@@ -32,7 +32,7 @@ export interface ReportEnv {
  * assignable" type error. Neither direction — silently gaining a code with no
  * appendix, or keeping one that no longer exists — can go unnoticed.
  */
-type AudioProblemCode = Exclude<AudioDecodeErrorCode, 'AUDIO_RANGE_READ_FAILED'>;
+type AudioProblemCode = Exclude<AudioDecodeErrorCode, "AUDIO_RANGE_READ_FAILED">;
 
 const AUDIO_PROBLEM_CODES: Record<AudioProblemCode, true> = {
   AUDIO_EMPTY_FILE: true,
@@ -61,9 +61,13 @@ function isAudioProblemCode(code: ProblemCode): code is keyof typeof AUDIO_PROBL
  * accepted but ignored, so a caller that always has a `DiagnosticsInput`
  * handy doesn't need to guard the call site itself.
  */
-export function formatProblemReport(problem: Problem, env: ReportEnv, audio?: DiagnosticsInput): string {
+export function formatProblemReport(
+  problem: Problem,
+  env: ReportEnv,
+  audio?: DiagnosticsInput,
+): string {
   const lines: string[] = [
-    'localRec report',
+    "localRec report",
     `build: ${env.build}`,
     `code: ${problem.code}`,
     `severity: ${problem.severity}`,
@@ -79,9 +83,9 @@ export function formatProblemReport(problem: Problem, env: ReportEnv, audio?: Di
   if (problem.detail) lines.push(`detail: ${problem.detail}`);
 
   if (audio && isAudioProblemCode(problem.code)) {
-    lines.push('--- audio ---');
+    lines.push("--- audio ---");
     lines.push(...formatAudioFacts(audio));
   }
 
-  return lines.join('\n');
+  return lines.join("\n");
 }

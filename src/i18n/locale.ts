@@ -15,7 +15,7 @@
  * itself.
  */
 
-export const SUPPORTED = ['de', 'en', 'it', 'fr', 'es'] as const;
+export const SUPPORTED = ["de", "en", "it", "fr", "es"] as const;
 export type Locale = (typeof SUPPORTED)[number];
 
 const SUPPORTED_SET: ReadonlySet<string> = new Set(SUPPORTED);
@@ -28,10 +28,10 @@ const SUPPORTED_SET: ReadonlySet<string> = new Set(SUPPORTED);
  */
 export function resolveLocale(langs: readonly string[] | null | undefined): Locale {
   for (const tag of langs ?? []) {
-    const primary = tag.split('-')[0]?.toLowerCase();
+    const primary = tag.split("-")[0]?.toLowerCase();
     if (primary && SUPPORTED_SET.has(primary)) return primary as Locale;
   }
-  return 'en';
+  return "en";
 }
 
 type Listener = () => void;
@@ -41,7 +41,7 @@ type Listener = () => void;
 // (`src/engine/engine.ts`), just without a class: there's only ever one
 // active locale for the whole app, so a class instance would add ceremony
 // with no second caller to justify it (YAGNI).
-let currentLocale: Locale = 'en';
+let currentLocale: Locale = "en";
 const listeners = new Set<Listener>();
 
 /** The currently active UI locale. */

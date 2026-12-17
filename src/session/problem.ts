@@ -11,9 +11,9 @@
  * This module deliberately has NO i18n import — see `../trust/i18nBoundary.ts`
  * for the enforced boundary. Copy lives only in the UI, keyed off `code`.
  */
-import type { AudioDecodeErrorCode } from '../diarization/audioDecode';
+import type { AudioDecodeErrorCode } from "../diarization/audioDecode";
 
-export type ProblemSeverity = 'fatal' | 'degraded' | 'notice';
+export type ProblemSeverity = "fatal" | "degraded" | "notice";
 
 /**
  * Every non-audio error exit in the inventory. Three of the four
@@ -23,22 +23,22 @@ export type ProblemSeverity = 'fatal' | 'degraded' | 'notice';
  * `Exclude<...>` on `ProblemCode` below for why.
  */
 type NonAudioProblemCode =
-  | 'MODEL_LOAD_FAILED'
-  | 'IMPORT_FAILED'
-  | 'APP_CRASHED'
-  | 'RECORDING_UNREADABLE'
-  | 'TRANSCRIPT_WRITE_FAILED'
-  | 'AUDIO_WRITE_FAILED'
-  | 'RANGE_FAILED'
-  | 'RANGE_EMPTY'
-  | 'DIARIZATION_SKIPPED'
-  | 'MIC_SILENT'
-  | 'ANNOTATION_BUSY'
-  | 'RECOVERY_SCAN_FAILED'
-  | 'UNEXPECTED_REJECTION'
-  | 'UNEXPECTED_ERROR'
-  | 'RECORD_START_FAILED'
-  | 'MEETING_START_FAILED';
+  | "MODEL_LOAD_FAILED"
+  | "IMPORT_FAILED"
+  | "APP_CRASHED"
+  | "RECORDING_UNREADABLE"
+  | "TRANSCRIPT_WRITE_FAILED"
+  | "AUDIO_WRITE_FAILED"
+  | "RANGE_FAILED"
+  | "RANGE_EMPTY"
+  | "DIARIZATION_SKIPPED"
+  | "MIC_SILENT"
+  | "ANNOTATION_BUSY"
+  | "RECOVERY_SCAN_FAILED"
+  | "UNEXPECTED_REJECTION"
+  | "UNEXPECTED_ERROR"
+  | "RECORD_START_FAILED"
+  | "MEETING_START_FAILED";
 
 /**
  * The complete, verified enumeration — see this file's header. 19 codes: 3
@@ -50,7 +50,9 @@ type NonAudioProblemCode =
  * The code itself lives on UNRENAMED in `AudioDecodeErrorCode` and in
  * diagnostics reports — it is simply not a `Problem`.
  */
-export type ProblemCode = Exclude<AudioDecodeErrorCode, 'AUDIO_RANGE_READ_FAILED'> | NonAudioProblemCode;
+export type ProblemCode =
+  | Exclude<AudioDecodeErrorCode, "AUDIO_RANGE_READ_FAILED">
+  | NonAudioProblemCode;
 
 export interface Problem {
   /** Stable, machine-readable, survives versions. What a user reports. */
@@ -73,25 +75,25 @@ export interface Problem {
  * the doc comment on `ProblemCode` above.
  */
 const PROBLEM_SEVERITY: Record<ProblemCode, ProblemSeverity> = {
-  AUDIO_EMPTY_FILE: 'fatal',
-  AUDIO_DECODE_REJECTED: 'fatal',
-  AUDIO_NO_AUDIO_TRACK: 'fatal',
-  MODEL_LOAD_FAILED: 'fatal',
-  IMPORT_FAILED: 'fatal',
-  APP_CRASHED: 'fatal',
-  RECORDING_UNREADABLE: 'degraded',
-  TRANSCRIPT_WRITE_FAILED: 'degraded',
-  AUDIO_WRITE_FAILED: 'degraded',
-  RANGE_FAILED: 'degraded',
-  DIARIZATION_SKIPPED: 'degraded',
-  RANGE_EMPTY: 'notice',
-  MIC_SILENT: 'notice',
-  ANNOTATION_BUSY: 'notice',
-  RECOVERY_SCAN_FAILED: 'notice',
-  UNEXPECTED_REJECTION: 'notice',
-  UNEXPECTED_ERROR: 'notice',
-  RECORD_START_FAILED: 'notice',
-  MEETING_START_FAILED: 'notice',
+  AUDIO_EMPTY_FILE: "fatal",
+  AUDIO_DECODE_REJECTED: "fatal",
+  AUDIO_NO_AUDIO_TRACK: "fatal",
+  MODEL_LOAD_FAILED: "fatal",
+  IMPORT_FAILED: "fatal",
+  APP_CRASHED: "fatal",
+  RECORDING_UNREADABLE: "degraded",
+  TRANSCRIPT_WRITE_FAILED: "degraded",
+  AUDIO_WRITE_FAILED: "degraded",
+  RANGE_FAILED: "degraded",
+  DIARIZATION_SKIPPED: "degraded",
+  RANGE_EMPTY: "notice",
+  MIC_SILENT: "notice",
+  ANNOTATION_BUSY: "notice",
+  RECOVERY_SCAN_FAILED: "notice",
+  UNEXPECTED_REJECTION: "notice",
+  UNEXPECTED_ERROR: "notice",
+  RECORD_START_FAILED: "notice",
+  MEETING_START_FAILED: "notice",
 };
 
 /** Every code in the inventory, derived from `PROBLEM_SEVERITY` so it can never list a code that has no severity (or omit one that does). */
@@ -151,13 +153,17 @@ export function problemOf(
  *   queued.
  */
 export function insertProblem(problems: readonly Problem[], incoming: Problem): readonly Problem[] {
-  if (incoming.severity === 'fatal') {
+  if (incoming.severity === "fatal") {
     const existing = fatalProblemOf(problems);
-    return existing ? problems.map((p) => (p === existing ? incoming : p)) : [...problems, incoming];
+    return existing
+      ? problems.map((p) => (p === existing ? incoming : p))
+      : [...problems, incoming];
   }
-  if (incoming.code === 'DIARIZATION_SKIPPED') {
+  if (incoming.code === "DIARIZATION_SKIPPED") {
     const existing = diarizationProblemOf(problems);
-    return existing ? problems.map((p) => (p === existing ? incoming : p)) : [...problems, incoming];
+    return existing
+      ? problems.map((p) => (p === existing ? incoming : p))
+      : [...problems, incoming];
   }
   const existing = lineProblemOf(problems);
   if (!existing) return [...problems, incoming];
@@ -167,17 +173,17 @@ export function insertProblem(problems: readonly Problem[], incoming: Problem): 
 
 /** The at-most-one fatal entry (`ErrorScreen`'s full-screen takeover), or null. */
 export function fatalProblemOf(problems: readonly Problem[]): Problem | null {
-  return problems.find((p) => p.severity === 'fatal') ?? null;
+  return problems.find((p) => p.severity === "fatal") ?? null;
 }
 
 /** The at-most-one `RunStatus` line entry — non-fatal, non-`DIARIZATION_SKIPPED` — or null. */
 export function lineProblemOf(problems: readonly Problem[]): Problem | null {
-  return problems.find((p) => p.severity !== 'fatal' && p.code !== 'DIARIZATION_SKIPPED') ?? null;
+  return problems.find((p) => p.severity !== "fatal" && p.code !== "DIARIZATION_SKIPPED") ?? null;
 }
 
 /** The at-most-one `DIARIZATION_SKIPPED` entry (the stopped screen's speaker-unavailable line), or null. */
 export function diarizationProblemOf(problems: readonly Problem[]): Problem | null {
-  return problems.find((p) => p.code === 'DIARIZATION_SKIPPED') ?? null;
+  return problems.find((p) => p.code === "DIARIZATION_SKIPPED") ?? null;
 }
 
 /** Identity-based removal — for dismissal, where the caller holds the exact entry to clear. */

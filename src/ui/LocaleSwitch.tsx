@@ -12,10 +12,10 @@
  * `en`'s flag is England's St George's Cross, not the Union Jack: the label
  * is "English" (a language), not "United Kingdom" (a state).
  */
-import { setLocale, t, type Locale } from '../i18n';
-import { useLocale } from '../i18n/useLocale';
-import { SUPPORTED } from '../i18n/locale';
-import { writeStoredLocale } from '../i18n/localeStorage';
+import { setLocale, t, type Locale } from "../i18n";
+import { useLocale } from "../i18n/useLocale";
+import { SUPPORTED } from "../i18n/locale";
+import { writeStoredLocale } from "../i18n/localeStorage";
 
 /**
  * One shared `viewBox` (3∶2, matching every other flag) so no case needs
@@ -24,14 +24,14 @@ import { writeStoredLocale } from '../i18n/localeStorage';
  */
 function Flag({ locale }: { locale: Locale }) {
   const svgProps = {
-    viewBox: '0 0 30 18',
+    viewBox: "0 0 30 18",
     width: 20,
     height: 12,
-    'aria-hidden': true,
+    "aria-hidden": true,
     focusable: false,
   } as const;
   switch (locale) {
-    case 'de':
+    case "de":
       return (
         <svg {...svgProps}>
           <rect width="30" height="6" fill="#000000" />
@@ -39,7 +39,7 @@ function Flag({ locale }: { locale: Locale }) {
           <rect y="12" width="30" height="6" fill="#FFCE00" />
         </svg>
       );
-    case 'en':
+    case "en":
       return (
         <svg {...svgProps}>
           <rect width="30" height="18" fill="#FFFFFF" />
@@ -47,7 +47,7 @@ function Flag({ locale }: { locale: Locale }) {
           <rect y="6" width="30" height="6" fill="#CE1124" />
         </svg>
       );
-    case 'it':
+    case "it":
       return (
         <svg {...svgProps}>
           <rect width="10" height="18" fill="#009246" />
@@ -55,7 +55,7 @@ function Flag({ locale }: { locale: Locale }) {
           <rect x="20" width="10" height="18" fill="#CE2B37" />
         </svg>
       );
-    case 'fr':
+    case "fr":
       return (
         <svg {...svgProps}>
           <rect width="10" height="18" fill="#0055A4" />
@@ -63,7 +63,7 @@ function Flag({ locale }: { locale: Locale }) {
           <rect x="20" width="10" height="18" fill="#EF4135" />
         </svg>
       );
-    case 'es':
+    case "es":
       return (
         <svg {...svgProps}>
           <rect width="30" height="4.5" fill="#AA151B" />
@@ -76,7 +76,7 @@ function Flag({ locale }: { locale: Locale }) {
 
 export function LocaleSwitch() {
   const locale = useLocale();
-  const label = t('localeSwitch.label');
+  const label = t("localeSwitch.label");
 
   const handleChange = (next: Locale) => {
     setLocale(next);

@@ -10,7 +10,7 @@
  * memory and would keep answering for entries that no longer exist. Every
  * step is best-effort and independently guarded, so this never throws.
  */
-import { ORT_MODEL_CACHE_NAME } from './ortModelCache';
+import { ORT_MODEL_CACHE_NAME } from "./ortModelCache";
 
 /**
  * Cache Storage entries that survive the wipe, by name: `onnx-runtime-wasm`
@@ -21,7 +21,11 @@ import { ORT_MODEL_CACHE_NAME } from './ortModelCache';
  * `ortModelCache.ts`). None is stale-able — every entry is content-hashed or
  * an immutable model revision, so keeping them can never serve an old build.
  */
-export const KEPT_CACHE_NAMES: readonly string[] = ['onnx-runtime-wasm', 'transformers-cache', ORT_MODEL_CACHE_NAME];
+export const KEPT_CACHE_NAMES: readonly string[] = [
+  "onnx-runtime-wasm",
+  "transformers-cache",
+  ORT_MODEL_CACHE_NAME,
+];
 
 /** The slice of `CacheStorage` this module needs — list the caches, delete some of them. */
 export interface CacheStorageLike {
@@ -78,7 +82,9 @@ export async function clearAppShellCache(deps: AppShellCacheDeps = {}): Promise<
   if (serviceWorker) {
     try {
       const registrations = await serviceWorker.getRegistrations();
-      await Promise.all(registrations.map((registration) => registration.unregister().catch(() => false)));
+      await Promise.all(
+        registrations.map((registration) => registration.unregister().catch(() => false)),
+      );
     } catch {
       // No service worker support, or the container refused — the cache wipe
       // above still stands, and the reload happens either way.

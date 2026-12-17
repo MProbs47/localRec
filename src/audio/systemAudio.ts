@@ -36,10 +36,10 @@ export interface MediaStreamLike {
  */
 export interface DisplayMediaConstraintsLike {
   audio: boolean;
-  video: boolean | { displaySurface?: 'monitor' | 'window' | 'browser' };
-  systemAudio?: 'include' | 'exclude';
-  selfBrowserSurface?: 'include' | 'exclude';
-  surfaceSwitching?: 'include' | 'exclude';
+  video: boolean | { displaySurface?: "monitor" | "window" | "browser" };
+  systemAudio?: "include" | "exclude";
+  selfBrowserSurface?: "include" | "exclude";
+  surfaceSwitching?: "include" | "exclude";
 }
 
 export interface MediaDevicesLike {
@@ -52,14 +52,14 @@ export interface SystemAudioDeps {
 }
 
 /** Why `captureSystemAudio` failed, distinct enough for callers to branch on without matching message strings. */
-export type SystemAudioErrorReason = 'no-audio-track' | 'aborted' | 'failed';
+export type SystemAudioErrorReason = "no-audio-track" | "aborted" | "failed";
 
 export class SystemAudioError extends Error {
   readonly reason: SystemAudioErrorReason;
 
   constructor(reason: SystemAudioErrorReason, message?: string) {
     super(message ?? reason);
-    this.name = 'SystemAudioError';
+    this.name = "SystemAudioError";
     this.reason = reason;
   }
 }
@@ -87,21 +87,24 @@ export class SystemAudioError extends Error {
  */
 export const DISPLAY_MEDIA_CONSTRAINTS: DisplayMediaConstraintsLike = {
   audio: true,
-  video: { displaySurface: 'monitor' },
-  systemAudio: 'include',
-  selfBrowserSurface: 'exclude',
-  surfaceSwitching: 'exclude',
+  video: { displaySurface: "monitor" },
+  systemAudio: "include",
+  selfBrowserSurface: "exclude",
+  surfaceSwitching: "exclude",
 };
 
 /** `getDisplayMedia` error names that mean "the user cancelled the picker" — not a real failure (KTD-M1). */
-const ABORT_ERROR_NAMES = new Set(['NotAllowedError', 'AbortError']);
+const ABORT_ERROR_NAMES = new Set(["NotAllowedError", "AbortError"]);
 
 function errorName(error: unknown): string | undefined {
-  return error && typeof error === 'object' && 'name' in error ? (error as { name?: unknown }).name as string : undefined;
+  return error && typeof error === "object" && "name" in error
+    ? ((error as { name?: unknown }).name as string)
+    : undefined;
 }
 
 function getGlobalMediaDevices(): MediaDevicesLike | undefined {
-  return (globalThis as unknown as { navigator?: { mediaDevices?: MediaDevicesLike } }).navigator?.mediaDevices;
+  return (globalThis as unknown as { navigator?: { mediaDevices?: MediaDevicesLike } }).navigator
+    ?.mediaDevices;
 }
 
 /**
@@ -118,7 +121,7 @@ function getGlobalMediaDevices(): MediaDevicesLike | undefined {
 export async function captureSystemAudio(deps: SystemAudioDeps = {}): Promise<MediaStream> {
   const mediaDevices = deps.mediaDevices ?? getGlobalMediaDevices();
   if (!mediaDevices) {
-    throw new SystemAudioError('failed', 'getDisplayMedia is not available in this environment');
+    throw new SystemAudioError("failed", "getDisplayMedia is not available in this environment");
   }
 
   let stream: MediaStreamLike;
@@ -127,9 +130,12 @@ export async function captureSystemAudio(deps: SystemAudioDeps = {}): Promise<Me
   } catch (error) {
     const name = errorName(error);
     if (name && ABORT_ERROR_NAMES.has(name)) {
-      throw new SystemAudioError('aborted', 'System audio selection cancelled');
+      throw new SystemAudioError("aborted", "System audio selection cancelled");
     }
-    throw new SystemAudioError('failed', error instanceof Error ? error.message : 'getDisplayMedia failed');
+    throw new SystemAudioError(
+      "failed",
+      error instanceof Error ? error.message : "getDisplayMedia failed",
+    );
   }
 
   for (const track of stream.getVideoTracks()) {
@@ -139,7 +145,7 @@ export async function captureSystemAudio(deps: SystemAudioDeps = {}): Promise<Me
 
   if (stream.getAudioTracks().length === 0) {
     throw new SystemAudioError(
-      'no-audio-track',
+      "no-audio-track",
       'System audio not enabled — please check the "Share audio" box while sharing',
     );
   }
@@ -159,6 +165,8 @@ export interface SystemAudioEnvLike {
  * coarse-enough proxy for "Chromium desktop" without over-engineering UA
  * sniffing (Firefox/Safari simply don't implement it).
  */
-export function canCaptureSystemAudio(env: SystemAudioEnvLike = globalThis as unknown as SystemAudioEnvLike): boolean {
-  return typeof env.navigator?.mediaDevices?.getDisplayMedia === 'function';
+export function canCaptureSystemAudio(
+  env: SystemAudioEnvLike = globalThis as unknown as SystemAudioEnvLike,
+): boolean {
+  return typeof env.navigator?.mediaDevices?.getDisplayMedia === "function";
 }

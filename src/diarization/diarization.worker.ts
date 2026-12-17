@@ -26,7 +26,7 @@
  *  3. WeSpeaker runs on the WASM EP (WebGPU op coverage for ResNet34
  *     conv/bn is weaker — matches the app's WASM-fallback posture).
  */
-import * as Comlink from 'comlink';
+import * as Comlink from "comlink";
 // MUST stay `onnxruntime-web/webgpu` — the exact specifier transformers.js'
 // `backends/onnx.js` imports. A bare `onnxruntime-web` resolves to a DIFFERENT
 // entry (`dist/ort.bundle.min.mjs`) which is a second, complete ORT runtime
@@ -37,27 +37,35 @@ import * as Comlink from 'comlink';
 // Cloudflare Pages' 25 MiB per-file limit. Both entries export the identical
 // surface (`InferenceSession`, `Tensor`, `env`) and register the identical
 // backends (cpu/wasm/webgpu/webnn), so this costs nothing here.
-import * as ort from 'onnxruntime-web/webgpu';
-import { AutoModelForAudioFrameClassification, AutoProcessor, type ProgressCallback } from '@huggingface/transformers';
-import { PyannoteWeSpeakerEngine } from './pyannoteWeSpeakerEngine';
-import { PYANNOTE_SEGMENTATION_MODEL_ID, PYANNOTE_SEGMENTATION_MODEL_REVISION, type RawSpeechRegion } from './segmentation';
+import * as ort from "onnxruntime-web/webgpu";
+import {
+  AutoModelForAudioFrameClassification,
+  AutoProcessor,
+  type ProgressCallback,
+} from "@huggingface/transformers";
+import { PyannoteWeSpeakerEngine } from "./pyannoteWeSpeakerEngine";
+import {
+  PYANNOTE_SEGMENTATION_MODEL_ID,
+  PYANNOTE_SEGMENTATION_MODEL_REVISION,
+  type RawSpeechRegion,
+} from "./segmentation";
 import {
   WeSpeakerEmbedder,
   WESPEAKER_MODEL_ID,
   WESPEAKER_MODEL_REVISION,
   type OrtSessionLike,
   type OrtTensorLike,
-} from './embedding';
+} from "./embedding";
 import {
   createRangedDiarizer,
   type FinishDiarizationOptions,
   type RangedDiarizerOptions,
-} from './diarize';
-import { createRunTokenGate, type DiarizationRunToken } from './runToken';
-import type { SpeakerTimeline } from './types';
-import { buildHfResolveUrl } from '../storage/modelCache';
-import { fetchOrtModelCached } from '../storage/ortModelCache';
-import { pinOrtWasmToLocalAssets, resolveOrtNumThreads } from '../worker/model/ortWasmPaths';
+} from "./diarize";
+import { createRunTokenGate, type DiarizationRunToken } from "./runToken";
+import type { SpeakerTimeline } from "./types";
+import { buildHfResolveUrl } from "../storage/modelCache";
+import { fetchOrtModelCached } from "../storage/ortModelCache";
+import { pinOrtWasmToLocalAssets, resolveOrtNumThreads } from "../worker/model/ortWasmPaths";
 
 // Privacy fix (see `ortWasmPaths.ts`'s header): the import above uses
 // transformers.js' own specifier, so `ort.env.wasm` here IS the object its
@@ -78,10 +86,13 @@ pinOrtWasmToLocalAssets(ort.env.wasm);
 // allowed by `worker-src 'self' blob:` (`src/trust/csp.ts`). So no CSP
 // change is needed for threads to work, only the isolation that unlocks
 // `SharedArrayBuffer`.
-ort.env.wasm.numThreads = resolveOrtNumThreads(self.crossOriginIsolated, navigator.hardwareConcurrency);
+ort.env.wasm.numThreads = resolveOrtNumThreads(
+  self.crossOriginIsolated,
+  navigator.hardwareConcurrency,
+);
 
 /** WeSpeaker ONNX file on the onnx-community mirror. */
-const WESPEAKER_ONNX_PATH = 'onnx/model.onnx';
+const WESPEAKER_ONNX_PATH = "onnx/model.onnx";
 
 /** The exact shapes this file calls on the loaded pyannote pieces — structural types, since transformers.js's own are looser. */
 type PyannoteModelLike = (inputs: unknown) => Promise<{ logits: unknown }>;
@@ -96,7 +107,12 @@ interface PyannoteProcessorLike {
 /** Scales a transformers.js file-download `progress_callback` (0..100 per file) to a 0..1 fraction. */
 function toFileFraction(onFileProgress: (fraction: number) => void): ProgressCallback {
   return (info) => {
-    if ('progress' in info && typeof info.progress === 'number' && 'file' in info && String(info.file).endsWith('.onnx')) {
+    if (
+      "progress" in info &&
+      typeof info.progress === "number" &&
+      "file" in info &&
+      String(info.file).endsWith(".onnx")
+    ) {
       onFileProgress(Math.min(1, info.progress / 100));
     }
   };
@@ -104,10 +120,13 @@ function toFileFraction(onFileProgress: (fraction: number) => void): ProgressCal
 
 const engine = new PyannoteWeSpeakerEngine({
   async loadSegmentation(onFileProgress) {
-    const model = (await AutoModelForAudioFrameClassification.from_pretrained(PYANNOTE_SEGMENTATION_MODEL_ID, {
-      progress_callback: toFileFraction(onFileProgress),
-      revision: PYANNOTE_SEGMENTATION_MODEL_REVISION,
-    })) as unknown as PyannoteModelLike;
+    const model = (await AutoModelForAudioFrameClassification.from_pretrained(
+      PYANNOTE_SEGMENTATION_MODEL_ID,
+      {
+        progress_callback: toFileFraction(onFileProgress),
+        revision: PYANNOTE_SEGMENTATION_MODEL_REVISION,
+      },
+    )) as unknown as PyannoteModelLike;
     const processor = (await AutoProcessor.from_pretrained(PYANNOTE_SEGMENTATION_MODEL_ID, {
       revision: PYANNOTE_SEGMENTATION_MODEL_REVISION,
     })) as unknown as PyannoteProcessorLike;
@@ -125,17 +144,21 @@ const engine = new PyannoteWeSpeakerEngine({
   },
 
   async loadEmbedder(onFileProgress) {
-    const url = buildHfResolveUrl(WESPEAKER_MODEL_ID, WESPEAKER_ONNX_PATH, WESPEAKER_MODEL_REVISION);
+    const url = buildHfResolveUrl(
+      WESPEAKER_MODEL_ID,
+      WESPEAKER_ONNX_PATH,
+      WESPEAKER_MODEL_REVISION,
+    );
     // BYTES, not the URL: handing ORT a URL makes it fetch the file itself,
     // past transformers.js' Cache-Storage layer, breaking the Offline Promise
     // for this one model. See `ortModelCache.ts`.
     const modelBytes = await fetchOrtModelCached(url);
-    const session = await ort.InferenceSession.create(modelBytes, { executionProviders: ['wasm'] });
+    const session = await ort.InferenceSession.create(modelBytes, { executionProviders: ["wasm"] });
     // ort's `InferenceSession.create` exposes no download-progress hook, so this
     // step is coarse: report complete once the session is ready.
     onFileProgress(1);
     const createTensor = (data: Float32Array, dims: number[]): OrtTensorLike =>
-      new ort.Tensor('float32', data, dims) as unknown as OrtTensorLike;
+      new ort.Tensor("float32", data, dims) as unknown as OrtTensorLike;
     return new WeSpeakerEmbedder(session as unknown as OrtSessionLike, createTensor);
   },
 });
@@ -146,9 +169,16 @@ export interface DiarizationWorkerApi {
   /** Starts a ranged run, discarding whatever a previous run left behind, and returns that run's token. */
   beginRangedDiarization(options?: RangedDiarizerOptions): Promise<DiarizationRunToken>;
   /** Segments and embeds one range of the run `token` names, offsetting its segments by `rangeStartMs` onto the recording's clock. */
-  segmentAndEmbedRange(token: DiarizationRunToken, pcm: Float32Array, rangeStartMs: number): Promise<void>;
+  segmentAndEmbedRange(
+    token: DiarizationRunToken,
+    pcm: Float32Array,
+    rangeStartMs: number,
+  ): Promise<void>;
   /** Clusters every range accumulated for the run `token` names and returns the speaker timeline (KTD6). */
-  finishDiarization(token: DiarizationRunToken, options: FinishDiarizationOptions): Promise<SpeakerTimeline>;
+  finishDiarization(
+    token: DiarizationRunToken,
+    options: FinishDiarizationOptions,
+  ): Promise<SpeakerTimeline>;
 }
 
 /**
@@ -160,8 +190,8 @@ export interface DiarizationWorkerApi {
  */
 function stageError(stage: string, error: unknown): Error {
   const e = error as { name?: string; message?: string; stack?: string } | undefined;
-  const head = `diarization.${stage} failed: ${e?.name ?? 'Error'}: ${e?.message ?? String(error)}`;
-  const tail = e?.stack ? ` :: ${e.stack.split('\n').slice(0, 4).join(' | ')}` : '';
+  const head = `diarization.${stage} failed: ${e?.name ?? "Error"}: ${e?.message ?? String(error)}`;
+  const tail = e?.stack ? ` :: ${e.stack.split("\n").slice(0, 4).join(" | ")}` : "";
   return new Error(head + tail);
 }
 
@@ -180,7 +210,7 @@ const api: DiarizationWorkerApi = {
     try {
       await engine.load(onProgress);
     } catch (error) {
-      throw stageError('initialize', error);
+      throw stageError("initialize", error);
     }
   },
   async beginRangedDiarization(options) {
@@ -188,7 +218,7 @@ const api: DiarizationWorkerApi = {
     return runs.next();
   },
   async segmentAndEmbedRange(token, pcm, rangeStartMs) {
-    runs.require(token, 'segmentAndEmbedRange');
+    runs.require(token, "segmentAndEmbedRange");
     try {
       await rangedRun.segmentAndEmbedRange(pcm, rangeStartMs);
     } catch (error) {
@@ -196,11 +226,11 @@ const api: DiarizationWorkerApi = {
     }
   },
   async finishDiarization(token, options) {
-    runs.require(token, 'finishDiarization');
+    runs.require(token, "finishDiarization");
     try {
       return rangedRun.finish(options);
     } catch (error) {
-      throw stageError('finishDiarization', error);
+      throw stageError("finishDiarization", error);
     }
   },
 };
@@ -208,13 +238,13 @@ const api: DiarizationWorkerApi = {
 // Gives an escaped throw / unawaited rejection a diagnosable log line instead
 // of a silent stall — each API method already wraps its own failures into a
 // rejected RPC via stageError; these catch anything outside that path.
-self.addEventListener('error', (event) => {
+self.addEventListener("error", (event) => {
   // eslint-disable-next-line no-console
-  console.error('[diarization.worker] uncaught error:', event.message ?? event);
+  console.error("[diarization.worker] uncaught error:", event.message ?? event);
 });
-self.addEventListener('unhandledrejection', (event) => {
+self.addEventListener("unhandledrejection", (event) => {
   // eslint-disable-next-line no-console
-  console.error('[diarization.worker] unhandled promise rejection:', event.reason);
+  console.error("[diarization.worker] unhandled promise rejection:", event.reason);
 });
 
 Comlink.expose(api, self as unknown as Comlink.Endpoint);

@@ -31,7 +31,7 @@ export class RingBuffer {
 
   constructor(capacityInSamples: number) {
     if (!Number.isInteger(capacityInSamples) || capacityInSamples <= 0) {
-      throw new RangeError('capacityInSamples must be a positive integer');
+      throw new RangeError("capacityInSamples must be a positive integer");
     }
     this.capacity = capacityInSamples;
     this.data = new Float32Array(capacityInSamples);

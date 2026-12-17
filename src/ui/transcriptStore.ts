@@ -35,7 +35,7 @@ export interface TranscriptSegment {
 }
 
 /** What a caller supplies to `append()` — everything but the store-assigned `seq`. */
-export type NewTranscriptSegment = Omit<TranscriptSegment, 'seq'>;
+export type NewTranscriptSegment = Omit<TranscriptSegment, "seq">;
 
 /**
  * The `useSyncExternalStore` snapshot. A fresh object is handed out by

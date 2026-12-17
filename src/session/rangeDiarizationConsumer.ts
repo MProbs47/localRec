@@ -9,9 +9,9 @@
  * run, since `Engine`'s handle is a single long-lived object shared by both
  * paths and a token stored there would be overwritten by the newer run.
  */
-import type { Diarizer } from '../engine/engine';
-import type { FinishDiarizationOptions } from '../diarization/diarize';
-import type { RangeDiarizationConsumer } from './postHocRun';
+import type { Diarizer } from "../engine/engine";
+import type { FinishDiarizationOptions } from "../diarization/diarize";
+import type { RangeDiarizationConsumer } from "./postHocRun";
 
 export interface RangeDiarizationConsumerOptions {
   /** The clustering decisions, resolved once by the caller so both paths make them identically. */
@@ -53,12 +53,12 @@ export function createRangeDiarizationConsumer(
       token = await diarizer.beginRangedDiarization();
     },
     async segmentAndEmbedRange(pcm, rangeStartMs) {
-      await diarizer.segmentAndEmbedRange(activeToken('segmentAndEmbedRange'), pcm, rangeStartMs);
+      await diarizer.segmentAndEmbedRange(activeToken("segmentAndEmbedRange"), pcm, rangeStartMs);
       done += 1;
       options.onRangeDone?.(done);
     },
     finish() {
-      return diarizer.finishDiarization(activeToken('finish'), options.finishOptions);
+      return diarizer.finishDiarization(activeToken("finish"), options.finishOptions);
     },
   };
 }

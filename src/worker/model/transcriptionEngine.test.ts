@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import type { TranscribeOptions, TranscriptionEngine, TranscriptSegment } from './transcriptionEngine';
+import { describe, expect, it } from "vitest";
+import type {
+  TranscribeOptions,
+  TranscriptionEngine,
+  TranscriptSegment,
+} from "./transcriptionEngine";
 
 // Manual milestone (per plan U1 verification, U8 in "Phasen-Sequenz"): real
 // WebGPU model load, warm-up, and transcription quality/RTF on
@@ -35,12 +39,12 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
   }
 
   async warmup(): Promise<void> {
-    if (!this.loaded) throw new Error('FakeTranscriptionEngine: warmup() before load()');
+    if (!this.loaded) throw new Error("FakeTranscriptionEngine: warmup() before load()");
     this.warmedUp = true;
   }
 
   async transcribe(pcm: Float32Array, _opts?: TranscribeOptions): Promise<TranscriptSegment[]> {
-    if (!this.warmedUp) throw new Error('FakeTranscriptionEngine: transcribe() before warmup()');
+    if (!this.warmedUp) throw new Error("FakeTranscriptionEngine: transcribe() before warmup()");
     if (pcm.length === 0) return [];
     // A real engine derives segments from the audio; the fake just returns
     // its canned segments so the test can assert on them directly.
@@ -52,11 +56,11 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
   }
 }
 
-describe('TranscriptionEngine (KTD1: implementation-agnostic contract, KTD-W3: one call for both drivers)', () => {
-  it('drives a Whisper-free fake engine through the full lifecycle with the expected state transitions', async () => {
+describe("TranscriptionEngine (KTD1: implementation-agnostic contract, KTD-W3: one call for both drivers)", () => {
+  it("drives a Whisper-free fake engine through the full lifecycle with the expected state transitions", async () => {
     const canned: TranscriptSegment[] = [
-      { text: 'hallo', startMs: 0, endMs: 1000 },
-      { text: 'welt', startMs: 1000, endMs: 2000 },
+      { text: "hallo", startMs: 0, endMs: 1000 },
+      { text: "welt", startMs: 1000, endMs: 2000 },
     ];
     const engine: TranscriptionEngine = new FakeTranscriptionEngine(canned);
     const fake = engine as FakeTranscriptionEngine;
@@ -80,7 +84,7 @@ describe('TranscriptionEngine (KTD1: implementation-agnostic contract, KTD-W3: o
     expect(fake.disposed).toBe(true);
   });
 
-  it('rejects out-of-order lifecycle calls instead of silently proceeding in a broken state', async () => {
+  it("rejects out-of-order lifecycle calls instead of silently proceeding in a broken state", async () => {
     const notWarmedUp: TranscriptionEngine = new FakeTranscriptionEngine();
     await notWarmedUp.load(() => {});
     await expect(notWarmedUp.transcribe(new Float32Array(160))).rejects.toThrow();
@@ -99,7 +103,7 @@ describe('TranscriptionEngine (KTD1: implementation-agnostic contract, KTD-W3: o
   });
 
   it("returns the fake's canned segments unchanged from transcribe()", async () => {
-    const canned: TranscriptSegment[] = [{ text: 'einzelnes segment', startMs: 500, endMs: 900 }];
+    const canned: TranscriptSegment[] = [{ text: "einzelnes segment", startMs: 500, endMs: 900 }];
     const engine: TranscriptionEngine = new FakeTranscriptionEngine(canned);
 
     await engine.load(() => {});

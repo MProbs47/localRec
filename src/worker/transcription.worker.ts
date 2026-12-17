@@ -17,12 +17,16 @@
  * cast once; `Comlink.expose()` gets its own separate cast to
  * `Comlink.Endpoint` so the two `postMessage` shapes never fight each other.
  */
-import * as Comlink from 'comlink';
-import { env } from '@huggingface/transformers';
-import { WhisperEngine } from './model/whisperEngine';
-import type { LoadProgressCallback, TranscriptionEngine, TranscriptSegment } from './model/transcriptionEngine';
-import { LiveBlockDriver } from '../session/liveBlockDriver';
-import { pinOrtWasmToLocalAssets } from './model/ortWasmPaths';
+import * as Comlink from "comlink";
+import { env } from "@huggingface/transformers";
+import { WhisperEngine } from "./model/whisperEngine";
+import type {
+  LoadProgressCallback,
+  TranscriptionEngine,
+  TranscriptSegment,
+} from "./model/transcriptionEngine";
+import { LiveBlockDriver } from "../session/liveBlockDriver";
+import { pinOrtWasmToLocalAssets } from "./model/ortWasmPaths";
 
 // S1 privacy fix: transformers.js' onnx.js backend defaults `wasmPaths` to a
 // cdn.jsdelivr.net URL at import time (see `ortWasmPaths.ts`'s header). Pin it
@@ -50,7 +54,7 @@ env.backends.onnx.wasm!.numThreads = 1;
  * `interim` variant (KTD-W2); every block the live
  * driver or file import produces is already final.
  */
-export type TranscriptMessage = { type: 'final'; text: string; startMs: number; endMs: number };
+export type TranscriptMessage = { type: "final"; text: string; startMs: number; endMs: number };
 
 interface WorkerScope {
   postMessage(message: TranscriptMessage): void;
@@ -105,14 +109,23 @@ const api: WorkerApi = {
   start(language) {
     if (liveDriver) return; // idempotent
     liveDriver = new LiveBlockDriver({
-      transcribe: (pcm) => engine.transcribe(pcm, { language: language ?? 'de', task: 'transcribe' }),
+      transcribe: (pcm) =>
+        engine.transcribe(pcm, { language: language ?? "de", task: "transcribe" }),
       emitBlock: (block) =>
-        workerScope.postMessage({ type: 'final', text: block.text, startMs: block.startMs, endMs: block.endMs }),
+        workerScope.postMessage({
+          type: "final",
+          text: block.text,
+          startMs: block.startMs,
+          endMs: block.endMs,
+        }),
       // A live transcribe failure is surfaced here instead of vanishing as an
       // unhandled rejection. The driver keeps ticking (next window retries).
       onError: (error) => {
         // eslint-disable-next-line no-console
-        console.error('[transcription.worker] live transcribe cycle failed — skipping this window:', error);
+        console.error(
+          "[transcription.worker] live transcribe cycle failed — skipping this window:",
+          error,
+        );
       },
     });
     liveDriver.start();
@@ -144,7 +157,11 @@ const api: WorkerApi = {
    * report a best-effort 0-then-1, not real mid-call fractions.
    */
   async transcribeFile(pcm, onProgress, language) {
-    return await engine.transcribe(pcm, { language: language ?? 'de', task: 'transcribe', onProgress });
+    return await engine.transcribe(pcm, {
+      language: language ?? "de",
+      task: "transcribe",
+      onProgress,
+    });
   },
 };
 
@@ -152,13 +169,13 @@ const api: WorkerApi = {
 // the pipeline; these give it a diagnosable log line instead of silence. No
 // Comlink RPC timeout: `initialize`/`transcribeFile` are legitimately long,
 // so a blanket timeout would abort valid work.
-self.addEventListener('error', (event) => {
+self.addEventListener("error", (event) => {
   // eslint-disable-next-line no-console
-  console.error('[transcription.worker] uncaught error:', event.message ?? event);
+  console.error("[transcription.worker] uncaught error:", event.message ?? event);
 });
-self.addEventListener('unhandledrejection', (event) => {
+self.addEventListener("unhandledrejection", (event) => {
   // eslint-disable-next-line no-console
-  console.error('[transcription.worker] unhandled promise rejection:', event.reason);
+  console.error("[transcription.worker] unhandled promise rejection:", event.reason);
 });
 
 Comlink.expose(api, self as unknown as Comlink.Endpoint);

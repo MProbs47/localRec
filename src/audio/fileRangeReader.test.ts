@@ -1,5 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import { AudioDecodeError } from '../diarization/audioDecode';
+import { describe, expect, it, vi } from "vitest";
+import { AudioDecodeError } from "../diarization/audioDecode";
 import {
   createScanProgressListener,
   DIAGNOSTIC_HEAD_BYTES,
@@ -9,14 +9,17 @@ import {
   type AudioTrackLike,
   type MediaInputLike,
   type OpenFileRangeSourceOptions,
-} from './fileRangeReader';
-import { TARGET_SAMPLE_RATE, type DecodedSampleLike, type PcmRange } from './pcmRangeSource';
+} from "./fileRangeReader";
+import { TARGET_SAMPLE_RATE, type DecodedSampleLike, type PcmRange } from "./pcmRangeSource";
 
 /** An mp4 head: `....ftypisom`, enough for the sniffer to name the container. */
 function mp4Head(totalBytes: number): Uint8Array {
   const bytes = new Uint8Array(totalBytes);
   bytes.set([0, 0, 0, 0x18], 0);
-  bytes.set([...'ftypisom'].map((c) => c.charCodeAt(0)), 4);
+  bytes.set(
+    [..."ftypisom"].map((c) => c.charCodeAt(0)),
+    4,
+  );
   return bytes;
 }
 
@@ -26,7 +29,7 @@ function trackedBlob(bytes: Uint8Array): { blob: Blob; slices: { start: number; 
   const real = new Blob([bytes as unknown as BlobPart]);
   const blob = {
     size: real.size,
-    type: '',
+    type: "",
     slice(start = 0, end = real.size) {
       slices.push({ start, end });
       return real.slice(start, end);
@@ -41,10 +44,10 @@ function trackedBlob(bytes: Uint8Array): { blob: Blob; slices: { start: number; 
 
 function fakeTrack(overrides: Partial<AudioTrackLike> = {}): AudioTrackLike {
   return {
-    codec: 'aac',
+    codec: "aac",
     computeDuration: async () => 30,
     canDecode: async () => true,
-    getCodecParameterString: async () => 'mp4a.40.2',
+    getCodecParameterString: async () => "mp4a.40.2",
     ...overrides,
   };
 }
@@ -65,7 +68,10 @@ function fakeInput(track: AudioTrackLike | null, overrides: Partial<MediaInputLi
 function sampleReader(durationSec: number, frameValue: (globalFrame: number) => number = (g) => g) {
   const closed = { count: 0 };
   const totalFrames = Math.round(durationSec * TARGET_SAMPLE_RATE);
-  const read = async function* (startSec: number, endSec: number): AsyncIterable<DecodedSampleLike> {
+  const read = async function* (
+    startSec: number,
+    endSec: number,
+  ): AsyncIterable<DecodedSampleLike> {
     const packetFrames = 1024;
     for (let at = 0; at < totalFrames; at += packetFrames) {
       const frames = Math.min(packetFrames, totalFrames - at);
@@ -99,8 +105,8 @@ async function collect(source: AsyncIterable<PcmRange>): Promise<PcmRange[]> {
   return out;
 }
 
-describe('createScanProgressListener', () => {
-  it('turns byte reads into a monotonic 0..1 fraction', () => {
+describe("createScanProgressListener", () => {
+  it("turns byte reads into a monotonic 0..1 fraction", () => {
     const seen: number[] = [];
     const listen = createScanProgressListener(1000, (f) => seen.push(f));
     listen({ start: 0, end: 100 });
@@ -110,85 +116,89 @@ describe('createScanProgressListener', () => {
     expect(seen).toEqual([0.1, 0.4, 1]);
   });
 
-  it('reports nothing when the size is unknown', () => {
+  it("reports nothing when the size is unknown", () => {
     const seen: number[] = [];
     createScanProgressListener(0, (f) => seen.push(f))({ start: 0, end: 100 });
     expect(seen).toEqual([]);
   });
 });
 
-describe('sniffContainerHead', () => {
-  it('identifies the container from the head slice alone', async () => {
+describe("sniffContainerHead", () => {
+  it("identifies the container from the head slice alone", async () => {
     const { blob, slices } = trackedBlob(mp4Head(4 * DIAGNOSTIC_HEAD_BYTES));
     const info = await sniffContainerHead(blob);
 
-    expect(info.container).toBe('mp4');
-    expect(info.brand).toBe('isom');
+    expect(info.container).toBe("mp4");
+    expect(info.brand).toBe("isom");
     // The whole point: the report is built without allocating the file.
     expect(slices).toEqual([{ start: 0, end: DIAGNOSTIC_HEAD_BYTES }]);
-    expect(info.notes.some((note) => note.includes('the whole file was never read'))).toBe(true);
+    expect(info.notes.some((note) => note.includes("the whole file was never read"))).toBe(true);
   });
 
-  it('carries the codec the reader reported, which a head slice alone may not contain', async () => {
+  it("carries the codec the reader reported, which a head slice alone may not contain", async () => {
     const { blob } = trackedBlob(mp4Head(2048));
-    const info = await sniffContainerHead(blob, 'reader reports codec ac-3');
-    expect(info.notes).toContain('reader reports codec ac-3');
+    const info = await sniffContainerHead(blob, "reader reports codec ac-3");
+    expect(info.notes).toContain("reader reports codec ac-3");
   });
 
-  it('never throws when the file cannot be read', async () => {
+  it("never throws when the file cannot be read", async () => {
     const blob = {
       size: 10,
-      slice: () => ({ arrayBuffer: () => Promise.reject(new Error('gone')) }),
+      slice: () => ({ arrayBuffer: () => Promise.reject(new Error("gone")) }),
     } as unknown as Blob;
     const info = await sniffContainerHead(blob);
-    expect(info.container).toBe('unreadable');
+    expect(info.container).toBe("unreadable");
   });
 });
 
-describe('openFileRangeSource: failing closed at the seam', () => {
-  it('rejects an empty file before opening anything', async () => {
+describe("openFileRangeSource: failing closed at the seam", () => {
+  it("rejects an empty file before opening anything", async () => {
     const openInput = vi.fn();
     const error = await open(new Blob([]), { openInput }).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(AudioDecodeError);
-    expect((error as AudioDecodeError).code).toBe('AUDIO_EMPTY_FILE');
+    expect((error as AudioDecodeError).code).toBe("AUDIO_EMPTY_FILE");
     expect(openInput).not.toHaveBeenCalled();
   });
 
-  it('reports a file with no audio track as a coded failure, not a type error', async () => {
+  it("reports a file with no audio track as a coded failure, not a type error", async () => {
     const { input, disposed } = fakeInput(null);
-    const error = await open(new Blob([mp4Head(64) as unknown as BlobPart]), { openInput: () => input }).catch(
-      (e: unknown) => e,
-    );
+    const error = await open(new Blob([mp4Head(64) as unknown as BlobPart]), {
+      openInput: () => input,
+    }).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(AudioDecodeError);
-    expect((error as AudioDecodeError).code).toBe('AUDIO_NO_AUDIO_TRACK');
+    expect((error as AudioDecodeError).code).toBe("AUDIO_NO_AUDIO_TRACK");
     expect(disposed.count).toBe(1);
   });
 
-  it('reports a structurally malformed container as a coded failure, not a raw throw', async () => {
+  it("reports a structurally malformed container as a coded failure, not a raw throw", async () => {
     const openInput = () => {
-      throw new Error('Assertion failed: unexpected EBML id');
+      throw new Error("Assertion failed: unexpected EBML id");
     };
-    const error = await open(new Blob([mp4Head(64) as unknown as BlobPart]), { openInput }).catch((e: unknown) => e);
-
-    expect(error).toBeInstanceOf(AudioDecodeError);
-    expect((error as AudioDecodeError).code).toBe('AUDIO_DECODE_REJECTED');
-    expect((error as AudioDecodeError).message).toContain('unexpected EBML id');
-  });
-
-  it('reports a zero-duration file as the existing empty-file failure', async () => {
-    const { input } = fakeInput(fakeTrack({ computeDuration: async () => 0 }));
-    const error = await open(new Blob([mp4Head(64) as unknown as BlobPart]), { openInput: () => input }).catch(
+    const error = await open(new Blob([mp4Head(64) as unknown as BlobPart]), { openInput }).catch(
       (e: unknown) => e,
     );
 
-    expect((error as AudioDecodeError).code).toBe('AUDIO_EMPTY_FILE');
+    expect(error).toBeInstanceOf(AudioDecodeError);
+    expect((error as AudioDecodeError).code).toBe("AUDIO_DECODE_REJECTED");
+    expect((error as AudioDecodeError).message).toContain("unexpected EBML id");
   });
 
-  it('rejects a declared duration beyond the cap before any range is requested', async () => {
+  it("reports a zero-duration file as the existing empty-file failure", async () => {
+    const { input } = fakeInput(fakeTrack({ computeDuration: async () => 0 }));
+    const error = await open(new Blob([mp4Head(64) as unknown as BlobPart]), {
+      openInput: () => input,
+    }).catch((e: unknown) => e);
+
+    expect((error as AudioDecodeError).code).toBe("AUDIO_EMPTY_FILE");
+  });
+
+  it("rejects a declared duration beyond the cap before any range is requested", async () => {
     const createSampleReader = vi.fn();
-    const { input, disposed } = fakeInput(fakeTrack({ computeDuration: async () => MAX_DURATION_SEC + 1 }));
+    const { input, disposed } = fakeInput(
+      fakeTrack({ computeDuration: async () => MAX_DURATION_SEC + 1 }),
+    );
 
     const error = await open(new Blob([mp4Head(64) as unknown as BlobPart]), {
       openInput: () => input,
@@ -196,7 +206,7 @@ describe('openFileRangeSource: failing closed at the seam', () => {
     }).catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(AudioDecodeError);
-    expect((error as AudioDecodeError).code).toBe('AUDIO_DECODE_REJECTED');
+    expect((error as AudioDecodeError).code).toBe("AUDIO_DECODE_REJECTED");
     // The declared duration is what a support report needs to say the file
     // claimed — otherwise "beyond the cap" is unfalsifiable from the report alone.
     expect((error as AudioDecodeError).message).toContain(String(MAX_DURATION_SEC + 1));
@@ -206,7 +216,7 @@ describe('openFileRangeSource: failing closed at the seam', () => {
     expect(disposed.count).toBe(1);
   });
 
-  it('opens a file whose declared duration sits just under the cap', async () => {
+  it("opens a file whose declared duration sits just under the cap", async () => {
     const { input } = fakeInput(fakeTrack({ computeDuration: async () => MAX_DURATION_SEC - 1 }));
     const { read } = sampleReader(0); // duration only matters for the gate here, not for reading ranges
 
@@ -218,10 +228,14 @@ describe('openFileRangeSource: failing closed at the seam', () => {
     expect(source.durationMs).toBe((MAX_DURATION_SEC - 1) * 1000);
   });
 
-  it('names the codec when the platform cannot decode it, before any range is requested (R6)', async () => {
+  it("names the codec when the platform cannot decode it, before any range is requested (R6)", async () => {
     const createSampleReader = vi.fn();
     const { input, disposed } = fakeInput(
-      fakeTrack({ codec: 'ac-3', canDecode: async () => false, getCodecParameterString: async () => 'ac-3' }),
+      fakeTrack({
+        codec: "ac-3",
+        canDecode: async () => false,
+        getCodecParameterString: async () => "ac-3",
+      }),
     );
 
     const error = await open(new Blob([mp4Head(64) as unknown as BlobPart]), {
@@ -229,34 +243,37 @@ describe('openFileRangeSource: failing closed at the seam', () => {
       createSampleReader,
     }).catch((e: unknown) => e);
 
-    expect((error as AudioDecodeError).code).toBe('AUDIO_DECODE_REJECTED');
-    expect((error as AudioDecodeError).message).toContain('ac-3');
+    expect((error as AudioDecodeError).code).toBe("AUDIO_DECODE_REJECTED");
+    expect((error as AudioDecodeError).message).toContain("ac-3");
     // No sink was ever built, so no byte of audio was decoded to find this out.
     expect(createSampleReader).not.toHaveBeenCalled();
     expect(disposed.count).toBe(1);
   });
 
-  it('attaches the diagnostic report without ever reading the whole file (R6)', async () => {
+  it("attaches the diagnostic report without ever reading the whole file (R6)", async () => {
     const { blob, slices } = trackedBlob(mp4Head(4 * DIAGNOSTIC_HEAD_BYTES));
-    const { input } = fakeInput(fakeTrack({ codec: 'ac-3', canDecode: async () => false }));
-    const diagnose = vi.fn(async (_blob: Blob, failure: { container?: { container: string; notes: string[] } }) =>
-      `container=${failure.container?.container} notes=${failure.container?.notes.join('|')}`,
+    const { input } = fakeInput(fakeTrack({ codec: "ac-3", canDecode: async () => false }));
+    const diagnose = vi.fn(
+      async (_blob: Blob, failure: { container?: { container: string; notes: string[] } }) =>
+        `container=${failure.container?.container} notes=${failure.container?.notes.join("|")}`,
     );
 
-    const error = (await open(blob, { openInput: () => input, diagnose }).catch((e: unknown) => e)) as AudioDecodeError;
+    const error = (await open(blob, { openInput: () => input, diagnose }).catch(
+      (e: unknown) => e,
+    )) as AudioDecodeError;
 
-    expect(error.details).toContain('container=mp4');
-    expect(error.details).toContain('reader reports codec ac-3');
+    expect(error.details).toContain("container=mp4");
+    expect(error.details).toContain("reader reports codec ac-3");
     // Only the bounded head slice was ever requested — never `arrayBuffer()`
     // over the whole blob, which is the allocation this failure exists to
     // explain in the first place.
     expect(slices).toEqual([{ start: 0, end: DIAGNOSTIC_HEAD_BYTES }]);
   });
 
-  it('does not let a diagnostics failure mask the real failure', async () => {
+  it("does not let a diagnostics failure mask the real failure", async () => {
     const { input } = fakeInput(fakeTrack({ canDecode: async () => false }));
     const diagnose = vi.fn(async () => {
-      throw new Error('diagnostics blew up');
+      throw new Error("diagnostics blew up");
     });
 
     const error = (await open(new Blob([mp4Head(64) as unknown as BlobPart]), {
@@ -264,15 +281,15 @@ describe('openFileRangeSource: failing closed at the seam', () => {
       diagnose,
     }).catch((e: unknown) => e)) as AudioDecodeError;
 
-    expect(error.code).toBe('AUDIO_DECODE_REJECTED');
+    expect(error.code).toBe("AUDIO_DECODE_REJECTED");
     expect(error.details).toBeUndefined();
   });
 });
 
-describe('openFileRangeSource: reading ranges', () => {
+describe("openFileRangeSource: reading ranges", () => {
   const file = new Blob([mp4Head(64) as unknown as BlobPart]);
 
-  it('yields the recording as consecutive ranges through one code path', async () => {
+  it("yields the recording as consecutive ranges through one code path", async () => {
     const { input } = fakeInput(fakeTrack({ computeDuration: async () => 30 }));
     const { read, closed } = sampleReader(30);
     const source = await open(file, {
@@ -290,34 +307,52 @@ describe('openFileRangeSource: reading ranges', () => {
     expect(closed.count).toBeGreaterThan(10);
   });
 
-  it('reads a webm/Opus recording through the identical path as an mp4 — no container branch', async () => {
+  it("reads a webm/Opus recording through the identical path as an mp4 — no container branch", async () => {
     const runs = await Promise.all(
       [
-        fakeTrack({ codec: 'opus', getCodecParameterString: async () => 'opus', computeDuration: async () => 20 }),
-        fakeTrack({ codec: 'aac', getCodecParameterString: async () => 'mp4a.40.2', computeDuration: async () => 20 }),
+        fakeTrack({
+          codec: "opus",
+          getCodecParameterString: async () => "opus",
+          computeDuration: async () => 20,
+        }),
+        fakeTrack({
+          codec: "aac",
+          getCodecParameterString: async () => "mp4a.40.2",
+          computeDuration: async () => 20,
+        }),
       ].map(async (track) => {
         const { input } = fakeInput(track);
         const { read } = sampleReader(20);
-        const source = await open(file, { openInput: () => input, createSampleReader: () => read, rangeLengthSec: 10 });
+        const source = await open(file, {
+          openInput: () => input,
+          createSampleReader: () => read,
+          rangeLengthSec: 10,
+        });
         return collect(source.ranges());
       }),
     );
 
-    expect(runs[0].map((r) => [r.startMs, r.pcm.length])).toEqual(runs[1].map((r) => [r.startMs, r.pcm.length]));
+    expect(runs[0].map((r) => [r.startMs, r.pcm.length])).toEqual(
+      runs[1].map((r) => [r.startMs, r.pcm.length]),
+    );
     expect(runs[0][1].pcm[0]).toBe(runs[1][1].pcm[0]);
   });
 
-  it('rounds the range length to the segmentation window when sizing the run', async () => {
+  it("rounds the range length to the segmentation window when sizing the run", async () => {
     const { input } = fakeInput(fakeTrack({ computeDuration: async () => 40 }));
     const { read } = sampleReader(40);
-    const source = await open(file, { openInput: () => input, createSampleReader: () => read, rangeLengthSec: 12 });
+    const source = await open(file, {
+      openInput: () => input,
+      createSampleReader: () => read,
+      rangeLengthSec: 12,
+    });
 
     // 12 s asked for → 20 s used, so 40 s is 2 ranges.
     expect(source.rangeCount).toBe(2);
     expect((await collect(source.ranges())).map((r) => r.startMs)).toEqual([0, 20_000]);
   });
 
-  it('reports progress reaching 1 exactly once, after the last range', async () => {
+  it("reports progress reaching 1 exactly once, after the last range", async () => {
     const { input } = fakeInput(fakeTrack({ computeDuration: async () => 30 }));
     const { read } = sampleReader(30);
     const seen: number[] = [];
@@ -332,7 +367,7 @@ describe('openFileRangeSource: reading ranges', () => {
     expect(seen).toEqual([1 / 3, 2 / 3, 1]);
   });
 
-  it('reports scan progress while the duration is being established', async () => {
+  it("reports scan progress while the duration is being established", async () => {
     let readListener: ((range: { start: number; end: number }) => void) | undefined;
     const { input } = fakeInput(fakeTrack(), {
       getSizeOrNull: async () => 1000,
@@ -361,16 +396,16 @@ describe('openFileRangeSource: reading ranges', () => {
    * head and re-sniffs the container, and a decoder that has given up produces
    * an identical report for every range that follows.
    */
-  it('marks a failed range, keeps reading, and builds the diagnostic report only once', async () => {
+  it("marks a failed range, keeps reading, and builds the diagnostic report only once", async () => {
     const { input } = fakeInput(fakeTrack({ computeDuration: async () => 30 }));
     const { read: healthy } = sampleReader(30);
     let call = -1;
     const read = async function* (startSec: number, endSec: number) {
       call += 1;
-      if (call >= 1) throw new Error('disk read failed');
+      if (call >= 1) throw new Error("disk read failed");
       yield* healthy(startSec, endSec);
     };
-    const diagnose = vi.fn(async () => 'the report');
+    const diagnose = vi.fn(async () => "the report");
 
     const source = await open(file, {
       openInput: () => input,
@@ -383,15 +418,19 @@ describe('openFileRangeSource: reading ranges', () => {
     // Every range still arrives; the two that failed name themselves.
     expect(ranges.map((r) => r.index)).toEqual([0, 1, 2]);
     expect(ranges[0].error).toBeUndefined();
-    expect(ranges[1].error?.message).toContain('range 1');
-    expect(ranges[2].error?.message).toContain('range 2');
+    expect(ranges[1].error?.message).toContain("range 1");
+    expect(ranges[2].error?.message).toContain("range 2");
     expect(diagnose).toHaveBeenCalledTimes(1);
   });
 
-  it('releases the reader when the caller disposes', async () => {
+  it("releases the reader when the caller disposes", async () => {
     const { input, disposed } = fakeInput(fakeTrack());
     const { read } = sampleReader(10);
-    const source = await open(file, { openInput: () => input, createSampleReader: () => read, rangeLengthSec: 10 });
+    const source = await open(file, {
+      openInput: () => input,
+      createSampleReader: () => read,
+      rangeLengthSec: 10,
+    });
 
     await collect(source.ranges());
     expect(disposed.count).toBe(0);

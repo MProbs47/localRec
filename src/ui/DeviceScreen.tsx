@@ -1,23 +1,23 @@
-import type { DeviceState } from './deviceState';
-import type { Mode } from './ModeToggle';
-import { LanguageSelect, type TranscriptionLanguage } from './LanguageSelect';
-import type { TranscriptStore } from './transcriptStore';
-import type { SessionRecord } from '../storage/sessionStore';
-import type { PickedAudioFile } from '../input/audioFileSource';
-import type { EngineSnapshot } from '../engine/engine';
-import type { Problem } from '../session/problem';
-import type { SessionSnapshot } from '../session/sessionController';
-import { IdleScreen, DownloadingScreen, ImportingScreen, ErrorScreen } from './FirstRunScreens';
-import { MicDeniedScreen } from './MicDeniedScreen';
-import { RecoveryScreen } from './RecoveryScreen';
-import { StoppedScreen } from './StoppedScreen';
-import { MeetingView } from './MeetingView';
-import { MeetingRecordingView } from './MeetingRecordingView';
-import { DemoLoop } from './DemoLoop';
-import { ImportView } from './ImportView';
-import { RecordSetupView } from './RecordSetupView';
-import { LiveTranscript } from './LiveTranscript';
-import { t } from '../i18n';
+import type { DeviceState } from "./deviceState";
+import type { Mode } from "./ModeToggle";
+import { LanguageSelect, type TranscriptionLanguage } from "./LanguageSelect";
+import type { TranscriptStore } from "./transcriptStore";
+import type { SessionRecord } from "../storage/sessionStore";
+import type { PickedAudioFile } from "../input/audioFileSource";
+import type { EngineSnapshot } from "../engine/engine";
+import type { Problem } from "../session/problem";
+import type { SessionSnapshot } from "../session/sessionController";
+import { IdleScreen, DownloadingScreen, ImportingScreen, ErrorScreen } from "./FirstRunScreens";
+import { MicDeniedScreen } from "./MicDeniedScreen";
+import { RecoveryScreen } from "./RecoveryScreen";
+import { StoppedScreen } from "./StoppedScreen";
+import { MeetingView } from "./MeetingView";
+import { MeetingRecordingView } from "./MeetingRecordingView";
+import { DemoLoop } from "./DemoLoop";
+import { ImportView } from "./ImportView";
+import { RecordSetupView } from "./RecordSetupView";
+import { LiveTranscript } from "./LiveTranscript";
+import { t } from "../i18n";
 
 export interface DeviceScreenProps {
   /** App's device-state machine (`DeviceState`, `App.tsx`) — selects which screen below is shown. */
@@ -121,18 +121,21 @@ export function DeviceScreen({
   onPrepareRecording,
 }: DeviceScreenProps) {
   // The model load is user-initiated — nothing is fetched until this.
-  if (deviceState === 'idle') return <IdleScreen onStartDownload={onStartDownload} />;
+  if (deviceState === "idle") return <IdleScreen onStartDownload={onStartDownload} />;
 
-  if (deviceState === 'downloading') return <DownloadingScreen loadProgress={engineSnapshot.progress} />;
+  if (deviceState === "downloading")
+    return <DownloadingScreen loadProgress={engineSnapshot.progress} />;
 
-  if (deviceState === 'importing')
-    return <ImportingScreen importPhase={session.processing.phase} importElapsedMs={importElapsedMs} />;
+  if (deviceState === "importing")
+    return (
+      <ImportingScreen importPhase={session.processing.phase} importElapsedMs={importElapsedMs} />
+    );
 
-  if (deviceState === 'error') {
+  if (deviceState === "error") {
     return <ErrorScreen problem={fatalProblem} onStartDownload={onStartDownload} />;
   }
 
-  if (deviceState === 'recovery') {
+  if (deviceState === "recovery") {
     return (
       <RecoveryScreen
         recoveryCandidate={recoveryCandidate}
@@ -142,16 +145,16 @@ export function DeviceScreen({
     );
   }
 
-  if (deviceState === 'recording') {
+  if (deviceState === "recording") {
     // Record-only meeting: no live transcript (see MeetingRecordingView.tsx).
     // Both mic-silence paths report through the unified error channel
     // (`RunStatus`) instead of a dedicated prop.
-    if (mode === 'meeting') return <MeetingRecordingView />;
+    if (mode === "meeting") return <MeetingRecordingView />;
     // Whisper has no interim tier (KTD-W2); only the finalized log is ever shown.
     return <LiveTranscript store={store} />;
   }
 
-  if (deviceState === 'stopped') {
+  if (deviceState === "stopped") {
     return (
       <StoppedScreen
         store={store}
@@ -178,7 +181,7 @@ export function DeviceScreen({
   // import mode too; that is safe ONLY because ModeToggle's onChange clears
   // the flag on every mode switch — that clear is load-bearing.
   if (micDenied) return <MicDeniedScreen onRetry={onRetryMic} />;
-  if (mode === 'import') {
+  if (mode === "import") {
     return (
       <ImportView
         onFileSelected={onFileSelected}
@@ -188,7 +191,7 @@ export function DeviceScreen({
       />
     );
   }
-  if (mode === 'meeting')
+  if (mode === "meeting")
     return (
       <MeetingView
         output={session.output}
@@ -219,7 +222,7 @@ export function DeviceScreen({
           (besides `RecordSetupView`'s ready branch) where the button is
           live. Sits above the language dropdown so it stays readable when
           the record button crowds the screen's bottom edge. */}
-      <p className="consent-note">{t('consent.note')}</p>
+      <p className="consent-note">{t("consent.note")}</p>
       {languageControl}
     </>
   );

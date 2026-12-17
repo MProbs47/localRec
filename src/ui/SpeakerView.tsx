@@ -12,10 +12,10 @@
  * SD-3 fallback: a `speaker === null` turn renders with no name label at
  * all, so an all-`null` transcript reads like a plain, speaker-unaware one.
  */
-import { useState, type ChangeEvent } from 'react';
-import type { AlignedSegment } from '../diarization/align';
-import { speakerLabel } from '../i18n/speakerLabel';
-import { t } from '../i18n';
+import { useState, type ChangeEvent } from "react";
+import type { AlignedSegment } from "../diarization/align";
+import { speakerLabel } from "../i18n/speakerLabel";
+import { t } from "../i18n";
 
 export interface SpeakerViewProps {
   /** The aligned diarization result, already ordered by time (see `align.ts`). */
@@ -78,7 +78,7 @@ export function SpeakerView({ segments, onRenameSpeaker, className }: SpeakerVie
     onRenameSpeaker?.(speaker, value);
   };
 
-  const rootClassName = ['speaker-view', className].filter(Boolean).join(' ');
+  const rootClassName = ["speaker-view", className].filter(Boolean).join(" ");
 
   return (
     <div className={rootClassName}>
@@ -88,7 +88,9 @@ export function SpeakerView({ segments, onRenameSpeaker, className }: SpeakerVie
             const inputId = `speaker-view__name-${speaker}`;
             return (
               <li key={speaker} className="speaker-view__roster-item">
-                <label htmlFor={inputId}>{t('speaker.nameForLabel', { label: speakerLabel(speaker) })}</label>
+                <label htmlFor={inputId}>
+                  {t("speaker.nameForLabel", { label: speakerLabel(speaker) })}
+                </label>
                 <input
                   id={inputId}
                   type="text"
@@ -105,7 +107,9 @@ export function SpeakerView({ segments, onRenameSpeaker, className }: SpeakerVie
       <div className="speaker-view__turns">
         {turns.map((turn, index) => (
           <p key={index} className="speaker-view__turn">
-            {turn.speaker !== null && <strong className="speaker-view__turn-name">{displayName(turn.speaker)}</strong>}
+            {turn.speaker !== null && (
+              <strong className="speaker-view__turn-name">{displayName(turn.speaker)}</strong>
+            )}
             <span className="speaker-view__turn-text">{turn.text}</span>
           </p>
         ))}

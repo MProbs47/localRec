@@ -12,13 +12,13 @@ export const TARGET_SAMPLE_RATE = 16000;
 /** Which step failed. One code per *distinct cause*, so a report can say whether the codec was missing, the container broken, or the file too long, instead of one generic "unsupported or corrupt data" message. */
 export type AudioDecodeErrorCode =
   /** Zero bytes, or an audio track whose duration is at or below zero. */
-  | 'AUDIO_EMPTY_FILE'
+  | "AUDIO_EMPTY_FILE"
   /** The container could not be opened, or the platform has no decoder for its codec (the AC-3 / xHE-AAC case). */
-  | 'AUDIO_DECODE_REJECTED'
+  | "AUDIO_DECODE_REJECTED"
   /** The file opened, but carries no audio track the demuxer surfaces — a video-only file, say. */
-  | 'AUDIO_NO_AUDIO_TRACK'
+  | "AUDIO_NO_AUDIO_TRACK"
   /** A range failed part-way through a run. Names the range, so a long run that dies says where. */
-  | 'AUDIO_RANGE_READ_FAILED';
+  | "AUDIO_RANGE_READ_FAILED";
 
 /**
  * One short English line per code, shown under the localised headline on the
@@ -28,10 +28,11 @@ export type AudioDecodeErrorCode =
  * part of that screen stays the headline above it.
  */
 export const AUDIO_DECODE_CODE_DESCRIPTIONS: Record<AudioDecodeErrorCode, string> = {
-  AUDIO_EMPTY_FILE: 'The selected file contains no audio.',
-  AUDIO_DECODE_REJECTED: 'This file could not be opened, or its audio codec is one this browser cannot decode.',
-  AUDIO_NO_AUDIO_TRACK: 'This file contains no audio track the reader can use.',
-  AUDIO_RANGE_READ_FAILED: 'Reading a section of the recording failed part-way through.',
+  AUDIO_EMPTY_FILE: "The selected file contains no audio.",
+  AUDIO_DECODE_REJECTED:
+    "This file could not be opened, or its audio codec is one this browser cannot decode.",
+  AUDIO_NO_AUDIO_TRACK: "This file contains no audio track the reader can use.",
+  AUDIO_RANGE_READ_FAILED: "Reading a section of the recording failed part-way through.",
 };
 
 /**
@@ -50,9 +51,13 @@ export class AudioDecodeError extends Error {
    */
   readonly details?: string;
 
-  constructor(code: AudioDecodeErrorCode, message: string, options?: { cause?: unknown; details?: string }) {
+  constructor(
+    code: AudioDecodeErrorCode,
+    message: string,
+    options?: { cause?: unknown; details?: string },
+  ) {
     super(`${code}: ${message}`, { cause: options?.cause });
-    this.name = 'AudioDecodeError';
+    this.name = "AudioDecodeError";
     this.code = code;
     this.details = options?.details;
   }
@@ -70,7 +75,7 @@ export type AudioDecodeDiagnose = (
     code: AudioDecodeErrorCode;
     cause: unknown;
     /** The container the reader already sniffed from a bounded head slice — passed on so the collector need not read the whole file. */
-    container?: import('./audioDiagnostics').ContainerInfo;
+    container?: import("./audioDiagnostics").ContainerInfo;
     /** One line describing how decoding happens. Supplied by the reader, which owns that fact. */
     audioContext?: string;
   },

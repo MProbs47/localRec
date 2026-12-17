@@ -14,18 +14,18 @@
  * — there is no WebCodecs under Vitest — so only `openMediabunnyInput` at the
  * bottom is the documented reality boundary.
  */
-import { AudioSampleSink, ALL_FORMATS, BlobSource, Input } from 'mediabunny';
+import { AudioSampleSink, ALL_FORMATS, BlobSource, Input } from "mediabunny";
 import {
   AudioDecodeError,
   type AudioDecodeDiagnose,
   type AudioDecodeErrorCode,
-} from '../diarization/audioDecode';
+} from "../diarization/audioDecode";
 import {
   collectAudioDecodeDiagnostics,
   describeThrown,
   sniffContainer,
   type ContainerInfo,
-} from '../diarization/audioDiagnostics';
+} from "../diarization/audioDiagnostics";
 import {
   DEFAULT_RANGE_LENGTH_SEC,
   PcmRangeReadError,
@@ -36,7 +36,7 @@ import {
   type PcmRange,
   type PcmRangeSource,
   type RangeSampleReader,
-} from './pcmRangeSource';
+} from "./pcmRangeSource";
 
 /**
  * How much of the file the failure report is allowed to read. Enough for an
@@ -137,10 +137,15 @@ export async function sniffContainerHead(
     // `mdat` extends past the head isn't misreported as truncated/corrupt.
     info = sniffContainer(new Uint8Array(head), sliced);
     if (sliced) {
-      info.notes.push(`sniffed from the first ${headBytes} bytes only — the whole file was never read`);
+      info.notes.push(
+        `sniffed from the first ${headBytes} bytes only — the whole file was never read`,
+      );
     }
   } catch (error) {
-    info = { container: 'unreadable', notes: [`reading the file head failed: ${describeThrown(error)}`] };
+    info = {
+      container: "unreadable",
+      notes: [`reading the file head failed: ${describeThrown(error)}`],
+    };
   }
   // On a file whose `moov` sits at the end, the head slice alone cannot name
   // the codec — but the reader already parsed it, so ask it instead.
@@ -168,7 +173,11 @@ export async function openFileRangeSource(
   let codecNote: string | undefined;
   let input: MediaInputLike | undefined;
 
-  const fail = async (code: AudioDecodeErrorCode, message: string, cause?: unknown): Promise<never> => {
+  const fail = async (
+    code: AudioDecodeErrorCode,
+    message: string,
+    cause?: unknown,
+  ): Promise<never> => {
     let details: string | undefined;
     if (options.diagnose) {
       try {
@@ -176,7 +185,8 @@ export async function openFileRangeSource(
           code,
           cause,
           container: await sniffContainerHead(file, codecNote),
-          audioContext: 'not used — the container is demuxed in TypeScript and decoded by WebCodecs',
+          audioContext:
+            "not used — the container is demuxed in TypeScript and decoded by WebCodecs",
         });
       } catch {
         // Diagnostics are a nice-to-have; the failure below is not.
@@ -187,7 +197,7 @@ export async function openFileRangeSource(
   };
 
   if (file.size === 0) {
-    return fail('AUDIO_EMPTY_FILE', 'file is empty (0 bytes) — nothing to decode');
+    return fail("AUDIO_EMPTY_FILE", "file is empty (0 bytes) — nothing to decode");
   }
 
   let track: AudioTrackLike | null;
@@ -198,18 +208,18 @@ export async function openFileRangeSource(
     track = await input.getPrimaryAudioTrack();
     if (track) codecNote = await describeCodec(track);
     if (!track) {
-      return fail('AUDIO_NO_AUDIO_TRACK', 'the file carries no primary audio track');
+      return fail("AUDIO_NO_AUDIO_TRACK", "the file carries no primary audio track");
     }
     durationSec = await track.computeDuration();
   } catch (cause) {
     // The demuxers are assertion-heavy: a malformed container escapes as an
     // untyped error unless the whole open sequence is wrapped.
     if (cause instanceof AudioDecodeError) throw cause;
-    return fail('AUDIO_DECODE_REJECTED', describeThrown(cause), cause);
+    return fail("AUDIO_DECODE_REJECTED", describeThrown(cause), cause);
   }
 
   if (!(durationSec > 0)) {
-    return fail('AUDIO_EMPTY_FILE', `the audio track reports a duration of ${durationSec} s`);
+    return fail("AUDIO_EMPTY_FILE", `the audio track reports a duration of ${durationSec} s`);
   }
 
   if (durationSec > MAX_DURATION_SEC) {
@@ -223,7 +233,7 @@ export async function openFileRangeSource(
     // duration at or below zero) and not a range dying mid-run
     // (`AUDIO_RANGE_READ_FAILED`, which never starts here).
     return fail(
-      'AUDIO_DECODE_REJECTED',
+      "AUDIO_DECODE_REJECTED",
       `the audio track reports a duration of ${durationSec} s, beyond the ${MAX_DURATION_SEC} s (24 h) this reader will act on`,
     );
   }
@@ -234,13 +244,18 @@ export async function openFileRangeSource(
   try {
     decodable = await track.canDecode();
   } catch (cause) {
-    return fail('AUDIO_DECODE_REJECTED', describeThrown(cause), cause);
+    return fail("AUDIO_DECODE_REJECTED", describeThrown(cause), cause);
   }
   if (!decodable) {
-    return fail('AUDIO_DECODE_REJECTED', `this browser cannot decode ${codecNote ?? 'the file’s audio codec'}`);
+    return fail(
+      "AUDIO_DECODE_REJECTED",
+      `this browser cannot decode ${codecNote ?? "the file’s audio codec"}`,
+    );
   }
 
-  const rangeLengthSec = roundToSegmentationWindow(options.rangeLengthSec ?? DEFAULT_RANGE_LENGTH_SEC);
+  const rangeLengthSec = roundToSegmentationWindow(
+    options.rangeLengthSec ?? DEFAULT_RANGE_LENGTH_SEC,
+  );
   const durationMs = durationSec * 1000;
   const read = createSampleReader(track);
   const openedInput = input;
@@ -257,12 +272,28 @@ export async function openFileRangeSource(
       // recording whose decoder has given up produces one per remaining range,
       // all saying the same thing.
       let reported = false;
-      for await (const range of readPcmRanges({ durationMs, read, rangeLengthSec, onProgress: options.onProgress })) {
+      for await (const range of readPcmRanges({
+        durationMs,
+        read,
+        rangeLengthSec,
+        onProgress: options.onProgress,
+      })) {
         if (range.error && !reported) {
           reported = true;
-          const details = await buildRangeFailureDetails(file, options.diagnose, codecNote, range.error);
+          const details = await buildRangeFailureDetails(
+            file,
+            options.diagnose,
+            codecNote,
+            range.error,
+          );
           // eslint-disable-next-line no-console
-          console.error('[import] range read failed:', range.error.message, range.error.cause, '\n', details);
+          console.error(
+            "[import] range read failed:",
+            range.error.message,
+            range.error.cause,
+            "\n",
+            details,
+          );
         }
         yield range;
       }
@@ -300,12 +331,14 @@ async function buildRangeFailureDetails(
   if (!diagnose) return undefined;
   try {
     const container = await sniffContainerHead(file, codecNote);
-    container.notes.push(`failed while reading range ${cause.rangeIndex} (${cause.startSec.toFixed(1)}–${cause.endSec.toFixed(1)} s)`);
+    container.notes.push(
+      `failed while reading range ${cause.rangeIndex} (${cause.startSec.toFixed(1)}–${cause.endSec.toFixed(1)} s)`,
+    );
     return await diagnose(file, {
-      code: 'AUDIO_RANGE_READ_FAILED',
+      code: "AUDIO_RANGE_READ_FAILED",
       cause: cause.cause,
       container,
-      audioContext: 'not used — the container is demuxed in TypeScript and decoded by WebCodecs',
+      audioContext: "not used — the container is demuxed in TypeScript and decoded by WebCodecs",
     });
   } catch {
     return undefined;
@@ -316,14 +349,19 @@ async function buildRangeFailureDetails(
 async function describeCodec(track: AudioTrackLike): Promise<string | undefined> {
   try {
     const parameters = await track.getCodecParameterString();
-    const codec = track.codec ?? 'unknown';
-    return parameters ? `reader reports codec ${codec} (${parameters})` : `reader reports codec ${codec}`;
+    const codec = track.codec ?? "unknown";
+    return parameters
+      ? `reader reports codec ${codec} (${parameters})`
+      : `reader reports codec ${codec}`;
   } catch {
     return track.codec ? `reader reports codec ${track.codec}` : undefined;
   }
 }
 
-async function attachScanProgress(input: MediaInputLike, report?: (fraction: number) => void): Promise<void> {
+async function attachScanProgress(
+  input: MediaInputLike,
+  report?: (fraction: number) => void,
+): Promise<void> {
   if (!report || !input.onRead || !input.getSizeOrNull) return;
   try {
     const size = await input.getSizeOrNull();
@@ -355,13 +393,15 @@ function openMediabunnyInput(file: Blob): MediaInputLike {
     getPrimaryAudioTrack: () => input.getPrimaryAudioTrack(),
     dispose: async () => input.dispose(),
     getSizeOrNull: () => source.getSizeOrNull(),
-    onRead: (listener) => source.on('read', (range) => listener(range)),
+    onRead: (listener) => source.on("read", (range) => listener(range)),
   };
 }
 
 function createMediabunnySampleReader(track: AudioTrackLike): RangeSampleReader {
   // `AudioSampleSink` takes the concrete track; the structural type above is
   // what the rest of this module programs against.
-  const sink = new AudioSampleSink(track as unknown as ConstructorParameters<typeof AudioSampleSink>[0]);
+  const sink = new AudioSampleSink(
+    track as unknown as ConstructorParameters<typeof AudioSampleSink>[0],
+  );
   return (startSec, endSec) => sink.samples(startSec, endSec) as AsyncIterable<DecodedSampleLike>;
 }

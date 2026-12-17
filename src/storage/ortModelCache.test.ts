@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
   fetchOrtModelCached,
   ORT_MODEL_CACHE_NAME,
@@ -6,7 +6,7 @@ import {
   type ModelCacheStorageLike,
   type ModelFetchLike,
   type ModelResponseLike,
-} from './ortModelCache';
+} from "./ortModelCache";
 
 // --- Fakes -----------------------------------------------------------------
 // No real Cache Storage or network in Node/Vitest (this repo's stated
@@ -14,14 +14,17 @@ import {
 // `Response` enforces, mirroring modelCache.test.ts's fake-fetch pattern.
 
 /** A body that may be read exactly once, like a real `Response`. */
-function fakeResponse(body: string, init: { ok?: boolean; status?: number } = {}): ModelResponseLike {
+function fakeResponse(
+  body: string,
+  init: { ok?: boolean; status?: number } = {},
+): ModelResponseLike {
   let consumed = false;
   const self: ModelResponseLike = {
     ok: init.ok ?? true,
     status: init.status ?? 200,
     clone: () => fakeResponse(body, init),
     arrayBuffer: async () => {
-      if (consumed) throw new Error('body already consumed');
+      if (consumed) throw new Error("body already consumed");
       consumed = true;
       return new TextEncoder().encode(body).buffer as ArrayBuffer;
     },
@@ -44,7 +47,9 @@ function fakeCache(overrides: Partial<ModelCacheLike> = {}): FakeCache {
   return {
     entries,
     putCalls,
-    match: overrides.match ?? (async (key) => (entries.has(key) ? fakeResponse(entries.get(key)!) : undefined)),
+    match:
+      overrides.match ??
+      (async (key) => (entries.has(key) ? fakeResponse(entries.get(key)!) : undefined)),
     put:
       overrides.put ??
       (async (key, response) => {
@@ -66,7 +71,10 @@ function fakeCaches(cache: ModelCacheLike): ModelCacheStorageLike & { openedName
 }
 
 /** Counts network hits, so "did this need the network?" is directly assertable. */
-function countingFetch(body = 'MODEL-BYTES', init?: { ok?: boolean; status?: number }): ModelFetchLike & { calls: number } {
+function countingFetch(
+  body = "MODEL-BYTES",
+  init?: { ok?: boolean; status?: number },
+): ModelFetchLike & { calls: number } {
   const impl: ModelFetchLike & { calls: number } = Object.assign(
     async () => {
       impl.calls += 1;
@@ -77,71 +85,76 @@ function countingFetch(body = 'MODEL-BYTES', init?: { ok?: boolean; status?: num
   return impl;
 }
 
-const URL = 'https://huggingface.co/onnx-community/wespeaker-voxceleb-resnet34-LM/resolve/main/onnx/model.onnx';
+const URL =
+  "https://huggingface.co/onnx-community/wespeaker-voxceleb-resnet34-LM/resolve/main/onnx/model.onnx";
 
 // --- Tests -----------------------------------------------------------------
 
-describe('fetchOrtModelCached', () => {
-  it('downloads and stores the model on a cold cache', async () => {
+describe("fetchOrtModelCached", () => {
+  it("downloads and stores the model on a cold cache", async () => {
     const cache = fakeCache();
     const caches = fakeCaches(cache);
     const fetchImpl = countingFetch();
 
     const bytes = await fetchOrtModelCached(URL, { caches, fetchImpl });
 
-    expect(decode(bytes)).toBe('MODEL-BYTES');
+    expect(decode(bytes)).toBe("MODEL-BYTES");
     expect(fetchImpl.calls).toBe(1);
     expect(caches.openedNames).toEqual([ORT_MODEL_CACHE_NAME]);
     expect(cache.putCalls).toEqual([URL]);
     // The stored copy must be the FULL body — a clone taken after the original
     // was read would silently store nothing.
-    expect(cache.entries.get(URL)).toBe('MODEL-BYTES');
+    expect(cache.entries.get(URL)).toBe("MODEL-BYTES");
   });
 
   /**
    * The whole point of this module (offline measurement 2026-07-28): the second
    * run must not touch the network, or airplane mode kills speaker detection.
    */
-  it('serves a warm cache without any network call', async () => {
+  it("serves a warm cache without any network call", async () => {
     const cache = fakeCache();
-    cache.entries.set(URL, 'MODEL-BYTES');
+    cache.entries.set(URL, "MODEL-BYTES");
     const fetchImpl = countingFetch();
 
     const bytes = await fetchOrtModelCached(URL, { caches: fakeCaches(cache), fetchImpl });
 
-    expect(decode(bytes)).toBe('MODEL-BYTES');
+    expect(decode(bytes)).toBe("MODEL-BYTES");
     expect(fetchImpl.calls).toBe(0);
   });
 
-  it('still returns the model when Cache Storage is missing entirely', async () => {
+  it("still returns the model when Cache Storage is missing entirely", async () => {
     const fetchImpl = countingFetch();
 
     const bytes = await fetchOrtModelCached(URL, { caches: undefined, fetchImpl });
 
-    expect(decode(bytes)).toBe('MODEL-BYTES');
+    expect(decode(bytes)).toBe("MODEL-BYTES");
     expect(fetchImpl.calls).toBe(1);
   });
 
-  it('falls back to the network when opening the cache is refused', async () => {
+  it("falls back to the network when opening the cache is refused", async () => {
     const caches: ModelCacheStorageLike = {
       open: async () => {
-        throw new Error('storage disabled');
+        throw new Error("storage disabled");
       },
     };
     const fetchImpl = countingFetch();
     const warnings: string[] = [];
 
-    const bytes = await fetchOrtModelCached(URL, { caches, fetchImpl, warn: (message) => warnings.push(message) });
+    const bytes = await fetchOrtModelCached(URL, {
+      caches,
+      fetchImpl,
+      warn: (message) => warnings.push(message),
+    });
 
-    expect(decode(bytes)).toBe('MODEL-BYTES');
+    expect(decode(bytes)).toBe("MODEL-BYTES");
     expect(fetchImpl.calls).toBe(1);
     expect(warnings).toHaveLength(1);
   });
 
-  it('re-downloads when a cached entry turns out to be unreadable', async () => {
+  it("re-downloads when a cached entry turns out to be unreadable", async () => {
     const cache = fakeCache({
       match: async () => {
-        throw new Error('corrupt entry');
+        throw new Error("corrupt entry");
       },
     });
     const fetchImpl = countingFetch();
@@ -153,7 +166,7 @@ describe('fetchOrtModelCached', () => {
       warn: (message) => warnings.push(message),
     });
 
-    expect(decode(bytes)).toBe('MODEL-BYTES');
+    expect(decode(bytes)).toBe("MODEL-BYTES");
     expect(fetchImpl.calls).toBe(1);
     expect(warnings).toHaveLength(1);
   });
@@ -163,7 +176,7 @@ describe('fetchOrtModelCached', () => {
    * opaque `UnknownError`. The model must still load — but it must NOT do so
    * silently, or "nothing was logged" reads as "everything was stored".
    */
-  it('returns the model but warns loudly when storing is refused', async () => {
+  it("returns the model but warns loudly when storing is refused", async () => {
     const cache = fakeCache({
       put: async () => {
         throw new Error("Failed to execute 'put' on 'Cache': Unexpected internal error.");
@@ -178,25 +191,29 @@ describe('fetchOrtModelCached', () => {
       warn: (message) => warnings.push(message),
     });
 
-    expect(decode(bytes)).toBe('MODEL-BYTES');
+    expect(decode(bytes)).toBe("MODEL-BYTES");
     expect(warnings).toHaveLength(1);
-    expect(warnings[0]).toContain('could not store');
+    expect(warnings[0]).toContain("could not store");
   });
 
-  it('rejects on a failed download instead of returning an empty model', async () => {
+  it("rejects on a failed download instead of returning an empty model", async () => {
     const cache = fakeCache();
-    const fetchImpl = countingFetch('', { ok: false, status: 503 });
+    const fetchImpl = countingFetch("", { ok: false, status: 503 });
 
-    await expect(fetchOrtModelCached(URL, { caches: fakeCaches(cache), fetchImpl })).rejects.toThrow('503');
+    await expect(
+      fetchOrtModelCached(URL, { caches: fakeCaches(cache), fetchImpl }),
+    ).rejects.toThrow("503");
     expect(cache.putCalls).toEqual([]);
   });
 
-  it('propagates a network failure — offline with a cold cache has no answer', async () => {
+  it("propagates a network failure — offline with a cold cache has no answer", async () => {
     const cache = fakeCache();
     const fetchImpl: ModelFetchLike = async () => {
-      throw new TypeError('Failed to fetch');
+      throw new TypeError("Failed to fetch");
     };
 
-    await expect(fetchOrtModelCached(URL, { caches: fakeCaches(cache), fetchImpl })).rejects.toThrow('Failed to fetch');
+    await expect(
+      fetchOrtModelCached(URL, { caches: fakeCaches(cache), fetchImpl }),
+    ).rejects.toThrow("Failed to fetch");
   });
 });

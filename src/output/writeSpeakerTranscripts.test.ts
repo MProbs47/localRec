@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { writeSpeakerTranscripts } from './writeSpeakerTranscripts';
-import { formatTranscriptTextWithSpeakers, formatSrtWithSpeakers } from './speakerTranscript';
-import type { AlignedSegment } from '../diarization/align';
-import type { AppendableFile, FileSink } from './fileSink';
+import { describe, expect, it } from "vitest";
+import { writeSpeakerTranscripts } from "./writeSpeakerTranscripts";
+import { formatTranscriptTextWithSpeakers, formatSrtWithSpeakers } from "./speakerTranscript";
+import type { AlignedSegment } from "../diarization/align";
+import type { AppendableFile, FileSink } from "./fileSink";
 
 // --- Fakes -------------------------------------------------------------
 // In-memory FileSink: openFile() records the requested name and returns an
@@ -41,7 +41,7 @@ function concat(chunks: Uint8Array[]): Uint8Array {
 }
 
 class FakeFileSink implements FileSink {
-  readonly kind = 'fallback' as const;
+  readonly kind = "fallback" as const;
   readonly files = new Map<string, FakeAppendableFile>();
   readonly openedNames: string[] = [];
   /** The `options` each name was last opened with — these files are rewritten whole, so they must be opened truncating. */
@@ -62,28 +62,33 @@ class FakeFileSink implements FileSink {
   }
 }
 
-const seg = (text: string, startMs: number, endMs: number, speaker: number | null): AlignedSegment => ({
+const seg = (
+  text: string,
+  startMs: number,
+  endMs: number,
+  speaker: number | null,
+): AlignedSegment => ({
   text,
   startMs,
   endMs,
   speaker,
 });
 
-describe('writeSpeakerTranscripts (U18/U21, SD-2/SD-3)', () => {
-  it('opens <base>-sprecher.txt and <base>-sprecher.srt, writes the full formatted content once, and closes both', async () => {
+describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
+  it("opens <base>-sprecher.txt and <base>-sprecher.srt, writes the full formatted content once, and closes both", async () => {
     const sink = new FakeFileSink();
     const segments = [
-      seg('hallo', 0, 1000, 0),
-      seg('welt', 1000, 2000, 0),
-      seg('gut danke', 2000, 3000, 1),
+      seg("hallo", 0, 1000, 0),
+      seg("welt", 1000, 2000, 0),
+      seg("gut danke", 2000, 3000, 1),
     ];
 
     await writeSpeakerTranscripts(sink, segments);
 
-    expect(sink.openedNames).toEqual(['transkript-sprecher.txt', 'transkript-sprecher.srt']);
+    expect(sink.openedNames).toEqual(["transkript-sprecher.txt", "transkript-sprecher.srt"]);
 
-    const txt = sink.files.get('transkript-sprecher.txt')!;
-    const srt = sink.files.get('transkript-sprecher.srt')!;
+    const txt = sink.files.get("transkript-sprecher.txt")!;
+    const srt = sink.files.get("transkript-sprecher.srt")!;
 
     expect(txt.chunks).toHaveLength(1); // a single one-shot append
     expect(srt.chunks).toHaveLength(1);
@@ -101,45 +106,47 @@ describe('writeSpeakerTranscripts (U18/U21, SD-2/SD-3)', () => {
    * stated speaker count, or a second recording annotated into the same
    * folder) left two complete speaker transcripts in one file.
    */
-  it('opens both speaker files truncating, so a re-run replaces rather than appends', async () => {
+  it("opens both speaker files truncating, so a re-run replaces rather than appends", async () => {
     const sink = new FakeFileSink();
-    const segments = [seg('hallo', 0, 1000, 0), seg('gut danke', 1000, 2000, 1)];
+    const segments = [seg("hallo", 0, 1000, 0), seg("gut danke", 1000, 2000, 1)];
 
     await writeSpeakerTranscripts(sink, segments);
     await writeSpeakerTranscripts(sink, segments);
 
-    expect(sink.openOptions.get('transkript-sprecher.txt')).toEqual({ truncate: true });
-    expect(sink.openOptions.get('transkript-sprecher.srt')).toEqual({ truncate: true });
+    expect(sink.openOptions.get("transkript-sprecher.txt")).toEqual({ truncate: true });
+    expect(sink.openOptions.get("transkript-sprecher.srt")).toEqual({ truncate: true });
     // The fake hands out a fresh file per open, so this asserts the second run
     // wrote a whole document rather than a doubled one — the real sinks make
     // that true by emptying the file first.
-    expect(sink.files.get('transkript-sprecher.txt')!.text()).toBe(formatTranscriptTextWithSpeakers(segments));
+    expect(sink.files.get("transkript-sprecher.txt")!.text()).toBe(
+      formatTranscriptTextWithSpeakers(segments),
+    );
   });
 
-  it('honors a custom baseName', async () => {
+  it("honors a custom baseName", async () => {
     const sink = new FakeFileSink();
-    await writeSpeakerTranscripts(sink, [seg('hi', 0, 1000, 0)], { baseName: 'meeting-2026' });
+    await writeSpeakerTranscripts(sink, [seg("hi", 0, 1000, 0)], { baseName: "meeting-2026" });
 
-    expect(sink.openedNames).toEqual(['meeting-2026-sprecher.txt', 'meeting-2026-sprecher.srt']);
+    expect(sink.openedNames).toEqual(["meeting-2026-sprecher.txt", "meeting-2026-sprecher.srt"]);
   });
 
-  it('honors a custom speakerName resolver in both outputs', async () => {
+  it("honors a custom speakerName resolver in both outputs", async () => {
     const sink = new FakeFileSink();
-    const segments = [seg('hi', 0, 1000, 0), seg('yo', 1000, 2000, 1)];
-    const speakerName = (s: number) => ['Anna', 'Ben'][s];
+    const segments = [seg("hi", 0, 1000, 0), seg("yo", 1000, 2000, 1)];
+    const speakerName = (s: number) => ["Anna", "Ben"][s];
 
     await writeSpeakerTranscripts(sink, segments, { speakerName });
 
-    const txt = sink.files.get('transkript-sprecher.txt')!;
-    const srt = sink.files.get('transkript-sprecher.srt')!;
+    const txt = sink.files.get("transkript-sprecher.txt")!;
+    const srt = sink.files.get("transkript-sprecher.srt")!;
 
     expect(txt.text()).toBe(formatTranscriptTextWithSpeakers(segments, speakerName));
-    expect(txt.text()).toContain('Anna: hi');
-    expect(txt.text()).toContain('Ben: yo');
+    expect(txt.text()).toContain("Anna: hi");
+    expect(txt.text()).toContain("Ben: yo");
 
     expect(srt.text()).toBe(formatSrtWithSpeakers(segments, speakerName));
-    expect(srt.text()).toContain('Anna: hi');
-    expect(srt.text()).toContain('Ben: yo');
+    expect(srt.text()).toContain("Anna: hi");
+    expect(srt.text()).toContain("Ben: yo");
   });
 
   /**
@@ -150,51 +157,51 @@ describe('writeSpeakerTranscripts (U18/U21, SD-2/SD-3)', () => {
    * `trust/i18nBoundary.ts`). This proves the output layer still fills that
    * gap in with the ordinary default.
    */
-  it('a speakerName resolver returning undefined for one speaker falls back to the generic label for just that speaker', async () => {
+  it("a speakerName resolver returning undefined for one speaker falls back to the generic label for just that speaker", async () => {
     const sink = new FakeFileSink();
-    const segments = [seg('hi', 0, 1000, 0), seg('yo', 1000, 2000, 1)];
-    const speakerName = (s: number) => (s === 0 ? 'Anna' : undefined);
+    const segments = [seg("hi", 0, 1000, 0), seg("yo", 1000, 2000, 1)];
+    const speakerName = (s: number) => (s === 0 ? "Anna" : undefined);
 
     await writeSpeakerTranscripts(sink, segments, { speakerName });
 
-    const txt = sink.files.get('transkript-sprecher.txt')!;
-    expect(txt.text()).toContain('Anna: hi');
-    expect(txt.text()).toContain('Sprecher 2: yo');
+    const txt = sink.files.get("transkript-sprecher.txt")!;
+    expect(txt.text()).toContain("Anna: hi");
+    expect(txt.text()).toContain("Sprecher 2: yo");
   });
 
-  it('SD-3: an all-null-speaker transcript has no speaker prefixes in the txt output', async () => {
+  it("SD-3: an all-null-speaker transcript has no speaker prefixes in the txt output", async () => {
     const sink = new FakeFileSink();
-    const segments = [seg('hallo', 0, 1000, null), seg('welt', 1000, 2000, null)];
+    const segments = [seg("hallo", 0, 1000, null), seg("welt", 1000, 2000, null)];
 
     await writeSpeakerTranscripts(sink, segments);
 
-    const txt = sink.files.get('transkript-sprecher.txt')!;
+    const txt = sink.files.get("transkript-sprecher.txt")!;
     expect(txt.text()).not.toMatch(/Sprecher \d+:/);
     expect(txt.text()).toBe(formatTranscriptTextWithSpeakers(segments));
 
-    const srt = sink.files.get('transkript-sprecher.srt')!;
+    const srt = sink.files.get("transkript-sprecher.srt")!;
     expect(srt.text()).not.toMatch(/Sprecher \d+:/);
   });
 
-  it('closes both handles and does not leave the srt file empty-and-open when the txt append rejects', async () => {
+  it("closes both handles and does not leave the srt file empty-and-open when the txt append rejects", async () => {
     const sink = new FakeFileSink();
-    const segments = [seg('hallo', 0, 1000, 0), seg('gut danke', 1000, 2000, 1)];
-    const boom = new Error('disk full');
+    const segments = [seg("hallo", 0, 1000, 0), seg("gut danke", 1000, 2000, 1)];
+    const boom = new Error("disk full");
 
     // Rig the txt file (opened first) to fail its append.
     const originalOpenFile = sink.openFile.bind(sink);
     sink.openFile = async (name: string, options?: { truncate?: boolean }) => {
       const file = await originalOpenFile(name, options);
-      if (name === 'transkript-sprecher.txt') {
+      if (name === "transkript-sprecher.txt") {
         (file as FakeAppendableFile).failAppendWith = boom;
       }
       return file;
     };
 
-    await expect(writeSpeakerTranscripts(sink, segments)).rejects.toThrow('disk full');
+    await expect(writeSpeakerTranscripts(sink, segments)).rejects.toThrow("disk full");
 
-    const txt = sink.files.get('transkript-sprecher.txt')!;
-    const srt = sink.files.get('transkript-sprecher.srt')!;
+    const txt = sink.files.get("transkript-sprecher.txt")!;
+    const srt = sink.files.get("transkript-sprecher.srt")!;
 
     expect(txt.closed).toBe(true);
     expect(srt.closed).toBe(true);

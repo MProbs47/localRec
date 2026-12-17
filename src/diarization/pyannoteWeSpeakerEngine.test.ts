@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
-import { PyannoteWeSpeakerEngine, type DiarizationModelLoaders } from './pyannoteWeSpeakerEngine';
-import type { EmbedderLike } from './embedding';
+import { describe, expect, it } from "vitest";
+import { PyannoteWeSpeakerEngine, type DiarizationModelLoaders } from "./pyannoteWeSpeakerEngine";
+import type { EmbedderLike } from "./embedding";
 
 const fakeEmbedder: EmbedderLike = {
   async embed() {
@@ -25,8 +25,8 @@ function fakeLoaders(overrides: Partial<DiarizationModelLoaders> = {}): Diarizat
   };
 }
 
-describe('PyannoteWeSpeakerEngine', () => {
-  it('reports monotonic progress that reaches 1 after both models load', async () => {
+describe("PyannoteWeSpeakerEngine", () => {
+  it("reports monotonic progress that reaches 1 after both models load", async () => {
     const engine = new PyannoteWeSpeakerEngine(fakeLoaders());
     const ticks: number[] = [];
     await engine.load((f) => ticks.push(f));
@@ -35,7 +35,7 @@ describe('PyannoteWeSpeakerEngine', () => {
     for (let i = 1; i < ticks.length; i++) expect(ticks[i]).toBeGreaterThanOrEqual(ticks[i - 1]);
   });
 
-  it('segment() maps the loaded runner output; embed() delegates to the embedder', async () => {
+  it("segment() maps the loaded runner output; embed() delegates to the embedder", async () => {
     const engine = new PyannoteWeSpeakerEngine(fakeLoaders());
     await engine.load(() => {});
 
@@ -47,13 +47,13 @@ describe('PyannoteWeSpeakerEngine', () => {
     ]);
   });
 
-  it('throws if used before load() completes', async () => {
+  it("throws if used before load() completes", async () => {
     const engine = new PyannoteWeSpeakerEngine(fakeLoaders());
     await expect(engine.segment(new Float32Array(1))).rejects.toThrow(/load\(\) must complete/);
     await expect(engine.embed(new Float32Array(1))).rejects.toThrow(/load\(\) must complete/);
   });
 
-  it('dispose() releases the models (subsequent use throws)', async () => {
+  it("dispose() releases the models (subsequent use throws)", async () => {
     const engine = new PyannoteWeSpeakerEngine(fakeLoaders());
     await engine.load(() => {});
     engine.dispose();

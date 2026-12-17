@@ -12,9 +12,9 @@
  * One shared value lives in App (session-wide, deliberately NOT reset per
  * recording).
  */
-import { t, type StringKey } from '../i18n';
+import { t, type StringKey } from "../i18n";
 
-export type TranscriptionLanguage = 'de' | 'en' | 'it' | 'fr' | 'es';
+export type TranscriptionLanguage = "de" | "en" | "it" | "fr" | "es";
 
 /**
  * What the selector offers, paired with the i18n key for its label — the
@@ -26,11 +26,11 @@ export type TranscriptionLanguage = 'de' | 'en' | 'it' | 'fr' | 'es';
  * across all five locale tables, never actually translated.
  */
 const LANGUAGE_OPTIONS: readonly { value: TranscriptionLanguage; labelKey: StringKey }[] = [
-  { value: 'de', labelKey: 'language.de' },
-  { value: 'en', labelKey: 'language.en' },
-  { value: 'it', labelKey: 'language.it' },
-  { value: 'fr', labelKey: 'language.fr' },
-  { value: 'es', labelKey: 'language.es' },
+  { value: "de", labelKey: "language.de" },
+  { value: "en", labelKey: "language.en" },
+  { value: "it", labelKey: "language.it" },
+  { value: "fr", labelKey: "language.fr" },
+  { value: "es", labelKey: "language.es" },
 ] as const;
 
 export function LanguageSelect({
@@ -44,7 +44,7 @@ export function LanguageSelect({
     <label className="language-select">
       {/* KTD14: this dropdown picks the RECORDING's language, not the UI's,
           so the two must read as different things on screen. */}
-      <span className="language-select__label">{t('language.label')}</span>
+      <span className="language-select__label">{t("language.label")}</span>
       <select
         className="language-select__control"
         value={value}

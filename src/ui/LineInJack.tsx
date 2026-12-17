@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t } from "../i18n";
 
 /** The decorative "LINE IN" jack in the footer. */
 export function LineInJack() {
@@ -9,7 +9,7 @@ export function LineInJack() {
           <span className="jack__ring-inner" />
         </span>
       </span>
-      <span className="jack__label">{t('device.lineInLabel')}</span>
+      <span className="jack__label">{t("device.lineInLabel")}</span>
     </div>
   );
 }

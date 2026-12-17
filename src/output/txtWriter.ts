@@ -12,11 +12,11 @@
  * is trimmed before joining so leading/trailing model whitespace can't
  * introduce doubled spaces.
  */
-import type { TranscriptSegment } from '../ui/transcriptStore';
-import type { AppendableFile } from './fileSink';
+import type { TranscriptSegment } from "../ui/transcriptStore";
+import type { AppendableFile } from "./fileSink";
 
 /** Everything `txtWriter.ts` needs from a finalized segment. */
-export type TxtSegment = Pick<TranscriptSegment, 'text'>;
+export type TxtSegment = Pick<TranscriptSegment, "text">;
 
 /**
  * Pure reference formatting: the whole `.txt` file's content if every
@@ -29,7 +29,7 @@ export function formatTranscriptText(segments: readonly TxtSegment[]): string {
   return segments
     .map((segment) => segment.text.trim())
     .filter((text) => text.length > 0)
-    .join(' ');
+    .join(" ");
 }
 
 /**
@@ -42,7 +42,7 @@ export function formatTranscriptText(segments: readonly TxtSegment[]): string {
  */
 export function formatTxtAppend(segment: TxtSegment, hasWrittenAny: boolean): string {
   const trimmed = segment.text.trim();
-  if (trimmed.length === 0) return '';
+  if (trimmed.length === 0) return "";
   return hasWrittenAny ? ` ${trimmed}` : trimmed;
 }
 

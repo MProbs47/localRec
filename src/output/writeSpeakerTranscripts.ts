@@ -12,12 +12,16 @@
  * first — replacing is correct since this call always knows the whole
  * document.
  */
-import type { AlignedSegment } from '../diarization/align';
-import { formatSrtWithSpeakers, formatTranscriptTextWithSpeakers, type SpeakerNameResolver } from './speakerTranscript';
-import type { FileSink } from './fileSink';
+import type { AlignedSegment } from "../diarization/align";
+import {
+  formatSrtWithSpeakers,
+  formatTranscriptTextWithSpeakers,
+  type SpeakerNameResolver,
+} from "./speakerTranscript";
+import type { FileSink } from "./fileSink";
 
 /** Same default as `RecordingCoordinator`'s `DEFAULT_BASE_NAME` (`session/recordingCoordinator.ts`) — kept independently here since exporting that private constant would introduce a cross-module coupling this module doesn't otherwise need. */
-const DEFAULT_BASE_NAME = 'transkript';
+const DEFAULT_BASE_NAME = "transkript";
 
 export interface WriteSpeakerTranscriptsOptions {
   /** Base file name; outputs are `<baseName>-sprecher.txt`/`.srt`. Defaults to `'transkript'`. */

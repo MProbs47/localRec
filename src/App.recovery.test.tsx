@@ -21,32 +21,34 @@
  * `findCrashCandidates`, so the lookup can be made to resolve at a chosen
  * moment instead of during mount.
  */
-import { act } from 'react';
-import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import '@testing-library/jest-dom/vitest';
-import App, { type AppProps } from './App';
-import type { Clock } from './runtime/clock';
-import { Engine } from './engine/engine';
-import { findCrashCandidates } from './storage/recovery';
-import type { SessionRecord } from './storage/sessionStore';
+import { act } from "react";
+import { cleanup, render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import "@testing-library/jest-dom/vitest";
+import App, { type AppProps } from "./App";
+import type { Clock } from "./runtime/clock";
+import { Engine } from "./engine/engine";
+import { findCrashCandidates } from "./storage/recovery";
+import type { SessionRecord } from "./storage/sessionStore";
 
 // ---------------------------------------------------------------------------
 // Mocks — same shape as App.problems.test.tsx's, trimmed to what these
 // scenarios need (no import path, no diarization).
 // ---------------------------------------------------------------------------
 
-vi.mock('./engine/engine', () => {
+vi.mock("./engine/engine", () => {
   class Engine {
     static instances: Engine[] = [];
     #listeners = new Set<() => void>();
-    #segmentListeners = new Set<(m: { type: 'final'; text: string; startMs: number; endMs: number }) => void>();
+    #segmentListeners = new Set<
+      (m: { type: "final"; text: string; startMs: number; endMs: number }) => void
+    >();
     snapshot: { status: string; progress: number; error: string | null } = {
-      status: 'absent',
+      status: "absent",
       progress: 0,
       error: null,
     };
-    load = vi.fn(() => this.setStatus('downloading', { progress: 0, error: null }));
+    load = vi.fn(() => this.setStatus("downloading", { progress: 0, error: null }));
     subscribe = (l: () => void) => {
       this.#listeners.add(l);
       return () => {
@@ -54,12 +56,14 @@ vi.mock('./engine/engine', () => {
       };
     };
     getSnapshot = () => this.snapshot;
-    onSegment = vi.fn((cb: (m: { type: 'final'; text: string; startMs: number; endMs: number }) => void) => {
-      this.#segmentListeners.add(cb);
-      return () => {
-        this.#segmentListeners.delete(cb);
-      };
-    });
+    onSegment = vi.fn(
+      (cb: (m: { type: "final"; text: string; startMs: number; endMs: number }) => void) => {
+        this.#segmentListeners.add(cb);
+        return () => {
+          this.#segmentListeners.delete(cb);
+        };
+      },
+    );
     startLive = vi.fn();
     feedAudio = vi.fn();
     stopLive = vi.fn(async () => {});
@@ -77,20 +81,24 @@ vi.mock('./engine/engine', () => {
     }
 
     setStatus(status: string, patch: { progress?: number; error?: string | null } = {}) {
-      this.snapshot = { status, progress: patch.progress ?? this.snapshot.progress, error: patch.error ?? null };
+      this.snapshot = {
+        status,
+        progress: patch.progress ?? this.snapshot.progress,
+        error: patch.error ?? null,
+      };
       this.#listeners.forEach((l) => l());
     }
   }
   return { Engine };
 });
 
-vi.mock('./audio/liveCapture', () => {
+vi.mock("./audio/liveCapture", () => {
   class LiveCapture {
     static instances: LiveCapture[] = [];
     start = vi.fn(async () => {});
     stop = vi.fn();
     getLevel = vi.fn(() => 0);
-    recordStream: unknown = { id: 'record-stream' };
+    recordStream: unknown = { id: "record-stream" };
     constructor() {
       LiveCapture.instances.push(this);
     }
@@ -98,19 +106,25 @@ vi.mock('./audio/liveCapture', () => {
   return { LiveCapture };
 });
 
-vi.mock('./session/recordingCoordinator', () => {
+vi.mock("./session/recordingCoordinator", () => {
   class RecordingCoordinator {
     static instances: RecordingCoordinator[] = [];
-    outputName: string | null = 'Testordner';
+    outputName: string | null = "Testordner";
     sink: unknown = null;
-    deps: { onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void };
+    deps: {
+      onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
+    };
     start = vi.fn(async (startRecorder: (onChunk: (blob: Blob) => void) => unknown) => {
       startRecorder(() => {});
     });
     stop = vi.fn(async () => {});
     handleFinal = vi.fn(async () => {});
-    readRecordedAudio = vi.fn(async (): Promise<Blob | null> => new Blob(['audio'], { type: 'audio/webm' }));
-    constructor(deps: { onPersistenceFailure?: (failure: { what: 'audio' | 'transcript'; error: unknown }) => void }) {
+    readRecordedAudio = vi.fn(
+      async (): Promise<Blob | null> => new Blob(["audio"], { type: "audio/webm" }),
+    );
+    constructor(deps: {
+      onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
+    }) {
       this.deps = deps;
       RecordingCoordinator.instances.push(this);
     }
@@ -118,7 +132,7 @@ vi.mock('./session/recordingCoordinator', () => {
   return { RecordingCoordinator };
 });
 
-vi.mock('./storage/sessionStore', () => {
+vi.mock("./storage/sessionStore", () => {
   class SessionStore {
     static instances: SessionStore[] = [];
     closeSession = vi.fn(async () => {});
@@ -130,12 +144,12 @@ vi.mock('./storage/sessionStore', () => {
   return { SessionStore };
 });
 
-vi.mock('./storage/recovery', () => ({
+vi.mock("./storage/recovery", () => ({
   findCrashCandidates: vi.fn(async () => []),
   recoverSession: vi.fn(async () => null),
 }));
 
-vi.mock('./runtime/wakeLock', () => {
+vi.mock("./runtime/wakeLock", () => {
   class WakeLockController {
     start = vi.fn(async () => {});
     stop = vi.fn(async () => {});
@@ -148,17 +162,17 @@ function fakeAppendableFile() {
   return { append: vi.fn(async () => {}), close: vi.fn(async () => {}) };
 }
 
-vi.mock('./output/fileSink', () => ({
+vi.mock("./output/fileSink", () => ({
   createFileSink: vi.fn(async () => ({
-    kind: 'live-mirror',
-    name: 'Testordner',
+    kind: "live-mirror",
+    name: "Testordner",
     openFile: vi.fn(async () => fakeAppendableFile()),
   })),
   deleteFallbackArtifacts: vi.fn(async () => {}),
 }));
 
-vi.mock('./audio/systemAudio', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./audio/systemAudio')>();
+vi.mock("./audio/systemAudio", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./audio/systemAudio")>();
   return {
     ...actual,
     canCaptureSystemAudio: vi.fn(() => true),
@@ -181,12 +195,12 @@ function latestEngine(): FakeEngineInstance {
 
 const findCrashCandidatesMock = vi.mocked(findCrashCandidates);
 
-function fakeStream(id = 'stream'): MediaStream {
+function fakeStream(id = "stream"): MediaStream {
   return { id, getTracks: () => [] } as unknown as MediaStream;
 }
 
 function stubMatchMedia(matches: boolean) {
-  Object.defineProperty(window, 'matchMedia', {
+  Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,
     value: (query: string) => ({
@@ -203,8 +217,16 @@ function stubMatchMedia(matches: boolean) {
 }
 
 function stubRequestAnimationFrame() {
-  Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, writable: true, value: () => 0 });
-  Object.defineProperty(window, 'cancelAnimationFrame', { configurable: true, writable: true, value: () => {} });
+  Object.defineProperty(window, "requestAnimationFrame", {
+    configurable: true,
+    writable: true,
+    value: () => 0,
+  });
+  Object.defineProperty(window, "cancelAnimationFrame", {
+    configurable: true,
+    writable: true,
+    value: () => {},
+  });
 }
 
 let getUserMediaMock: ReturnType<typeof vi.fn>;
@@ -213,17 +235,20 @@ beforeEach(() => {
   vi.clearAllMocks();
   stubMatchMedia(true);
   stubRequestAnimationFrame();
-  getUserMediaMock = vi.fn(async () => fakeStream('mic'));
-  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: getUserMediaMock } });
+  getUserMediaMock = vi.fn(async () => fakeStream("mic"));
+  Object.defineProperty(navigator, "mediaDevices", {
+    configurable: true,
+    value: { getUserMedia: getUserMediaMock },
+  });
 });
 
 afterEach(() => {
   cleanup();
-  document.body.innerHTML = '';
+  document.body.innerHTML = "";
 });
 
 function deviceState(): string | null {
-  return screen.getByRole('main').getAttribute('data-state');
+  return screen.getByRole("main").getAttribute("data-state");
 }
 
 async function flush() {
@@ -247,22 +272,24 @@ function renderApp(props: Partial<AppProps> = {}) {
 async function reachReady() {
   renderApp();
   await flush();
-  fireEvent.click(screen.getByRole('button', { name: 'Modell laden' }));
-  act(() => latestEngine().setStatus('ready', { progress: 1 }));
-  fireEvent.click(await waitFor(() => screen.getByRole('button', { name: 'Speicherort wählen' })));
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Aufnahme starten' })).not.toBeDisabled());
+  fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+  act(() => latestEngine().setStatus("ready", { progress: 1 }));
+  fireEvent.click(await waitFor(() => screen.getByRole("button", { name: "Speicherort wählen" })));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Aufnahme starten" })).not.toBeDisabled(),
+  );
   await flush();
   getUserMediaMock.mockClear();
 }
 
 async function startRecording() {
-  fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-  await waitFor(() => expect(deviceState()).toBe('recording'));
+  fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+  await waitFor(() => expect(deviceState()).toBe("recording"));
 }
 
 async function stopRecording() {
-  fireEvent.click(screen.getByRole('button', { name: 'Aufnahme stoppen' }));
-  await waitFor(() => expect(deviceState()).toBe('stopped'));
+  fireEvent.click(screen.getByRole("button", { name: "Aufnahme stoppen" }));
+  await waitFor(() => expect(deviceState()).toBe("stopped"));
 }
 
 /** A hand-controlled promise: the test decides exactly when it settles,
@@ -277,8 +304,8 @@ function deferred<T>() {
 }
 
 const candidate: SessionRecord = {
-  id: 'sess-crash-1',
-  status: 'active',
+  id: "sess-crash-1",
+  status: "active",
   heartbeatAt: 5_000,
   lastSegmentSeq: 0,
   createdAt: 1_000,
@@ -289,21 +316,21 @@ const candidate: SessionRecord = {
 // pass for the trivial reason that the recovery screen never renders at all.
 // ---------------------------------------------------------------------------
 
-describe('positive control', () => {
-  it('a candidate that resolves while still idle, before any start, DOES show the recovery screen', async () => {
+describe("positive control", () => {
+  it("a candidate that resolves while still idle, before any start, DOES show the recovery screen", async () => {
     const lookup = deferred<SessionRecord[]>();
     findCrashCandidatesMock.mockReturnValueOnce(lookup.promise);
 
     renderApp();
     await flush();
-    expect(deviceState()).toBe('idle'); // still idle — model not even loading yet
+    expect(deviceState()).toBe("idle"); // still idle — model not even loading yet
 
     await act(async () => {
       lookup.resolve([candidate]);
       await Promise.resolve();
     });
 
-    await waitFor(() => expect(deviceState()).toBe('recovery'));
+    await waitFor(() => expect(deviceState()).toBe("recovery"));
   });
 });
 
@@ -312,8 +339,8 @@ describe('positive control', () => {
 // not deferred to when the recording ends.
 // ---------------------------------------------------------------------------
 
-describe('arrival guard', () => {
-  it('an offer that resolves during a running recording is discarded, not shown once the recording stops', async () => {
+describe("arrival guard", () => {
+  it("an offer that resolves during a running recording is discarded, not shown once the recording stops", async () => {
     const lookup = deferred<SessionRecord[]>();
     findCrashCandidatesMock.mockReturnValueOnce(lookup.promise);
 
@@ -326,7 +353,7 @@ describe('arrival guard', () => {
       lookup.resolve([candidate]);
       await Promise.resolve();
     });
-    expect(deviceState()).toBe('recording'); // not 'recovery' — nothing surfaced
+    expect(deviceState()).toBe("recording"); // not 'recovery' — nothing surfaced
 
     // The measurement the plan actually asks for: stopping and letting
     // everything settle must NOT show the recovery screen either. If the
@@ -334,7 +361,7 @@ describe('arrival guard', () => {
     // appear right here.
     await stopRecording();
     await flush();
-    expect(deviceState()).toBe('stopped');
+    expect(deviceState()).toBe("stopped");
   });
 });
 
@@ -345,19 +372,21 @@ describe('arrival guard', () => {
 // session is back at `phase: 'idle'`.
 // ---------------------------------------------------------------------------
 
-describe('one-shot latch — mic-denied', () => {
-  it('a start refused as mic-denied still latches, so a later-resolving offer is refused too', async () => {
+describe("one-shot latch — mic-denied", () => {
+  it("a start refused as mic-denied still latches, so a later-resolving offer is refused too", async () => {
     const lookup = deferred<SessionRecord[]>();
     findCrashCandidatesMock.mockReturnValueOnce(lookup.promise);
 
     await reachReady();
     getUserMediaMock.mockRejectedValueOnce(
-      Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }),
+      Object.assign(new Error("Permission denied"), { name: "NotAllowedError" }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-    await waitFor(() => expect(screen.getByText('Mikrofon-Zugriff abgelehnt.')).toBeInTheDocument());
-    expect(deviceState()).toBe('ready'); // back at idle-equivalent phase — arrival guard alone would let this through
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await waitFor(() =>
+      expect(screen.getByText("Mikrofon-Zugriff abgelehnt.")).toBeInTheDocument(),
+    );
+    expect(deviceState()).toBe("ready"); // back at idle-equivalent phase — arrival guard alone would let this through
 
     await act(async () => {
       lookup.resolve([candidate]);
@@ -366,8 +395,8 @@ describe('one-shot latch — mic-denied', () => {
 
     // The latch, not the arrival guard, is what refuses this: the phase IS
     // 'idle' at this point, so only `recoveryConsumedRef` stands in the way.
-    expect(deviceState()).toBe('ready');
-    expect(screen.getByText('Mikrofon-Zugriff abgelehnt.')).toBeInTheDocument(); // the screen the user DOES see
+    expect(deviceState()).toBe("ready");
+    expect(screen.getByText("Mikrofon-Zugriff abgelehnt.")).toBeInTheDocument(); // the screen the user DOES see
   });
 });
 
@@ -380,17 +409,19 @@ describe('one-shot latch — mic-denied', () => {
 // what subsequently happens to the session.
 // ---------------------------------------------------------------------------
 
-describe('one-shot latch — one-way', () => {
-  it('after a mic-denied refusal, a full start/stop cycle still never lets the offer through', async () => {
+describe("one-shot latch — one-way", () => {
+  it("after a mic-denied refusal, a full start/stop cycle still never lets the offer through", async () => {
     const lookup = deferred<SessionRecord[]>();
     findCrashCandidatesMock.mockReturnValueOnce(lookup.promise);
 
     await reachReady();
     getUserMediaMock.mockRejectedValueOnce(
-      Object.assign(new Error('Permission denied'), { name: 'NotAllowedError' }),
+      Object.assign(new Error("Permission denied"), { name: "NotAllowedError" }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Aufnahme starten' }));
-    await waitFor(() => expect(screen.getByText('Mikrofon-Zugriff abgelehnt.')).toBeInTheDocument());
+    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+    await waitFor(() =>
+      expect(screen.getByText("Mikrofon-Zugriff abgelehnt.")).toBeInTheDocument(),
+    );
 
     // A real, successful recording after the refusal — the latch must
     // survive this too. `findCrashCandidates` is only ever called once per
@@ -407,6 +438,6 @@ describe('one-shot latch — one-way', () => {
     });
     await flush();
 
-    expect(deviceState()).toBe('stopped'); // never 'recovery' — the latch never unlatches
+    expect(deviceState()).toBe("stopped"); // never 'recovery' — the latch never unlatches
   });
 });

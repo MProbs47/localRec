@@ -25,26 +25,41 @@
  * measured against, never recomputed the way `sessionController.ts`
  * computes it.
  */
-import { describe, expect, it, vi } from 'vitest';
-import { SessionController, type SessionControllerDeps, type EngineLike, type TranscriptStoreLike, type CoordinatorLike, type CaptureLike } from './sessionController';
-import type { FinalSegment, RecorderStarter, RecordingCoordinatorDeps } from './recordingCoordinator';
-import type { LiveCaptureStartOptions } from '../audio/liveCapture';
-import type { TranscriptMessage } from '../worker/transcription.worker';
-import type { TranscriptSegment } from '../worker/model/transcriptionEngine';
-import type { FileSink } from '../output/fileSink';
-import { SessionStore } from '../storage/sessionStore';
-import { problemOf } from './problem';
-import type { PostHocRunDeps, PostHocRunResult } from './postHocRun';
-import { SystemAudioError } from '../audio/systemAudio';
-import type { Diarizer } from '../engine/engine';
-import type { FinishDiarizationOptions } from '../diarization/diarize';
-import type { SpeakerTimeline } from '../diarization/types';
+import { describe, expect, it, vi } from "vitest";
+import {
+  SessionController,
+  type SessionControllerDeps,
+  type EngineLike,
+  type TranscriptStoreLike,
+  type CoordinatorLike,
+  type CaptureLike,
+} from "./sessionController";
+import type {
+  FinalSegment,
+  RecorderStarter,
+  RecordingCoordinatorDeps,
+} from "./recordingCoordinator";
+import type { LiveCaptureStartOptions } from "../audio/liveCapture";
+import type { TranscriptMessage } from "../worker/transcription.worker";
+import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { FileSink } from "../output/fileSink";
+import { SessionStore } from "../storage/sessionStore";
+import { problemOf } from "./problem";
+import type { PostHocRunDeps, PostHocRunResult } from "./postHocRun";
+import { SystemAudioError } from "../audio/systemAudio";
+import type { Diarizer } from "../engine/engine";
+import type { FinishDiarizationOptions } from "../diarization/diarize";
+import type { SpeakerTimeline } from "../diarization/types";
 
 // --- A deferred promise, resolved/rejected by hand — the only way to hold a
 // window open (a race, an ordering) with no DOM to drive a second user
 // event into it. ---------------------------------------------------------
 
-function deferred<T = void>(): { promise: Promise<T>; resolve: (value: T) => void; reject: (error: unknown) => void } {
+function deferred<T = void>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+  reject: (error: unknown) => void;
+} {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
   const promise = new Promise<T>((res, rej) => {
@@ -66,7 +81,7 @@ function fakeDiarizer(): Diarizer & { calls: { finishOptions: FinishDiarizationO
   return {
     calls,
     initialize: vi.fn(async () => {}),
-    beginRangedDiarization: vi.fn(async () => 'diarization-run-1'),
+    beginRangedDiarization: vi.fn(async () => "diarization-run-1"),
     segmentAndEmbedRange: vi.fn(async () => {}),
     finishDiarization: vi.fn(async (_token: string, options: FinishDiarizationOptions) => {
       calls.finishOptions.push(options);
@@ -217,15 +232,15 @@ class FakeCapture implements CaptureLike {
   }
 }
 
-function fakeSink(kind: 'live-mirror' | 'fallback', name: string | undefined): FileSink {
+function fakeSink(kind: "live-mirror" | "fallback", name: string | undefined): FileSink {
   return {
     kind,
     name,
     openFile: () => {
-      throw new Error('not used by this suite');
+      throw new Error("not used by this suite");
     },
     readFile: () => {
-      throw new Error('not used by this suite');
+      throw new Error("not used by this suite");
     },
   };
 }
@@ -275,34 +290,43 @@ function makeController(overrides: Partial<SessionControllerDeps> = {}): {
     ...overrides,
   });
 
-  return { controller, engine, transcriptStore, capture, coordinator, onProblem, clearProblem, coordinatorDeps };
+  return {
+    controller,
+    engine,
+    transcriptStore,
+    capture,
+    coordinator,
+    onProblem,
+    clearProblem,
+    coordinatorDeps,
+  };
 }
 
 // --- 1-3: attach/detach ---------------------------------------------------
 
-describe('attach/detach', () => {
-  it('attach wires an emitted segment to both the transcript store and the coordinator', () => {
+describe("attach/detach", () => {
+  it("attach wires an emitted segment to both the transcript store and the coordinator", () => {
     const { controller, engine, transcriptStore, coordinator } = makeController();
     controller.attach();
 
-    engine.emit({ type: 'final', text: 'hello', startMs: 0, endMs: 100 });
+    engine.emit({ type: "final", text: "hello", startMs: 0, endMs: 100 });
 
-    expect(transcriptStore.appended).toEqual([{ text: 'hello', startMs: 0, endMs: 100 }]);
-    expect(coordinator.handleFinalCalls).toEqual([{ text: 'hello', startMs: 0, endMs: 100 }]);
+    expect(transcriptStore.appended).toEqual([{ text: "hello", startMs: 0, endMs: 100 }]);
+    expect(coordinator.handleFinalCalls).toEqual([{ text: "hello", startMs: 0, endMs: 100 }]);
   });
 
-  it('detach unwires both targets — a later segment reaches neither', () => {
+  it("detach unwires both targets — a later segment reaches neither", () => {
     const { controller, engine, transcriptStore, coordinator } = makeController();
     const detach = controller.attach();
     detach();
 
-    engine.emit({ type: 'final', text: 'hello', startMs: 0, endMs: 100 });
+    engine.emit({ type: "final", text: "hello", startMs: 0, endMs: 100 });
 
     expect(transcriptStore.appended).toEqual([]);
     expect(coordinator.handleFinalCalls).toEqual([]);
   });
 
-  it('detach never disposes the engine, and stops capture exactly once', () => {
+  it("detach never disposes the engine, and stops capture exactly once", () => {
     const { controller, engine, capture } = makeController();
     const detach = controller.attach();
     detach();
@@ -314,13 +338,13 @@ describe('attach/detach', () => {
 
 // --- 5-8: chooseOutputTarget -----------------------------------------------
 
-describe('chooseOutputTarget', () => {
+describe("chooseOutputTarget", () => {
   // 14: the guard is not held across the picker. DOM-free because the
   // invariant is about the SNAPSHOT (busy stays false) while a promise the
   // controller itself is awaiting is still pending — a DOM test can only
   // observe the rendered result of `busy`, not catch it mid-flight without
   // the same deferred-promise technique used here.
-  it('runs outside the busy guard — the picker awaiting does not set busy', async () => {
+  it("runs outside the busy guard — the picker awaiting does not set busy", async () => {
     let resolveSink: (sink: FileSink) => void = () => {};
     const sinkPromise = new Promise<FileSink>((resolve) => {
       resolveSink = resolve;
@@ -330,23 +354,29 @@ describe('chooseOutputTarget', () => {
     const pending = controller.chooseOutputTarget();
     expect(controller.getSnapshot().busy).toBe(false);
 
-    resolveSink(fakeSink('live-mirror', 'MyFolder'));
+    resolveSink(fakeSink("live-mirror", "MyFolder"));
     await expect(pending).resolves.toEqual({ chosen: true });
   });
 
-  it('sets the output target from the sink: chosen, name, isFallback', async () => {
-    const { controller } = makeController({ createSink: async () => fakeSink('live-mirror', 'MyFolder') });
+  it("sets the output target from the sink: chosen, name, isFallback", async () => {
+    const { controller } = makeController({
+      createSink: async () => fakeSink("live-mirror", "MyFolder"),
+    });
 
     const result = await controller.chooseOutputTarget();
 
     expect(result).toEqual({ chosen: true });
-    expect(controller.getSnapshot().output).toEqual({ chosen: true, name: 'MyFolder', isFallback: false });
+    expect(controller.getSnapshot().output).toEqual({
+      chosen: true,
+      name: "MyFolder",
+      isFallback: false,
+    });
   });
 
-  it('a cancelled picker returns chosen:false and leaves the snapshot object untouched', async () => {
+  it("a cancelled picker returns chosen:false and leaves the snapshot object untouched", async () => {
     const { controller } = makeController({
       createSink: async () => {
-        throw new Error('picker cancelled');
+        throw new Error("picker cancelled");
       },
     });
     const before = controller.getSnapshot();
@@ -357,16 +387,20 @@ describe('chooseOutputTarget', () => {
     expect(controller.getSnapshot()).toBe(before);
   });
 
-  it('fallback honesty (a): a fallback sink from chooseOutputTarget sets isFallback true', async () => {
-    const { controller } = makeController({ createSink: async () => fakeSink('fallback', undefined) });
+  it("fallback honesty (a): a fallback sink from chooseOutputTarget sets isFallback true", async () => {
+    const { controller } = makeController({
+      createSink: async () => fakeSink("fallback", undefined),
+    });
 
     await controller.chooseOutputTarget();
 
     expect(controller.getSnapshot().output.isFallback).toBe(true);
   });
 
-  it('fallback honesty (b): the coordinator-facing createSink path records the same flag', async () => {
-    const { controller, coordinatorDeps } = makeController({ createSink: async () => fakeSink('fallback', undefined) });
+  it("fallback honesty (b): the coordinator-facing createSink path records the same flag", async () => {
+    const { controller, coordinatorDeps } = makeController({
+      createSink: async () => fakeSink("fallback", undefined),
+    });
 
     // The coordinator's own `createSink` dep — the second creation path
     // (`#createAndRecordSink`) — must record the fallback flag exactly like
@@ -386,83 +420,89 @@ describe('chooseOutputTarget', () => {
 // live-mirror folder, a fallback sink on the coordinator") is now observed at
 // the one place it becomes visible, the end of `start()`.
 
-describe('output target adoption, at the end of start()', () => {
-  it('adopts a fallback sink retained by the coordinator, even though the chosen folder was a live mirror', async () => {
-    const { controller, coordinator } = makeController({ createSink: async () => fakeSink('live-mirror', 'Testordner') });
+describe("output target adoption, at the end of start()", () => {
+  it("adopts a fallback sink retained by the coordinator, even though the chosen folder was a live mirror", async () => {
+    const { controller, coordinator } = makeController({
+      createSink: async () => fakeSink("live-mirror", "Testordner"),
+    });
     // Creation time: the controller opened a real folder.
     await controller.chooseOutputTarget();
     expect(controller.getSnapshot().output.isFallback).toBe(false);
 
     // Session time: the sink the coordinator actually retains is a fallback —
     // the disagreement `App.test.tsx:1293` characterises.
-    coordinator.sink = fakeSink('fallback', undefined);
+    coordinator.sink = fakeSink("fallback", undefined);
     coordinator.outputName = null;
 
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
 
     expect(controller.getSnapshot().output).toEqual({ chosen: true, name: null, isFallback: true });
   });
 
-  it('carries the coordinator name through and reports isFallback false for a live-mirror sink', async () => {
+  it("carries the coordinator name through and reports isFallback false for a live-mirror sink", async () => {
     const { controller, coordinator } = makeController();
-    coordinator.sink = fakeSink('live-mirror', 'Testordner');
-    coordinator.outputName = 'Testordner';
+    coordinator.sink = fakeSink("live-mirror", "Testordner");
+    coordinator.outputName = "Testordner";
 
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
 
-    expect(controller.getSnapshot().output).toEqual({ chosen: true, name: 'Testordner', isFallback: false });
+    expect(controller.getSnapshot().output).toEqual({
+      chosen: true,
+      name: "Testordner",
+      isFallback: false,
+    });
   });
 });
 
 // --- 9: probeMicrophone ------------------------------------------------
 
-describe('probeMicrophone', () => {
-  it('granted: stops every track, returns granted, leaves output unchanged', async () => {
+describe("probeMicrophone", () => {
+  it("granted: stops every track, returns granted, leaves output unchanged", async () => {
     const { stream, stops } = fakeMediaStream(2);
     const { controller } = makeController({ getUserMedia: async () => stream });
     const outputBefore = controller.getSnapshot().output;
 
     const result = await controller.probeMicrophone();
 
-    expect(result).toBe('granted');
+    expect(result).toBe("granted");
     for (const stop of stops) expect(stop).toHaveBeenCalledTimes(1);
     expect(controller.getSnapshot().output).toEqual(outputBefore);
   });
 
-  it('denied: returns denied, leaves output unchanged', async () => {
+  it("denied: returns denied, leaves output unchanged", async () => {
     const { controller } = makeController({
       getUserMedia: async () => {
-        throw new Error('permission denied');
+        throw new Error("permission denied");
       },
     });
     const outputBefore = controller.getSnapshot().output;
 
     const result = await controller.probeMicrophone();
 
-    expect(result).toBe('denied');
+    expect(result).toBe("denied");
     expect(controller.getSnapshot().output).toEqual(outputBefore);
   });
 });
 
 // --- 10: persistence failures --------------------------------------------
 
-describe('onPersistenceFailure', () => {
-  it('reports AUDIO_WRITE_FAILED / TRANSCRIPT_WRITE_FAILED through onProblem', () => {
+describe("onPersistenceFailure", () => {
+  it("reports AUDIO_WRITE_FAILED / TRANSCRIPT_WRITE_FAILED through onProblem", () => {
     const { onProblem, coordinatorDeps } = makeController();
 
-    coordinatorDeps.onPersistenceFailure?.({ what: 'audio', error: new Error('disk full') });
-    coordinatorDeps.onPersistenceFailure?.({ what: 'transcript', error: new Error('disk full') });
+    coordinatorDeps.onPersistenceFailure?.({ what: "audio", error: new Error("disk full") });
+    coordinatorDeps.onPersistenceFailure?.({ what: "transcript", error: new Error("disk full") });
 
-    expect(onProblem).toHaveBeenNthCalledWith(1, problemOf('AUDIO_WRITE_FAILED'));
-    expect(onProblem).toHaveBeenNthCalledWith(2, problemOf('TRANSCRIPT_WRITE_FAILED'));
+    expect(onProblem).toHaveBeenNthCalledWith(1, problemOf("AUDIO_WRITE_FAILED"));
+    expect(onProblem).toHaveBeenNthCalledWith(2, problemOf("TRANSCRIPT_WRITE_FAILED"));
   });
 });
 
 // --- 11: store discipline --------------------------------------------------
 
-describe('store discipline', () => {
-  it('notifies subscribers on a change, stops after unsubscribe, and keeps/changes snapshot identity correctly', async () => {
-    const { controller } = makeController({ createSink: async () => fakeSink('live-mirror', 'X') });
+describe("store discipline", () => {
+  it("notifies subscribers on a change, stops after unsubscribe, and keeps/changes snapshot identity correctly", async () => {
+    const { controller } = makeController({ createSink: async () => fakeSink("live-mirror", "X") });
     const listener = vi.fn();
     const unsubscribe = controller.subscribe(listener);
 
@@ -483,41 +523,46 @@ describe('store discipline', () => {
 
 // --- start(): call protocol ------------------------------------------------
 
-describe('start() — record mode', () => {
+describe("start() — record mode", () => {
   // 1: the record start call protocol, asserted as an ORDER, not as call
   // counts — a DOM test can only observe the aggregate `deviceState`
   // flipping to 'recording' (see `App.test.tsx`'s "baseline" test); only the
   // controller sees the four collaborators directly, so only here can the
   // SEQUENCE between them be pinned.
-  it('drives the collaborators in this exact order: getUserMedia -> capture.start -> coordinator.start -> engine.startLive', async () => {
+  it("drives the collaborators in this exact order: getUserMedia -> capture.start -> coordinator.start -> engine.startLive", async () => {
     const order: string[] = [];
     const { controller, engine, capture, coordinator } = makeController({
       getUserMedia: async () => {
-        order.push('getUserMedia');
+        order.push("getUserMedia");
         return fakeMediaStream(1).stream;
       },
     });
-    capture.onStart = () => order.push('capture.start');
-    coordinator.onStart = () => order.push('coordinator.start');
-    engine.onStartLive = () => order.push('engine.startLive');
+    capture.onStart = () => order.push("capture.start");
+    coordinator.onStart = () => order.push("coordinator.start");
+    engine.onStartLive = () => order.push("engine.startLive");
 
-    const outcome = await controller.start({ mode: 'record', language: 'de', startable: true });
+    const outcome = await controller.start({ mode: "record", language: "de", startable: true });
 
-    expect(outcome).toBe('started');
-    expect(order).toEqual(['getUserMedia', 'capture.start', 'coordinator.start', 'engine.startLive']);
+    expect(outcome).toBe("started");
+    expect(order).toEqual([
+      "getUserMedia",
+      "capture.start",
+      "coordinator.start",
+      "engine.startLive",
+    ]);
   });
 
   // 3: not startable — the guard section is synchronous and startability is
   // checked FIRST, before any collaborator is touched. DOM-free because the
   // assertion is "this fake was never called at all", which a DOM test
   // cannot express any more precisely than "the screen didn't change".
-  it('start({ startable: false }) is rejected, and no collaborator is touched', async () => {
+  it("start({ startable: false }) is rejected, and no collaborator is touched", async () => {
     const getUserMedia = vi.fn(async () => fakeMediaStream(1).stream);
     const { controller, capture, coordinator, engine } = makeController({ getUserMedia });
 
-    const outcome = await controller.start({ mode: 'record', language: 'de', startable: false });
+    const outcome = await controller.start({ mode: "record", language: "de", startable: false });
 
-    expect(outcome).toBe('rejected');
+    expect(outcome).toBe("rejected");
     expect(getUserMedia).not.toHaveBeenCalled();
     expect(capture.startCalls).toEqual([]);
     expect(coordinator.startCalls).toBe(0);
@@ -531,39 +576,43 @@ describe('start() — record mode', () => {
   // exists for this any more (see this file's header and `App.test.tsx`'s
   // "App state machine (U9)" comment: the Space-bar path that used to open
   // this window through the DOM was removed by owner decision).
-  it('#1 double start: a second start() while getUserMedia is pending is rejected, getUserMedia stays called once, and busy stays true throughout', async () => {
+  it("#1 double start: a second start() while getUserMedia is pending is rejected, getUserMedia stays called once, and busy stays true throughout", async () => {
     const gate = deferred<MediaStream>();
     const getUserMedia = vi.fn(() => gate.promise);
     const { controller } = makeController({ getUserMedia });
 
-    const first = controller.start({ mode: 'record', language: 'de', startable: true });
+    const first = controller.start({ mode: "record", language: "de", startable: true });
     expect(controller.getSnapshot().busy).toBe(true);
 
-    const second = await controller.start({ mode: 'record', language: 'de', startable: true });
-    expect(second).toBe('rejected');
+    const second = await controller.start({ mode: "record", language: "de", startable: true });
+    expect(second).toBe("rejected");
     expect(getUserMedia).toHaveBeenCalledTimes(1);
     expect(controller.getSnapshot().busy).toBe(true); // the first attempt is still in flight
 
     gate.resolve(fakeMediaStream(1).stream);
-    await expect(first).resolves.toBe('started');
+    await expect(first).resolves.toBe("started");
     expect(controller.getSnapshot().busy).toBe(false);
   });
 
   // 5 / #4 (stop-then-start race): the guard also covers `stop()` — a start
   // fired into an in-flight stop's drain must not land a second session on
   // top of the one still being torn down.
-  it('#4 stop-then-start: a start() during the stop drain is rejected, and coordinator.start stays at 1', async () => {
+  it("#4 stop-then-start: a start() during the stop drain is rejected, and coordinator.start stays at 1", async () => {
     const { controller, engine, coordinator } = makeController();
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
     expect(coordinator.startCalls).toBe(1);
 
     const gate = deferred<void>();
     engine.stopLiveImpl = () => gate.promise;
 
     const stopPromise = controller.stop();
-    const startOutcome = await controller.start({ mode: 'record', language: 'de', startable: true });
+    const startOutcome = await controller.start({
+      mode: "record",
+      language: "de",
+      startable: true,
+    });
 
-    expect(startOutcome).toBe('rejected');
+    expect(startOutcome).toBe("rejected");
     expect(coordinator.startCalls).toBe(1);
 
     gate.resolve();
@@ -576,14 +625,17 @@ describe('start() — record mode', () => {
   // observable by holding `stopLive` open with a Deferred and recording when
   // each side of the boundary fires; a DOM test only sees both writers
   // eventually closed, not their relative order.
-  it('stop ordering: engine.stopLive resolves before coordinator.stop is called', async () => {
+  it("stop ordering: engine.stopLive resolves before coordinator.stop is called", async () => {
     const order: string[] = [];
     const { controller, engine, coordinator } = makeController();
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
 
     const gate = deferred<void>();
-    engine.stopLiveImpl = () => gate.promise.then(() => { order.push('stopLive-resolved'); });
-    coordinator.onStop = () => order.push('coordinator.stop-called');
+    engine.stopLiveImpl = () =>
+      gate.promise.then(() => {
+        order.push("stopLive-resolved");
+      });
+    coordinator.onStop = () => order.push("coordinator.stop-called");
 
     const stopPromise = controller.stop();
     await Promise.resolve();
@@ -593,7 +645,7 @@ describe('start() — record mode', () => {
     gate.resolve();
     await stopPromise;
 
-    expect(order).toEqual(['stopLive-resolved', 'coordinator.stop-called']);
+    expect(order).toEqual(["stopLive-resolved", "coordinator.stop-called"]);
   });
 
   // 9b: the live path's null-blob branch — no recorder ever ran (or nothing
@@ -601,15 +653,15 @@ describe('start() — record mode', () => {
   // `annotation.canRun` since ticket 7 (plan 009b U5) internalized the
   // settle: it is the same fact the stopped screen reads to decide whether to
   // offer «Sprecher erkennen» ("identify speakers") at all.
-  it('a live stop with no recorded audio parks nothing — the speaker action stays unavailable', async () => {
+  it("a live stop with no recorded audio parks nothing — the speaker action stays unavailable", async () => {
     const { controller } = makeController();
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
     // default readRecordedAudioImpl resolves null
 
     await controller.stop();
 
     expect(controller.getSnapshot().annotation.canRun).toBe(false);
-    expect(controller.getSnapshot().phase).toBe('finished');
+    expect(controller.getSnapshot().phase).toBe("finished");
   });
 
   // 10: a `.webm` that was written but cannot be read back is a `degraded`
@@ -617,51 +669,51 @@ describe('start() — record mode', () => {
   // remember — see the controller's `#readRecordedAudio` doc comment).
   it('a readRecordedAudio rejection reports RECORDING_UNREADABLE and still ends the run at "finished"', async () => {
     const { controller, coordinator, onProblem } = makeController();
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
     coordinator.readRecordedAudioImpl = async () => {
-      throw new Error('disk error');
+      throw new Error("disk error");
     };
 
     await controller.stop();
 
-    expect(onProblem).toHaveBeenCalledWith(problemOf('RECORDING_UNREADABLE'));
-    expect(controller.getSnapshot().phase).toBe('finished');
+    expect(onProblem).toHaveBeenCalledWith(problemOf("RECORDING_UNREADABLE"));
+    expect(controller.getSnapshot().phase).toBe("finished");
   });
 
   // 11a: liveCapture.start() rejecting in record mode.
-  it('liveCapture.start() rejecting reports RECORD_START_FAILED and falls back to idle', async () => {
+  it("liveCapture.start() rejecting reports RECORD_START_FAILED and falls back to idle", async () => {
     const { controller, capture, onProblem } = makeController();
     capture.startImpl = async () => {
-      throw new Error('capture graph failed');
+      throw new Error("capture graph failed");
     };
 
-    const outcome = await controller.start({ mode: 'record', language: 'de', startable: true });
+    const outcome = await controller.start({ mode: "record", language: "de", startable: true });
 
-    expect(outcome).toBe('start-failed');
-    expect(onProblem).toHaveBeenCalledWith(problemOf('RECORD_START_FAILED'));
-    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(outcome).toBe("start-failed");
+    expect(onProblem).toHaveBeenCalledWith(problemOf("RECORD_START_FAILED"));
+    expect(controller.getSnapshot().phase).toBe("idle");
     expect(capture.stopCalls).toBe(1); // torn back down, nothing half-open
   });
 
   // 11b: coordinator.start() rejecting in record mode, with a deferred fake
   // — proves the rejection is caught even when it doesn't settle
   // synchronously with the call.
-  it('coordinator.start() rejecting (deferred) reports RECORD_START_FAILED and falls back to idle', async () => {
+  it("coordinator.start() rejecting (deferred) reports RECORD_START_FAILED and falls back to idle", async () => {
     const { controller, coordinator, capture, onProblem } = makeController();
     const gate = deferred<void>();
     coordinator.startImpl = () => gate.promise;
 
-    const pending = controller.start({ mode: 'record', language: 'de', startable: true });
+    const pending = controller.start({ mode: "record", language: "de", startable: true });
     // let getUserMedia + capture.start settle so coordinator.start is actually in flight
     await Promise.resolve();
     await Promise.resolve();
     await Promise.resolve();
-    gate.reject(new Error('disk full'));
+    gate.reject(new Error("disk full"));
     const outcome = await pending;
 
-    expect(outcome).toBe('start-failed');
-    expect(onProblem).toHaveBeenCalledWith(problemOf('RECORD_START_FAILED'));
-    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(outcome).toBe("start-failed");
+    expect(onProblem).toHaveBeenCalledWith(problemOf("RECORD_START_FAILED"));
+    expect(controller.getSnapshot().phase).toBe("idle");
     expect(capture.stopCalls).toBe(1);
   });
 
@@ -672,15 +724,15 @@ describe('start() — record mode', () => {
   it('record-mode mic denial: outcome "mic-denied", capture.start never called, phase stays "idle"', async () => {
     const { controller, capture } = makeController({
       getUserMedia: async () => {
-        throw new Error('permission denied');
+        throw new Error("permission denied");
       },
     });
 
-    const outcome = await controller.start({ mode: 'record', language: 'de', startable: true });
+    const outcome = await controller.start({ mode: "record", language: "de", startable: true });
 
-    expect(outcome).toBe('mic-denied');
+    expect(outcome).toBe("mic-denied");
     expect(capture.startCalls).toEqual([]);
-    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(controller.getSnapshot().phase).toBe("idle");
   });
 
   // O1 (ticket 5's IOU, this ticket's D1): every existing "phase is idle
@@ -699,43 +751,43 @@ describe('start() — record mode', () => {
       getUserMedia: async () => {
         micCalls += 1;
         if (micCalls === 1) return fakeMediaStream(1).stream;
-        throw new Error('permission denied');
+        throw new Error("permission denied");
       },
     });
 
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
     await controller.stop();
-    expect(controller.getSnapshot().phase).toBe('finished');
+    expect(controller.getSnapshot().phase).toBe("finished");
 
-    const outcome = await controller.start({ mode: 'record', language: 'de', startable: true });
+    const outcome = await controller.start({ mode: "record", language: "de", startable: true });
 
-    expect(outcome).toBe('mic-denied');
-    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(outcome).toBe("mic-denied");
+    expect(controller.getSnapshot().phase).toBe("idle");
   });
 });
 
-describe('start() — meeting mode', () => {
+describe("start() — meeting mode", () => {
   // 2: the meeting start call protocol — system audio strictly before the
   // mic (the picker needs THIS click's gesture), and no live transcription
   // ever runs. Order-based for the same reason as the record-mode test
   // above.
-  it('captureSystemAudio runs strictly before getUserMedia, and engine.startLive is never called', async () => {
+  it("captureSystemAudio runs strictly before getUserMedia, and engine.startLive is never called", async () => {
     const order: string[] = [];
     const { controller, engine } = makeController({
       captureSystemAudio: async () => {
-        order.push('captureSystemAudio');
+        order.push("captureSystemAudio");
         return fakeMediaStream(1).stream;
       },
       getUserMedia: async () => {
-        order.push('getUserMedia');
+        order.push("getUserMedia");
         return fakeMediaStream(1).stream;
       },
     });
 
-    const outcome = await controller.start({ mode: 'meeting', language: 'de', startable: true });
+    const outcome = await controller.start({ mode: "meeting", language: "de", startable: true });
 
-    expect(outcome).toBe('started');
-    expect(order).toEqual(['captureSystemAudio', 'getUserMedia']);
+    expect(outcome).toBe("started");
+    expect(order).toEqual(["captureSystemAudio", "getUserMedia"]);
     expect(engine.startLiveCalls).toEqual([]);
   });
 
@@ -744,42 +796,45 @@ describe('start() — meeting mode', () => {
   // reported — the hint `App` puts on the meeting screen is the whole
   // reaction — and never touch the mic.
   it.each([
-    ['no-audio-track', 'no-system-audio'],
-    ['aborted', 'cancelled'],
-  ] as const)('captureSystemAudio SystemAudioError(%s) -> outcome %s, nothing acquired, no problem, phase idle', async (reason, expectedOutcome) => {
-    const getUserMedia = vi.fn(async () => fakeMediaStream(1).stream);
-    const { controller, onProblem, capture } = makeController({
-      captureSystemAudio: async () => {
-        throw new SystemAudioError(reason);
-      },
-      getUserMedia,
-    });
+    ["no-audio-track", "no-system-audio"],
+    ["aborted", "cancelled"],
+  ] as const)(
+    "captureSystemAudio SystemAudioError(%s) -> outcome %s, nothing acquired, no problem, phase idle",
+    async (reason, expectedOutcome) => {
+      const getUserMedia = vi.fn(async () => fakeMediaStream(1).stream);
+      const { controller, onProblem, capture } = makeController({
+        captureSystemAudio: async () => {
+          throw new SystemAudioError(reason);
+        },
+        getUserMedia,
+      });
 
-    const outcome = await controller.start({ mode: 'meeting', language: 'de', startable: true });
+      const outcome = await controller.start({ mode: "meeting", language: "de", startable: true });
 
-    expect(outcome).toBe(expectedOutcome);
-    expect(getUserMedia).not.toHaveBeenCalled();
-    expect(capture.startCalls).toEqual([]);
-    expect(onProblem).not.toHaveBeenCalled();
-    expect(controller.getSnapshot().phase).toBe('idle');
-  });
+      expect(outcome).toBe(expectedOutcome);
+      expect(getUserMedia).not.toHaveBeenCalled();
+      expect(capture.startCalls).toEqual([]);
+      expect(onProblem).not.toHaveBeenCalled();
+      expect(controller.getSnapshot().phase).toBe("idle");
+    },
+  );
 
   it('captureSystemAudio failing for any other reason -> outcome "capture-failed", nothing acquired, no problem, phase idle', async () => {
     const getUserMedia = vi.fn(async () => fakeMediaStream(1).stream);
     const { controller, onProblem, capture } = makeController({
       captureSystemAudio: async () => {
-        throw new Error('getDisplayMedia is not available in this environment');
+        throw new Error("getDisplayMedia is not available in this environment");
       },
       getUserMedia,
     });
 
-    const outcome = await controller.start({ mode: 'meeting', language: 'de', startable: true });
+    const outcome = await controller.start({ mode: "meeting", language: "de", startable: true });
 
-    expect(outcome).toBe('capture-failed');
+    expect(outcome).toBe("capture-failed");
     expect(getUserMedia).not.toHaveBeenCalled();
     expect(capture.startCalls).toEqual([]);
     expect(onProblem).not.toHaveBeenCalled();
-    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(controller.getSnapshot().phase).toBe("idle");
   });
 
   // Plan 009 U3 step 5, meeting mode: what makes the meeting record-only —
@@ -789,14 +844,16 @@ describe('start() — meeting mode', () => {
   // empty (which the test above already covers for a different reason).
   it('meeting capture.start() receives "system" and no "onPcm"', async () => {
     const { stream: systemStream } = fakeMediaStream(1);
-    const { controller, capture } = makeController({ captureSystemAudio: async () => systemStream });
+    const { controller, capture } = makeController({
+      captureSystemAudio: async () => systemStream,
+    });
 
-    await controller.start({ mode: 'meeting', language: 'de', startable: true });
+    await controller.start({ mode: "meeting", language: "de", startable: true });
 
     expect(capture.startCalls).toHaveLength(1);
     const options = capture.startCalls[0];
     expect(options.system).toBe(systemStream);
-    expect('onPcm' in options).toBe(false);
+    expect("onPcm" in options).toBe(false);
   });
 
   // 6 / #9 (double meeting stop): the guard blocks the second `stop()`
@@ -804,14 +861,19 @@ describe('start() — meeting mode', () => {
   // fire-and-forget import that the first stop kicks off still runs exactly
   // once. Only the controller can see `coordinator.stopCalls`/`runPass`'s
   // call count; the DOM suite only ever sees the eventual "stopped" screen.
-  it('#9 double meeting stop: the second stop() is a no-op, and the import runs exactly once', async () => {
-    const runPass = vi.fn(async () => ({ rangeCount: 0, timeline: null, emptyRanges: 0, failedRanges: 0 }));
+  it("#9 double meeting stop: the second stop() is a no-op, and the import runs exactly once", async () => {
+    const runPass = vi.fn(async () => ({
+      rangeCount: 0,
+      timeline: null,
+      emptyRanges: 0,
+      failedRanges: 0,
+    }));
     const { controller, coordinator } = makeController({ runPass });
-    await controller.start({ mode: 'meeting', language: 'de', startable: true });
+    await controller.start({ mode: "meeting", language: "de", startable: true });
 
     const gate = deferred<void>();
     coordinator.stopImpl = () => gate.promise;
-    coordinator.readRecordedAudioImpl = async () => new Blob(['audio']);
+    coordinator.readRecordedAudioImpl = async () => new Blob(["audio"]);
 
     const first = controller.stop();
     await controller.stop();
@@ -830,7 +892,7 @@ describe('start() — meeting mode', () => {
   // making `readRecordedAudio` throw if called before `stop()` finished, so
   // a regression that races the two would fail this test instead of merely
   // truncating a file nobody is watching in CI.
-  it('#10: the blob handed to the import contains the chunk written only during coordinator.stop()', async () => {
+  it("#10: the blob handed to the import contains the chunk written only during coordinator.stop()", async () => {
     const runPass = vi.fn(async (_blob: Blob, _deps: PostHocRunDeps) => ({
       rangeCount: 1,
       timeline: null,
@@ -838,15 +900,16 @@ describe('start() — meeting mode', () => {
       failedRanges: 0,
     }));
     const { controller, coordinator } = makeController({ runPass });
-    await controller.start({ mode: 'meeting', language: 'de', startable: true });
+    await controller.start({ mode: "meeting", language: "de", startable: true });
 
     let stopped = false;
     coordinator.stopImpl = async () => {
       stopped = true;
     };
     coordinator.readRecordedAudioImpl = async () => {
-      if (!stopped) throw new Error('read before stop() resolved — would silently drop the trailing chunk');
-      return new Blob(['complete-with-trailing-chunk']);
+      if (!stopped)
+        throw new Error("read before stop() resolved — would silently drop the trailing chunk");
+      return new Blob(["complete-with-trailing-chunk"]);
     };
 
     await controller.stop();
@@ -856,7 +919,7 @@ describe('start() — meeting mode', () => {
 
     expect(runPass).toHaveBeenCalledTimes(1);
     const [blobArg] = runPass.mock.calls[0];
-    expect(await blobArg.text()).toBe('complete-with-trailing-chunk');
+    expect(await blobArg.text()).toBe("complete-with-trailing-chunk");
   });
 
   // 9a: the meeting path's null-blob branch — no recorder ran, or the file
@@ -867,43 +930,43 @@ describe('start() — meeting mode', () => {
   it('meeting stop with no recorded audio goes straight to phase "finished", with no import and nothing parked', async () => {
     const runPass = vi.fn();
     const { controller } = makeController({ runPass });
-    await controller.start({ mode: 'meeting', language: 'de', startable: true });
+    await controller.start({ mode: "meeting", language: "de", startable: true });
     // default readRecordedAudioImpl resolves null
 
     await controller.stop();
 
-    expect(controller.getSnapshot().phase).toBe('finished');
+    expect(controller.getSnapshot().phase).toBe("finished");
     expect(runPass).not.toHaveBeenCalled();
     expect(controller.getSnapshot().annotation.canRun).toBe(false);
   });
 
   // 11c: liveCapture.start() rejecting in meeting mode.
-  it('liveCapture.start() rejecting reports MEETING_START_FAILED and falls back to idle', async () => {
+  it("liveCapture.start() rejecting reports MEETING_START_FAILED and falls back to idle", async () => {
     const { controller, capture, onProblem } = makeController();
     capture.startImpl = async () => {
-      throw new Error('capture graph failed');
+      throw new Error("capture graph failed");
     };
 
-    const outcome = await controller.start({ mode: 'meeting', language: 'de', startable: true });
+    const outcome = await controller.start({ mode: "meeting", language: "de", startable: true });
 
-    expect(outcome).toBe('start-failed');
-    expect(onProblem).toHaveBeenCalledWith(problemOf('MEETING_START_FAILED'));
-    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(outcome).toBe("start-failed");
+    expect(onProblem).toHaveBeenCalledWith(problemOf("MEETING_START_FAILED"));
+    expect(controller.getSnapshot().phase).toBe("idle");
     expect(capture.stopCalls).toBe(1);
   });
 
   // 11d: coordinator.start() rejecting in meeting mode.
-  it('coordinator.start() rejecting reports MEETING_START_FAILED and falls back to idle', async () => {
+  it("coordinator.start() rejecting reports MEETING_START_FAILED and falls back to idle", async () => {
     const { controller, coordinator, capture, onProblem } = makeController();
     coordinator.startImpl = async () => {
-      throw new Error('disk full');
+      throw new Error("disk full");
     };
 
-    const outcome = await controller.start({ mode: 'meeting', language: 'de', startable: true });
+    const outcome = await controller.start({ mode: "meeting", language: "de", startable: true });
 
-    expect(outcome).toBe('start-failed');
-    expect(onProblem).toHaveBeenCalledWith(problemOf('MEETING_START_FAILED'));
-    expect(controller.getSnapshot().phase).toBe('idle');
+    expect(outcome).toBe("start-failed");
+    expect(onProblem).toHaveBeenCalledWith(problemOf("MEETING_START_FAILED"));
+    expect(controller.getSnapshot().phase).toBe("idle");
     expect(capture.stopCalls).toBe(1);
   });
 
@@ -912,42 +975,42 @@ describe('start() — meeting mode', () => {
   // reported before this ticket. `stops` is asserted per-track because
   // "stopped the stream" isn't a fact `MediaStream` exposes; only its
   // tracks' own `stop()` is.
-  it('meeting mic denial reports MEETING_START_FAILED and stops the already-granted system tracks', async () => {
+  it("meeting mic denial reports MEETING_START_FAILED and stops the already-granted system tracks", async () => {
     const { stream: systemStream, stops: systemStops } = fakeMediaStream(2);
     const { controller, onProblem } = makeController({
       captureSystemAudio: async () => systemStream,
       getUserMedia: async () => {
-        throw new Error('permission denied');
+        throw new Error("permission denied");
       },
     });
 
-    const outcome = await controller.start({ mode: 'meeting', language: 'de', startable: true });
+    const outcome = await controller.start({ mode: "meeting", language: "de", startable: true });
 
-    expect(outcome).toBe('mic-denied');
-    expect(onProblem).toHaveBeenCalledWith(problemOf('MEETING_START_FAILED'));
+    expect(outcome).toBe("mic-denied");
+    expect(onProblem).toHaveBeenCalledWith(problemOf("MEETING_START_FAILED"));
     for (const stop of systemStops) expect(stop).toHaveBeenCalledTimes(1);
   });
 });
 
 // --- importAudio() -----------------------------------------------------
 
-describe('importAudio()', () => {
+describe("importAudio()", () => {
   // 13: the reported detail is the raw `Error.message`, never translated
   // copy — `problem.ts`'s own contract (`detail` is "Technical detail
   // (Error.message)"), and `src/session/**` carries no i18n import at all
   // (`src/trust/i18nBoundary.ts`), so a translated string here would be a
   // structural violation, not just a style one.
-  it('an import failure reports a detail that is the raw Error.message, not translated copy', async () => {
-    const rawMessage = 'ENOENT: folder not found';
+  it("an import failure reports a detail that is the raw Error.message, not translated copy", async () => {
+    const rawMessage = "ENOENT: folder not found";
     const runPass = vi.fn(async () => {
       throw new Error(rawMessage);
     });
     const { controller, onProblem } = makeController({ runPass });
 
-    await controller.importAudio(new Blob(['x']), 'de');
+    await controller.importAudio(new Blob(["x"]), "de");
 
-    expect(onProblem).toHaveBeenCalledWith(problemOf('IMPORT_FAILED', { detail: rawMessage }));
-    expect(controller.getSnapshot().phase).toBe('failed');
+    expect(onProblem).toHaveBeenCalledWith(problemOf("IMPORT_FAILED", { detail: rawMessage }));
+    expect(controller.getSnapshot().phase).toBe("failed");
   });
 
   // Plan 009 U3 step 5: the success path's phase pair. `phase: 'processing'`
@@ -958,12 +1021,12 @@ describe('importAudio()', () => {
   it('importAudio success path: phase goes to "processing" then "finished"', async () => {
     const { controller } = makeController();
 
-    const pending = controller.importAudio(new Blob(['audio']), 'de');
-    expect(controller.getSnapshot().phase).toBe('processing');
+    const pending = controller.importAudio(new Blob(["audio"]), "de");
+    expect(controller.getSnapshot().phase).toBe("processing");
 
     await pending;
 
-    expect(controller.getSnapshot().phase).toBe('finished');
+    expect(controller.getSnapshot().phase).toBe("finished");
   });
 
   /**
@@ -973,17 +1036,22 @@ describe('importAudio()', () => {
    * `start()`/`stop()` already use: the second call is refused (a silent
    * no-op), the same pattern a second concurrent `start()` uses.
    */
-  it('(#4) two un-awaited importAudio() calls run the pipeline once — the second is refused', async () => {
-    const runPass = vi.fn(async () => ({ rangeCount: 0, timeline: null, emptyRanges: 0, failedRanges: 0 }));
+  it("(#4) two un-awaited importAudio() calls run the pipeline once — the second is refused", async () => {
+    const runPass = vi.fn(async () => ({
+      rangeCount: 0,
+      timeline: null,
+      emptyRanges: 0,
+      failedRanges: 0,
+    }));
     const { controller, transcriptStore } = makeController({ runPass });
 
-    const first = controller.importAudio(new Blob(['one']), 'de');
-    const second = controller.importAudio(new Blob(['two']), 'de');
+    const first = controller.importAudio(new Blob(["one"]), "de");
+    const second = controller.importAudio(new Blob(["two"]), "de");
     await Promise.all([first, second]);
 
     expect(runPass).toHaveBeenCalledTimes(1);
     expect(transcriptStore.resetCalls).toBe(1);
-    expect(controller.getSnapshot().phase).toBe('finished');
+    expect(controller.getSnapshot().phase).toBe("finished");
   });
 
   /**
@@ -993,18 +1061,23 @@ describe('importAudio()', () => {
    * `start()`'s own phase precondition.
    */
   it('(#4) an importAudio() call during "recording" is refused, not applied mid-run', async () => {
-    const runPass = vi.fn(async () => ({ rangeCount: 0, timeline: null, emptyRanges: 0, failedRanges: 0 }));
+    const runPass = vi.fn(async () => ({
+      rangeCount: 0,
+      timeline: null,
+      emptyRanges: 0,
+      failedRanges: 0,
+    }));
     const { controller, transcriptStore } = makeController({ runPass });
 
-    await controller.start({ mode: 'record', language: 'de', startable: true });
-    expect(controller.getSnapshot().phase).toBe('recording');
+    await controller.start({ mode: "record", language: "de", startable: true });
+    expect(controller.getSnapshot().phase).toBe("recording");
     transcriptStore.resetCalls = 0; // only count resets from here on
 
-    await controller.importAudio(new Blob(['during-recording']), 'de');
+    await controller.importAudio(new Blob(["during-recording"]), "de");
 
     expect(runPass).not.toHaveBeenCalled();
     expect(transcriptStore.resetCalls).toBe(0);
-    expect(controller.getSnapshot().phase).toBe('recording'); // untouched
+    expect(controller.getSnapshot().phase).toBe("recording"); // untouched
   });
 });
 
@@ -1035,8 +1108,8 @@ function fakeWritableSink(): {
       return () => held.resolve();
     },
     sink: {
-      kind: 'live-mirror',
-      name: 'Testordner',
+      kind: "live-mirror",
+      name: "Testordner",
       openFile: async (name: string) => {
         opened.push(name);
         if (gate) await gate;
@@ -1044,13 +1117,16 @@ function fakeWritableSink(): {
         return {
           append: async (data: Uint8Array) => {
             chunks.push(data);
-            contents.set(name, new TextDecoder().decode(data instanceof Uint8Array ? concatChunks(chunks) : data));
+            contents.set(
+              name,
+              new TextDecoder().decode(data instanceof Uint8Array ? concatChunks(chunks) : data),
+            );
           },
           close: async () => {},
         };
       },
       readFile: () => {
-        throw new Error('not used by this suite');
+        throw new Error("not used by this suite");
       },
     } as unknown as FileSink,
   };
@@ -1059,13 +1135,13 @@ function fakeWritableSink(): {
 /** A sink whose `openFile` always rejects — for driving `writeSpeakerTranscripts` into its own failure path. */
 function fakeFailingSink(): FileSink {
   return {
-    kind: 'live-mirror',
-    name: 'Testordner',
+    kind: "live-mirror",
+    name: "Testordner",
     openFile: async () => {
-      throw new Error('disk full');
+      throw new Error("disk full");
     },
     readFile: () => {
-      throw new Error('not used by this suite');
+      throw new Error("not used by this suite");
     },
   } as unknown as FileSink;
 }
@@ -1084,9 +1160,9 @@ function concatChunks(chunks: Uint8Array[]): Uint8Array {
 /** A finished live recording with something transcribed and its audio parked — the state «Sprecher erkennen» ("identify speakers") is offered from. */
 async function reachParkedAudio(overrides: Partial<SessionControllerDeps> = {}) {
   const harness = makeController(overrides);
-  harness.coordinator.readRecordedAudioImpl = async () => new Blob(['recorded']);
-  await harness.controller.start({ mode: 'record', language: 'de', startable: true });
-  harness.transcriptStore.append({ text: 'Hallo Welt', startMs: 0, endMs: 900 });
+  harness.coordinator.readRecordedAudioImpl = async () => new Blob(["recorded"]);
+  await harness.controller.start({ mode: "record", language: "de", startable: true });
+  harness.transcriptStore.append({ text: "Hallo Welt", startMs: 0, endMs: 900 });
   await harness.controller.stop();
   return harness;
 }
@@ -1098,73 +1174,75 @@ const PASS_WITH_TIMELINE: PostHocRunResult = {
   failedRanges: 0,
 };
 
-describe('annotate() — the speaker pass', () => {
-  it('a live stop parks the audio and offers the pass, but does not run it (hybrid timing)', async () => {
+describe("annotate() — the speaker pass", () => {
+  it("a live stop parks the audio and offers the pass, but does not run it (hybrid timing)", async () => {
     const runPass = vi.fn(async () => PASS_WITH_TIMELINE);
     const { controller } = await reachParkedAudio({ runPass });
 
     expect(controller.getSnapshot().annotation.canRun).toBe(true);
-    expect(controller.getSnapshot().annotation.status).toBe('idle');
+    expect(controller.getSnapshot().annotation.status).toBe("idle");
     expect(runPass).not.toHaveBeenCalled();
   });
 
-  it('an import runs the speaker stage on its own pass — nobody has to press anything', async () => {
+  it("an import runs the speaker stage on its own pass — nobody has to press anything", async () => {
     // The pass transcribes as it goes, exactly as the real one does: an empty
     // transcript would legitimately skip the speaker stage, and this test is
     // about the stage running, not about that branch.
     const runPass = async (_blob: Blob, deps: PostHocRunDeps) => {
-      deps.onSegment?.({ text: 'Hallo Welt', startMs: 0, endMs: 900 });
+      deps.onSegment?.({ text: "Hallo Welt", startMs: 0, endMs: 900 });
       return PASS_WITH_TIMELINE;
     };
     const { controller, engine } = makeController({ runPass });
 
-    await controller.importAudio(new Blob(['audio']), 'de');
+    await controller.importAudio(new Blob(["audio"]), "de");
 
     expect(engine.diarizerCalls).toBeGreaterThan(0);
-    expect(controller.getSnapshot().annotation.status).toBe('done');
+    expect(controller.getSnapshot().annotation.status).toBe("done");
   });
 
-  it('success: the timeline lands in the snapshot, the speaker files are written, the stage is done', async () => {
+  it("success: the timeline lands in the snapshot, the speaker files are written, the stage is done", async () => {
     const output = fakeWritableSink();
-    const { controller, coordinator } = await reachParkedAudio({ runPass: async () => PASS_WITH_TIMELINE });
+    const { controller, coordinator } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
     coordinator.sink = output.sink;
 
     await controller.annotate();
 
-    expect(controller.getSnapshot().annotation.status).toBe('done');
+    expect(controller.getSnapshot().annotation.status).toBe("done");
     expect(controller.getSnapshot().annotation.aligned).toHaveLength(1);
-    expect(output.opened).toEqual(['transkript-sprecher.txt', 'transkript-sprecher.srt']);
+    expect(output.opened).toEqual(["transkript-sprecher.txt", "transkript-sprecher.srt"]);
   });
 
   // SD-3, verbatim: the speaker half failing is a degradation, never a failure
   // of the session. The plain transcript stays exactly where it was.
   it('a failed pass sets the stage to "skipped", reports DIARIZATION_SKIPPED, and leaves the transcript standing', async () => {
     const runPass = vi.fn(async () => {
-      throw new Error('embedder session died');
+      throw new Error("embedder session died");
     });
     const { controller, onProblem, transcriptStore } = await reachParkedAudio({ runPass });
 
     await controller.annotate();
 
-    expect(controller.getSnapshot().annotation.status).toBe('skipped');
+    expect(controller.getSnapshot().annotation.status).toBe("skipped");
     expect(controller.getSnapshot().annotation.aligned).toBeNull();
-    expect(controller.getSnapshot().phase).toBe('finished'); // not a failed session
+    expect(controller.getSnapshot().phase).toBe("finished"); // not a failed session
     expect(onProblem).toHaveBeenCalledWith(
-      problemOf('DIARIZATION_SKIPPED', { detail: 'embedder session died' }),
+      problemOf("DIARIZATION_SKIPPED", { detail: "embedder session died" }),
     );
     expect(transcriptStore.appended).toHaveLength(1);
   });
 
-  it('an empty transcript skips without running a pass at all', async () => {
+  it("an empty transcript skips without running a pass at all", async () => {
     const runPass = vi.fn(async () => PASS_WITH_TIMELINE);
     const harness = makeController({ runPass });
-    harness.coordinator.readRecordedAudioImpl = async () => new Blob(['recorded']);
-    await harness.controller.start({ mode: 'record', language: 'de', startable: true });
+    harness.coordinator.readRecordedAudioImpl = async () => new Blob(["recorded"]);
+    await harness.controller.start({ mode: "record", language: "de", startable: true });
     await harness.controller.stop(); // nothing appended — nothing transcribed
 
     await harness.controller.annotate();
 
-    expect(harness.controller.getSnapshot().annotation.status).toBe('skipped');
+    expect(harness.controller.getSnapshot().annotation.status).toBe("skipped");
     expect(runPass).not.toHaveBeenCalled();
   });
 
@@ -1175,7 +1253,7 @@ describe('annotate() — the speaker pass', () => {
    * and it SAYS so, because a refusal that produces no reaction at all is
    * indistinguishable from a broken button.
    */
-  it('a second annotate() on the same session is refused with ANNOTATION_BUSY, not silently', async () => {
+  it("a second annotate() on the same session is refused with ANNOTATION_BUSY, not silently", async () => {
     const held = deferred<PostHocRunResult>();
     const runPass = vi.fn(() => held.promise);
     const { controller, onProblem } = await reachParkedAudio({ runPass });
@@ -1185,13 +1263,13 @@ describe('annotate() — the speaker pass', () => {
     await controller.annotate();
 
     expect(runPass).toHaveBeenCalledTimes(1);
-    expect(onProblem).toHaveBeenCalledWith(problemOf('ANNOTATION_BUSY'));
+    expect(onProblem).toHaveBeenCalledWith(problemOf("ANNOTATION_BUSY"));
 
     held.resolve(PASS_WITH_TIMELINE);
     await first;
   });
 
-  it('setSpeakerCount reaches the pass as knownSpeakerCount, and a new run forgets it', async () => {
+  it("setSpeakerCount reaches the pass as knownSpeakerCount, and a new run forgets it", async () => {
     // Driven through the real consumer: the count only becomes visible where
     // it is actually used, in the `finishDiarization` call that clusters.
     const runPass = async (_blob: Blob, deps: PostHocRunDeps) => {
@@ -1207,19 +1285,21 @@ describe('annotate() — the speaker pass', () => {
 
     expect(engine.diarizerHandle.calls.finishOptions[0]?.knownSpeakerCount).toBe(3);
 
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
     expect(controller.getSnapshot().annotation.speakerCount).toBeNull();
   });
 
   // Bug fix: a failed writeSpeakerTranscripts() must reach the user, not just the console.
-  it('a failed speaker-file write reports TRANSCRIPT_WRITE_FAILED but still finishes the stage', async () => {
-    const { controller, coordinator, onProblem } = await reachParkedAudio({ runPass: async () => PASS_WITH_TIMELINE });
+  it("a failed speaker-file write reports TRANSCRIPT_WRITE_FAILED but still finishes the stage", async () => {
+    const { controller, coordinator, onProblem } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
     coordinator.sink = fakeFailingSink();
 
     await controller.annotate();
 
-    expect(onProblem).toHaveBeenCalledWith(problemOf('TRANSCRIPT_WRITE_FAILED'));
-    expect(controller.getSnapshot().annotation.status).toBe('done'); // today's behaviour: best-effort, not a session failure
+    expect(onProblem).toHaveBeenCalledWith(problemOf("TRANSCRIPT_WRITE_FAILED"));
+    expect(controller.getSnapshot().annotation.status).toBe("done"); // today's behaviour: best-effort, not a session failure
   });
 });
 
@@ -1229,72 +1309,80 @@ describe('annotate() — the speaker pass', () => {
  * already written (post-hoc, once) by the time a rename can happen, so
  * honoring the promise means rewriting them.
  */
-describe('renameSpeaker()', () => {
-  it('a rename after a completed pass rewrites both speaker files with the new name', async () => {
+describe("renameSpeaker()", () => {
+  it("a rename after a completed pass rewrites both speaker files with the new name", async () => {
     const output = fakeWritableSink();
-    const { controller, coordinator } = await reachParkedAudio({ runPass: async () => PASS_WITH_TIMELINE });
+    const { controller, coordinator } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
     coordinator.sink = output.sink;
 
     await controller.annotate();
-    expect(output.opened).toEqual(['transkript-sprecher.txt', 'transkript-sprecher.srt']);
-    expect(output.contents.get('transkript-sprecher.txt')).toContain('Sprecher 1: Hallo Welt');
+    expect(output.opened).toEqual(["transkript-sprecher.txt", "transkript-sprecher.srt"]);
+    expect(output.contents.get("transkript-sprecher.txt")).toContain("Sprecher 1: Hallo Welt");
 
-    controller.renameSpeaker(0, 'Anna');
+    controller.renameSpeaker(0, "Anna");
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     // Re-opened (truncating), not merely appended alongside the first write.
     expect(output.opened).toEqual([
-      'transkript-sprecher.txt',
-      'transkript-sprecher.srt',
-      'transkript-sprecher.txt',
-      'transkript-sprecher.srt',
+      "transkript-sprecher.txt",
+      "transkript-sprecher.srt",
+      "transkript-sprecher.txt",
+      "transkript-sprecher.srt",
     ]);
-    expect(output.contents.get('transkript-sprecher.txt')).toContain('Anna: Hallo Welt');
-    expect(output.contents.get('transkript-sprecher.txt')).not.toContain('Sprecher 1:');
-    expect(output.contents.get('transkript-sprecher.srt')).toContain('Anna: Hallo Welt');
+    expect(output.contents.get("transkript-sprecher.txt")).toContain("Anna: Hallo Welt");
+    expect(output.contents.get("transkript-sprecher.txt")).not.toContain("Sprecher 1:");
+    expect(output.contents.get("transkript-sprecher.srt")).toContain("Anna: Hallo Welt");
   });
 
   // Bug fix: a failed rewrite write must reach the user, not just the console.
-  it('a rename whose rewrite write fails reports TRANSCRIPT_WRITE_FAILED, without throwing', async () => {
-    const { controller, coordinator, onProblem } = await reachParkedAudio({ runPass: async () => PASS_WITH_TIMELINE });
+  it("a rename whose rewrite write fails reports TRANSCRIPT_WRITE_FAILED, without throwing", async () => {
+    const { controller, coordinator, onProblem } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
     coordinator.sink = fakeWritableSink().sink; // used only for the initial write from annotate()
     await controller.annotate();
 
     coordinator.sink = fakeFailingSink();
-    expect(() => controller.renameSpeaker(0, 'Anna')).not.toThrow();
+    expect(() => controller.renameSpeaker(0, "Anna")).not.toThrow();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(onProblem).toHaveBeenCalledWith(problemOf('TRANSCRIPT_WRITE_FAILED'));
+    expect(onProblem).toHaveBeenCalledWith(problemOf("TRANSCRIPT_WRITE_FAILED"));
   });
 
-  it('the rewrite REPLACES the file rather than doubling its content onto the end', async () => {
+  it("the rewrite REPLACES the file rather than doubling its content onto the end", async () => {
     const output = fakeWritableSink();
-    const { controller, coordinator } = await reachParkedAudio({ runPass: async () => PASS_WITH_TIMELINE });
+    const { controller, coordinator } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
     coordinator.sink = output.sink;
     await controller.annotate();
 
-    controller.renameSpeaker(0, 'Anna');
+    controller.renameSpeaker(0, "Anna");
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    const txt = output.contents.get('transkript-sprecher.txt')!;
+    const txt = output.contents.get("transkript-sprecher.txt")!;
     // A doubled/appended write would contain the line twice.
     expect(txt.match(/Hallo Welt/g)).toHaveLength(1);
   });
 
-  it('renaming before any pass has produced a timeline records the name but writes nothing (SpeakerView only mounts once aligned is set)', async () => {
+  it("renaming before any pass has produced a timeline records the name but writes nothing (SpeakerView only mounts once aligned is set)", async () => {
     const output = fakeWritableSink();
     const { controller, coordinator } = await reachParkedAudio({});
     coordinator.sink = output.sink;
 
-    controller.renameSpeaker(0, 'Anna');
+    controller.renameSpeaker(0, "Anna");
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(output.opened).toEqual([]);
   });
 
-  it('rapid renames never overlap on the files: one rewrite at a time, a queued re-run carries the newest name', async () => {
+  it("rapid renames never overlap on the files: one rewrite at a time, a queued re-run carries the newest name", async () => {
     const output = fakeWritableSink();
-    const { controller, coordinator } = await reachParkedAudio({ runPass: async () => PASS_WITH_TIMELINE });
+    const { controller, coordinator } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
     coordinator.sink = output.sink;
     await controller.annotate();
     expect(output.opened).toHaveLength(2);
@@ -1302,9 +1390,9 @@ describe('renameSpeaker()', () => {
     // A controlled input fires per keystroke: three renames land while the
     // first rewrite is still inside its (held) open().
     const release = output.block();
-    controller.renameSpeaker(0, 'A');
-    controller.renameSpeaker(0, 'An');
-    controller.renameSpeaker(0, 'Anna');
+    controller.renameSpeaker(0, "A");
+    controller.renameSpeaker(0, "An");
+    controller.renameSpeaker(0, "Anna");
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     // Only ONE rewrite may be in flight — overlapping truncating rewrites of
@@ -1317,33 +1405,35 @@ describe('renameSpeaker()', () => {
 
     // Exactly one coalesced follow-up ran (not one per keystroke), with the latest name.
     expect(output.opened).toHaveLength(6);
-    expect(output.contents.get('transkript-sprecher.txt')).toContain('Anna: Hallo Welt');
-    expect(output.contents.get('transkript-sprecher.srt')).toContain('Anna: Hallo Welt');
+    expect(output.contents.get("transkript-sprecher.txt")).toContain("Anna: Hallo Welt");
+    expect(output.contents.get("transkript-sprecher.srt")).toContain("Anna: Hallo Welt");
   });
 
-  it('a rename whose run is superseded mid-write leaves the new session\'s annotation state untouched (no unhandled rejection)', async () => {
+  it("a rename whose run is superseded mid-write leaves the new session's annotation state untouched (no unhandled rejection)", async () => {
     const output = fakeWritableSink();
-    const { controller, coordinator, onProblem } = await reachParkedAudio({ runPass: async () => PASS_WITH_TIMELINE });
+    const { controller, coordinator, onProblem } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
     coordinator.sink = output.sink;
     await controller.annotate();
     expect(output.opened).toHaveLength(2);
 
     const release = output.block();
-    controller.renameSpeaker(0, 'Anna'); // starts the rewrite; its open() is now held
+    controller.renameSpeaker(0, "Anna"); // starts the rewrite; its open() is now held
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(output.opened).toHaveLength(4); // the rewrite's own open really started
 
     // A NEW recording begins while the rewrite is still in flight.
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
 
     release();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     // The new session's own speaker stage is untouched by the stale rewrite.
-    expect(controller.getSnapshot().annotation.status).toBe('idle');
+    expect(controller.getSnapshot().annotation.status).toBe("idle");
     expect(controller.getSnapshot().annotation.aligned).toBeNull();
     // A superseded run is not a failure — nothing is reported for it.
-    expect(onProblem).not.toHaveBeenCalledWith(problemOf('TRANSCRIPT_WRITE_FAILED'));
+    expect(onProblem).not.toHaveBeenCalledWith(problemOf("TRANSCRIPT_WRITE_FAILED"));
   });
 });
 
@@ -1353,8 +1443,8 @@ describe('renameSpeaker()', () => {
  * after another has begun. The token is what makes that structural rather than
  * a rule three call sites had to remember.
  */
-describe('#7 the speaker pass across a session boundary', () => {
-  it('a pass whose session was replaced is discarded: no speaker files, no aligned transcript', async () => {
+describe("#7 the speaker pass across a session boundary", () => {
+  it("a pass whose session was replaced is discarded: no speaker files, no aligned transcript", async () => {
     const held = deferred<PostHocRunResult>();
     const output = fakeWritableSink();
     const { controller, coordinator } = await reachParkedAudio({ runPass: () => held.promise });
@@ -1364,14 +1454,14 @@ describe('#7 the speaker pass across a session boundary', () => {
     await Promise.resolve();
 
     // A NEW recording begins while the pass is still in flight.
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
 
     held.resolve(PASS_WITH_TIMELINE);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(output.opened).toEqual([]);
     expect(controller.getSnapshot().annotation.aligned).toBeNull();
-    expect(controller.getSnapshot().annotation.status).toBe('idle');
+    expect(controller.getSnapshot().annotation.status).toBe("idle");
   });
 
   /**
@@ -1381,9 +1471,11 @@ describe('#7 the speaker pass across a session boundary', () => {
    * recording started inside that window used to inherit the previous run's
    * finished speaker step.
    */
-  it('a session that begins during the export write leaves the new session\'s stage untouched', async () => {
+  it("a session that begins during the export write leaves the new session's stage untouched", async () => {
     const output = fakeWritableSink();
-    const { controller, coordinator } = await reachParkedAudio({ runPass: async () => PASS_WITH_TIMELINE });
+    const { controller, coordinator } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
     coordinator.sink = output.sink;
     const release = output.block();
 
@@ -1391,11 +1483,11 @@ describe('#7 the speaker pass across a session boundary', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(output.opened).toHaveLength(2); // the write really did start for the session that asked
 
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
     release();
     await pass;
 
-    expect(controller.getSnapshot().annotation.status).toBe('idle');
+    expect(controller.getSnapshot().annotation.status).toBe("idle");
     expect(controller.getSnapshot().annotation.aligned).toBeNull();
   });
 });
@@ -1404,8 +1496,8 @@ describe('#7 the speaker pass across a session boundary', () => {
  * Finding #3: a superseded run must never contaminate the session that
  * replaced it — two separate gaps in the same guard family.
  */
-describe('finding #3: a superseded run does not contaminate the new session', () => {
-  it('(3a) #settleAnnotation does not park a stale pass\'s audio on the new session', async () => {
+describe("finding #3: a superseded run does not contaminate the new session", () => {
+  it("(3a) #settleAnnotation does not park a stale pass's audio on the new session", async () => {
     // The meeting-stop path fires `#runImport` fire-and-forget (`void`,
     // finding #9's own comment) — unlike `importAudio()` (finding #4), that
     // background pass runs OUTSIDE any `#runExclusive` lock. `#runImport`'s
@@ -1419,15 +1511,15 @@ describe('finding #3: a superseded run does not contaminate the new session', ()
     const runPass = vi.fn(() => held.promise);
     const { controller, coordinator, transcriptStore } = makeController({ runPass });
 
-    await controller.start({ mode: 'meeting', language: 'de', startable: true });
-    coordinator.readRecordedAudioImpl = async () => new Blob(['stale-meeting-audio']);
+    await controller.start({ mode: "meeting", language: "de", startable: true });
+    coordinator.readRecordedAudioImpl = async () => new Blob(["stale-meeting-audio"]);
 
     let startPromise: Promise<unknown> | null = null;
     let triggered = false;
     controller.subscribe(() => {
-      if (!triggered && controller.getSnapshot().phase === 'finished') {
+      if (!triggered && controller.getSnapshot().phase === "finished") {
         triggered = true;
-        startPromise = controller.start({ mode: 'record', language: 'de', startable: true });
+        startPromise = controller.start({ mode: "record", language: "de", startable: true });
       }
     });
 
@@ -1440,20 +1532,25 @@ describe('finding #3: a superseded run does not contaminate the new session', ()
 
     // The new session has its own transcript — appended AFTER start()'s own
     // reset(), so this is genuinely the new session's data.
-    transcriptStore.append({ text: 'new session speech', startMs: 0, endMs: 500 });
+    transcriptStore.append({ text: "new session speech", startMs: 0, endMs: 500 });
 
     await controller.annotate();
 
     // If the stale blob had been parked (the bug), `annotate()` would find
     // audio !== null and a non-empty transcript, and run a second pass.
     expect(runPass).toHaveBeenCalledTimes(1);
-    expect(controller.getSnapshot().annotation.status).not.toBe('running');
+    expect(controller.getSnapshot().annotation.status).not.toBe("running");
   });
 
-  it('(3b) a stale pass\'s gap problems (reportPassGaps) do not reach onProblem', async () => {
+  it("(3b) a stale pass's gap problems (reportPassGaps) do not reach onProblem", async () => {
     const held = deferred<PostHocRunResult>();
     const output = fakeWritableSink();
-    const gappyPass: PostHocRunResult = { rangeCount: 3, timeline: [], emptyRanges: 0, failedRanges: 2 };
+    const gappyPass: PostHocRunResult = {
+      rangeCount: 3,
+      timeline: [],
+      emptyRanges: 0,
+      failedRanges: 2,
+    };
     const runPass = vi.fn(() => held.promise);
     const { controller, coordinator, onProblem } = await reachParkedAudio({ runPass });
     coordinator.sink = output.sink;
@@ -1462,17 +1559,13 @@ describe('finding #3: a superseded run does not contaminate the new session', ()
     await Promise.resolve();
 
     // A NEW recording begins while the on-demand pass is still in flight.
-    await controller.start({ mode: 'record', language: 'de', startable: true });
+    await controller.start({ mode: "record", language: "de", startable: true });
 
     held.resolve(gappyPass);
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(onProblem).not.toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'RANGE_FAILED' }),
-    );
-    expect(onProblem).not.toHaveBeenCalledWith(
-      expect.objectContaining({ code: 'RANGE_EMPTY' }),
-    );
+    expect(onProblem).not.toHaveBeenCalledWith(expect.objectContaining({ code: "RANGE_FAILED" }));
+    expect(onProblem).not.toHaveBeenCalledWith(expect.objectContaining({ code: "RANGE_EMPTY" }));
   });
 });
 
@@ -1484,28 +1577,28 @@ describe('finding #3: a superseded run does not contaminate the new session', ()
  * `transcriptStoreRef` and setting local state directly (the pre-existing
  * shape at `App.tsx:729-733`).
  */
-describe('adoptRecoveredTranscript()', () => {
-  it('appends every segment into the transcript store, in order, and moves the phase to finished', () => {
+describe("adoptRecoveredTranscript()", () => {
+  it("appends every segment into the transcript store, in order, and moves the phase to finished", () => {
     const { controller, transcriptStore } = makeController();
 
     controller.adoptRecoveredTranscript([
-      { text: 'hallo', startMs: 0, endMs: 500 },
-      { text: 'welt', startMs: 500, endMs: 1000 },
+      { text: "hallo", startMs: 0, endMs: 500 },
+      { text: "welt", startMs: 500, endMs: 1000 },
     ]);
 
     expect(transcriptStore.appended).toEqual([
-      { text: 'hallo', startMs: 0, endMs: 500 },
-      { text: 'welt', startMs: 500, endMs: 1000 },
+      { text: "hallo", startMs: 0, endMs: 500 },
+      { text: "welt", startMs: 500, endMs: 1000 },
     ]);
-    expect(controller.getSnapshot().phase).toBe('finished');
+    expect(controller.getSnapshot().phase).toBe("finished");
   });
 
-  it('an empty recovery is a no-op for the store but still lands on finished', () => {
+  it("an empty recovery is a no-op for the store but still lands on finished", () => {
     const { controller, transcriptStore } = makeController();
 
     controller.adoptRecoveredTranscript([]);
 
     expect(transcriptStore.appended).toEqual([]);
-    expect(controller.getSnapshot().phase).toBe('finished');
+    expect(controller.getSnapshot().phase).toBe("finished");
   });
 });

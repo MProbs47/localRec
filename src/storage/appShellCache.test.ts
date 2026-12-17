@@ -2,13 +2,13 @@
 // Node/Vitest (see `appShellCache.ts`'s header). Both surfaces are injected
 // as narrow structural fakes, so the module's actual keep/delete decision
 // and its never-throws contract run for real against them.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from "vitest";
 import {
   clearAppShellCache,
   KEPT_CACHE_NAMES,
   type CacheStorageLike,
   type ServiceWorkerContainerLike,
-} from './appShellCache';
+} from "./appShellCache";
 
 function fakeCaches(names: string[]): CacheStorageLike & { deleted: string[] } {
   const deleted: string[] = [];
@@ -39,16 +39,19 @@ function fakeServiceWorker(count: number): ServiceWorkerContainerLike & { unregi
   return container;
 }
 
-describe('clearAppShellCache', () => {
-  it('deletes the app-shell caches and unregisters the service worker', async () => {
-    const caches = fakeCaches(['workbox-precache-v2-https://localrec.pages.dev/', 'irgendwas-altes']);
+describe("clearAppShellCache", () => {
+  it("deletes the app-shell caches and unregisters the service worker", async () => {
+    const caches = fakeCaches([
+      "workbox-precache-v2-https://localrec.pages.dev/",
+      "irgendwas-altes",
+    ]);
     const serviceWorker = fakeServiceWorker(1);
 
     await clearAppShellCache({ caches, serviceWorker });
 
     expect(caches.deleted).toEqual([
-      'workbox-precache-v2-https://localrec.pages.dev/',
-      'irgendwas-altes',
+      "workbox-precache-v2-https://localrec.pages.dev/",
+      "irgendwas-altes",
     ]);
     expect(serviceWorker.unregistered).toBe(1);
   });
@@ -56,12 +59,12 @@ describe('clearAppShellCache', () => {
   // The expensive-download guarantee: a 23 MB re-download (and a broken
   // airplane-mode run until the next online session) is exactly what this
   // button must not cost.
-  it('keeps every cache on the keep list', async () => {
-    const caches = fakeCaches([...KEPT_CACHE_NAMES, 'workbox-precache-v2-x']);
+  it("keeps every cache on the keep list", async () => {
+    const caches = fakeCaches([...KEPT_CACHE_NAMES, "workbox-precache-v2-x"]);
 
     await clearAppShellCache({ caches, serviceWorker: fakeServiceWorker(0) });
 
-    expect(caches.deleted).toEqual(['workbox-precache-v2-x']);
+    expect(caches.deleted).toEqual(["workbox-precache-v2-x"]);
   });
 
   /**
@@ -72,26 +75,28 @@ describe('clearAppShellCache', () => {
    * while its own header explained why that must never happen. A tautological
    * assertion cannot catch that; a literal one can.
    */
-  it('keeps the model caches — the ~1.5 GB download must survive the button', async () => {
-    const caches = fakeCaches(['transformers-cache', 'ort-model-cache', 'workbox-precache-v2-x']);
+  it("keeps the model caches — the ~1.5 GB download must survive the button", async () => {
+    const caches = fakeCaches(["transformers-cache", "ort-model-cache", "workbox-precache-v2-x"]);
 
     await clearAppShellCache({ caches, serviceWorker: fakeServiceWorker(0) });
 
-    expect(caches.deleted).toEqual(['workbox-precache-v2-x']);
+    expect(caches.deleted).toEqual(["workbox-precache-v2-x"]);
   });
 
-  it('resolves quietly when the browser has neither Cache Storage nor a service worker', async () => {
-    await expect(clearAppShellCache({ caches: undefined, serviceWorker: undefined })).resolves.toBeUndefined();
+  it("resolves quietly when the browser has neither Cache Storage nor a service worker", async () => {
+    await expect(
+      clearAppShellCache({ caches: undefined, serviceWorker: undefined }),
+    ).resolves.toBeUndefined();
   });
 
-  it('still unregisters the worker when a cache refuses to be deleted', async () => {
+  it("still unregisters the worker when a cache refuses to be deleted", async () => {
     const serviceWorker = fakeServiceWorker(2);
     const caches: CacheStorageLike = {
       async keys() {
-        return ['workbox-precache-v2-x'];
+        return ["workbox-precache-v2-x"];
       },
       async delete() {
-        throw new Error('cache locked');
+        throw new Error("cache locked");
       },
     };
 
@@ -99,10 +104,10 @@ describe('clearAppShellCache', () => {
     expect(serviceWorker.unregistered).toBe(2);
   });
 
-  it('never rejects when listing the caches or the registrations throws', async () => {
+  it("never rejects when listing the caches or the registrations throws", async () => {
     const caches: CacheStorageLike = {
       async keys() {
-        throw new Error('Cache Storage unavailable');
+        throw new Error("Cache Storage unavailable");
       },
       async delete() {
         return false;
@@ -110,7 +115,7 @@ describe('clearAppShellCache', () => {
     };
     const serviceWorker: ServiceWorkerContainerLike = {
       async getRegistrations() {
-        throw new Error('service workers disabled');
+        throw new Error("service workers disabled");
       },
     };
 
