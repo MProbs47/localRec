@@ -15,7 +15,7 @@ import { problemOf } from "../session/problem";
 
 interface ErrorBoundaryProps {
   children: ReactNode;
-  /** Test seam — production writes to the console. */
+  /** Test seam — called with every caught error. */
   onError?: (error: unknown, info: { componentStack?: string | null }) => void;
 }
 
@@ -23,10 +23,53 @@ interface ErrorBoundaryState {
   /** The details a reader can copy: the message plus where in the tree it came from. */
   details: string | null;
   copied: boolean;
+  /** Only in the copied report: on screen it would bury the message. */
+  componentStack: string | null;
+}
+
+/** `Boom.tsx?v=1:19:17`, `/a/b/Boom.tsx:19:17` and `https://h/a.js:1:2` all become `Boom.tsx:19:17`; anything else stays as it was. */
+function fileAndPosition(location: string): string {
+  const match = /([^/\\?#:]+)(?:[?#][^:]*)?(:\d+:\d+)$/.exec(location);
+  return match ? `${match[1]}${match[2]}` : location;
+}
+
+const PATH_LEFT = /[/\\]/;
+
+/**
+ * The report is pasted into public issues, so a frame keeps at most its name
+ * and `file:line:column` (V8 `at Name (loc)` / `at loc`, Firefox and Safari
+ * `Name@loc`). Fail closed: a frame that still shows a directory or URL
+ * after shortening loses its location, or the whole line when it has no name.
+ */
+function withoutPaths(componentStack: string): string {
+  return componentStack
+    .split("\n")
+    .map((line) => {
+      const parenthesised = /^(\s*at )(.*?) ?\((.*)\)$/.exec(line);
+      const bare = /^(\s*at )(.*)$/.exec(line);
+      const mozilla = /^([^@]*)@(.*)$/.exec(line);
+      let safe = "";
+      let kept = "";
+      if (parenthesised) {
+        kept = `${parenthesised[1]}${parenthesised[2]}`;
+        safe = `${kept} (${fileAndPosition(parenthesised[3])})`;
+      } else if (bare) {
+        kept = bare[1].trimEnd();
+        safe = `${bare[1]}${fileAndPosition(bare[2])}`;
+      } else if (mozilla) {
+        kept = mozilla[1];
+        safe = `${mozilla[1]}@${fileAndPosition(mozilla[2])}`;
+      } else {
+        safe = line;
+        kept = "";
+      }
+      return PATH_LEFT.test(safe) ? kept : safe;
+    })
+    .join("\n");
 }
 
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { details: null, copied: false };
+  state: ErrorBoundaryState = { details: null, copied: false, componentStack: null };
 
   static getDerivedStateFromError(error: unknown): Partial<ErrorBoundaryState> {
     return {
@@ -36,19 +79,19 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: unknown, info: ErrorInfo): void {
-    if (this.props.onError) {
-      this.props.onError(error, info);
-      return;
-    }
-    // eslint-disable-next-line no-console
-    console.error("[render] uncaught error:", error, info.componentStack);
+    if (info.componentStack) this.setState({ componentStack: info.componentStack });
+    this.props.onError?.(error, info);
   }
 
   /** Copies the generalized `APP_CRASHED` report (`formatProblemReport`), the same shape every other error surface produces, including the build stamp. */
   #copy = (): void => {
     const details = this.state.details;
     if (!details) return;
-    const problem = problemOf("APP_CRASHED", { detail: details });
+    const { componentStack } = this.state;
+    const detail = componentStack
+      ? `${details}\ncomponent stack:${withoutPaths(componentStack)}`
+      : details;
+    const problem = problemOf("APP_CRASHED", { detail });
     const report = formatProblemReport(problem, {
       build: buildStamp,
       userAgent: typeof navigator === "object" ? navigator.userAgent : "unknown",

@@ -15,6 +15,18 @@ function Boom({ message }: { message: string }): never {
   throw new Error(message);
 }
 
+function ReportPanel({ message }: { message: string }) {
+  return <Boom message={message} />;
+}
+
+function Shell({ message }: { message: string }) {
+  return (
+    <main>
+      <ReportPanel message={message} />
+    </main>
+  );
+}
+
 describe("ErrorBoundary", () => {
   it("renders its children untouched while nothing throws", () => {
     render(
@@ -93,6 +105,50 @@ describe("ErrorBoundary", () => {
     const report = writeText.mock.calls[0][0] as string;
     expect(report).toContain("code: APP_CRASHED");
     expect(report).toContain("build: dev");
+    await screen.findByText("Copied");
+
+    vi.unstubAllGlobals();
+  });
+
+  it("puts the component stack into the copied report, not onto the screen", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+
+    render(
+      <ErrorBoundary onError={() => {}}>
+        <Shell message="boom" />
+      </ErrorBoundary>,
+    );
+
+    fireEvent.click(screen.getByRole("button"));
+    const report = writeText.mock.calls[0][0] as string;
+    expect(report).toContain("ReportPanel");
+    expect(report).toContain("Shell");
+    expect(screen.queryByText(/ReportPanel/)).toBeNull();
+    await screen.findByText("Copied");
+
+    // The report is pasted into a public issue: no directories, no URLs.
+    expect(report).not.toContain(process.cwd());
+    expect(report).not.toContain("/src/");
+    expect(report).not.toContain("://");
+    expect(report).toMatch(/at ReportPanel \(ErrorBoundary\.test\.tsx:\d+:\d+\)/);
+
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the error name and message in the report and on screen exactly as before", async () => {
+    const writeText = vi.fn(async (_text: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+
+    render(
+      <ErrorBoundary onError={() => {}}>
+        <Shell message="boom" />
+      </ErrorBoundary>,
+    );
+
+    expect(screen.getByText("Error: boom")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button"));
+    expect(writeText.mock.calls[0][0] as string).toContain("Error: boom");
     await screen.findByText("Copied");
 
     vi.unstubAllGlobals();
