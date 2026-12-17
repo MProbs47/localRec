@@ -135,13 +135,12 @@ interface PhaseProgress {
   begin: (phase: ImportPhase) => void;
 }
 
-// One progress channel, two phases with unrelated units — so each phase gets
-// its own sweep, and within a sweep only genuine forward movement is
-// reported. Without the filter the end of a range would report 1 twice (once
-// from the engine finishing, once from the loop closing the range) and a
-// backwards-seeking demuxer would rewind the bar, both of which read as a
-// fault rather than as progress.
-///
+/**
+ * One progress channel, two phases with unrelated units — so each phase gets its own sweep, and
+ * within a sweep only genuine forward movement is reported. Without the filter a range end would
+ * report 1 twice (engine finishing, loop closing the range) and a backwards-seeking demuxer would
+ * rewind the bar, both of which read as a fault rather than as progress.
+ */
 function createPhaseProgress(deps: PostHocRunDeps): PhaseProgress {
   let lastReported = -1;
   const report = (fraction: number): void => {
@@ -158,32 +157,33 @@ function createPhaseProgress(deps: PostHocRunDeps): PhaseProgress {
   return { report, begin };
 }
 
-interface SpeakerPass {
+interface SpeakerHalf {
   consumer: RangeDiarizationConsumer | undefined;
   error: unknown;
 }
 
-// SD-3: the speaker half is an ENRICHMENT of a transcript, so its failure must cost the speakers
-// and nothing else — the transcription half stays fatal, because without it there is no output
-// at all. Once it has failed the consumer is switched OFF for the rest of the run, not retried
-// per range: a worker whose ORT session died answers every later range the same way.
+/**
+ * SD-3: the speaker half is an ENRICHMENT, so its failure costs the speakers and nothing else (the
+ * transcription half stays fatal). Once failed, the consumer is switched OFF for the rest of the
+ * run, not retried per range: a worker whose ORT session died answers every range the same way.
+ */
 async function guardSpeakers(
-  pass: SpeakerPass,
+  speakers: SpeakerHalf,
   step: (consumer: RangeDiarizationConsumer) => Promise<void>,
 ): Promise<void> {
-  if (!pass.consumer) return;
+  if (!speakers.consumer) return;
   try {
-    await step(pass.consumer);
+    await step(speakers.consumer);
   } catch (error) {
-    pass.error = error;
-    pass.consumer = undefined;
+    speakers.error = error;
+    speakers.consumer = undefined;
   }
 }
 
 /** Cluster once, after the last range (KTD6). */
-async function finishSpeakers(pass: SpeakerPass): Promise<SpeakerTimeline | null> {
+async function finishSpeakers(speakers: SpeakerHalf): Promise<SpeakerTimeline | null> {
   let timeline: SpeakerTimeline | null = null;
-  await guardSpeakers(pass, async (consumer) => {
+  await guardSpeakers(speakers, async (consumer) => {
     timeline = await consumer.finish();
   });
   return timeline;
@@ -198,21 +198,20 @@ interface RangeTally {
 interface RangeLoop {
   deps: PostHocRunDeps;
   transcriber: RangeTranscriber | null;
-  pass: SpeakerPass;
+  speakers: SpeakerHalf;
   tally: RangeTally;
   progress: PhaseProgress;
   rangeCount: number;
 }
 
-// A range that could not be READ leaves a marker in the transcript
-// itself, on the same path as any other segment — so it reaches `.txt`,
-// `.srt`, the `SessionStore` and the screen at once. A status line alone
-// would not do: it is dismissible, and it is gone by the time someone
-// reads the exported file and wonders why an hour is missing.
-///
-async function writeGap(range: PcmRange, details: string | undefined, loop: RangeLoop) {
+/**
+ * A range that could not be READ leaves a marker in the transcript itself, on the same path as any
+ * other segment, so it reaches `.txt`, `.srt`, the `SessionStore` and the screen at once. A
+ * dismissible status line alone would be gone by the time someone wonders why an hour is missing.
+ */
+async function writeGap(range: PcmRange, loop: RangeLoop): Promise<void> {
   const { deps, tally } = loop;
-  if (tally.failedRanges === 0) tally.firstFailureDetails = details;
+  if (tally.failedRanges === 0) tally.firstFailureDetails = range.error?.details;
   tally.failedRanges++;
   const marker: FinalSegment = {
     text: t("transcript.rangeGap"),
@@ -229,8 +228,8 @@ async function writeGap(range: PcmRange, details: string | undefined, loop: Rang
 }
 
 async function processRange(range: PcmRange, loop: RangeLoop): Promise<void> {
-  const { transcriber, pass, progress, rangeCount } = loop;
-  if (range.error) await writeGap(range, range.error.details, loop);
+  const { transcriber, speakers, progress, rangeCount } = loop;
+  if (range.error) await writeGap(range, loop);
 
   // A range that decoded to nothing is counted, because "how much of this
   // recording decoded to nothing" is the one question a suspiciously short
@@ -242,7 +241,7 @@ async function processRange(range: PcmRange, loop: RangeLoop): Promise<void> {
   // takes ownership of it (see this file's header). Only needed when BOTH
   // consumers want this range — alone, each can have the original.
   let forDiarization: Float32Array | null = null;
-  if (pass.consumer && !empty) forDiarization = transcriber ? range.pcm.slice() : range.pcm;
+  if (speakers.consumer && !empty) forDiarization = transcriber ? range.pcm.slice() : range.pcm;
 
   // The transcriber still SEES an empty range even though there is nothing
   // to transcribe: it has to drop its overlap tail, or the next range's
@@ -259,13 +258,13 @@ async function processRange(range: PcmRange, loop: RangeLoop): Promise<void> {
   // result that cannot exist.
   if (forDiarization) {
     const pcm = forDiarization;
-    await guardSpeakers(pass, (consumer) => consumer.segmentAndEmbedRange(pcm, range.startMs));
+    await guardSpeakers(speakers, (consumer) => consumer.segmentAndEmbedRange(pcm, range.startMs));
   }
   progress.report((range.index + 1) / rangeCount);
 }
 
 async function walkRanges(source: PcmRangeSource, loop: RangeLoop): Promise<void> {
-  const { transcriber, pass } = loop;
+  const { transcriber, speakers } = loop;
   for await (const range of source.ranges()) {
     await processRange(range, loop);
 
@@ -275,8 +274,8 @@ async function walkRanges(source: PcmRangeSource, loop: RangeLoop): Promise<void
     // Without this, `for await` would keep pulling and decoding every
     // remaining range for a result nobody reads — indistinguishable from
     // "still working" (R20's watchdog concern). `break` still runs the
-    // async generator's `return()`, so `source`'s teardown below is fine.
-    if (!transcriber && !pass.consumer) break;
+    // async generator's `return()`, so `postHocRun`'s `finally` still tears `source` down.
+    if (!transcriber && !speakers.consumer) break;
   }
 
   // The last range may have withheld a segment reaching its buffer's own
@@ -304,8 +303,8 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
     progress.begin("transcribing");
     await deps.transcription?.coordinator.start(() => null);
 
-    const pass: SpeakerPass = { consumer: deps.diarization, error: undefined };
-    await guardSpeakers(pass, (consumer) => consumer.begin());
+    const speakers: SpeakerHalf = { consumer: deps.diarization, error: undefined };
+    await guardSpeakers(speakers, (consumer) => consumer.begin());
 
     const transcriber = deps.transcription
       ? createRangeTranscriber({
@@ -318,16 +317,16 @@ export async function postHocRun(blob: Blob, deps: PostHocRunDeps): Promise<Post
 
     const rangeCount = source.rangeCount;
     const tally: RangeTally = { emptyRanges: 0, failedRanges: 0, firstFailureDetails: undefined };
-    const loop: RangeLoop = { deps, transcriber, pass, tally, progress, rangeCount };
+    const loop: RangeLoop = { deps, transcriber, speakers, tally, progress, rangeCount };
     deps.onRangeCount?.(rangeCount);
     await walkRanges(source, loop);
 
-    const timeline = await finishSpeakers(pass);
+    const timeline = await finishSpeakers(speakers);
     const { emptyRanges, failedRanges, firstFailureDetails } = tally;
     return {
       rangeCount,
       timeline,
-      diarizationError: pass.error,
+      diarizationError: speakers.error,
       emptyRanges,
       failedRanges,
       ...(firstFailureDetails !== undefined ? { firstFailureDetails } : {}),
