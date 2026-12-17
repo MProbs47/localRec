@@ -50,21 +50,21 @@ export interface ModelCacheStorageLike {
 
 export type ModelFetchLike = (url: string) => Promise<ModelResponseLike>;
 
+type Warn = (message: string, error: unknown) => void;
+
 export interface OrtModelCacheDeps {
   /** Defaults to `globalThis.caches` (absent in Node/Vitest → plain fetch, no caching). */
   caches?: ModelCacheStorageLike;
   /** Defaults to `globalThis.fetch`. */
   fetchImpl?: ModelFetchLike;
   /** Defaults to `console.warn` — where a refused `put` is reported. */
-  warn?: (message: string, error: unknown) => void;
+  warn?: Warn;
 }
 
 interface GlobalWithCaches {
   caches?: ModelCacheStorageLike;
   fetch?: ModelFetchLike;
 }
-
-type Warn = (message: string, error: unknown) => void;
 
 /**
  * `open` can reject (private mode with storage disabled, a locked profile) —
@@ -94,7 +94,7 @@ async function readCached(
     const hit = await cache.match(url);
     if (hit) return await hit.arrayBuffer();
   } catch (error) {
-    // A corrupt/unreadable entry must not strand the load — re-download below.
+    // A corrupt/unreadable entry must not strand the load — the caller re-downloads.
     warn(`[ortModelCache] cached entry unreadable, re-downloading ${url}:`, error);
   }
   return undefined;
