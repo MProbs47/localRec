@@ -60,12 +60,10 @@ export function reportPassGaps(
   }
 }
 
-/** The controller's public state — deliberately narrow: `mode` lives elsewhere (owned by `App`). */
 export interface SessionSnapshot {
   readonly busy: boolean;
-  /** Where the run is. `'finished'` covers both a stopped recording and a finished import; `'failed'` is only an unreadable import. */
+  /** `'finished'` covers a stopped recording and a finished import; `'failed'` is only an unreadable import. */
   readonly phase: "idle" | "recording" | "processing" | "finished" | "failed";
-  /** True while `stop()` is still draining/closing the writers. */
   readonly finalizing: boolean;
   readonly processing: {
     /** Which import step is running. No progress fraction: Whisper reports only 0→1, so a percentage bar would sit at 0% and read as hung. */
@@ -79,7 +77,7 @@ export interface SessionSnapshot {
   readonly annotation: AnnotationState;
 }
 
-/** What a `start()` attempt did. `'start-failed'` is a named override: in meeting mode `'capture-failed'` already means system-audio capture failed. */
+/** `'start-failed'` is a named override: in meeting mode `'capture-failed'` already means system-audio capture failed. */
 export type StartOutcome =
   | "started"
   | "rejected"
@@ -108,13 +106,11 @@ export class SessionController {
   readonly #listeners = new Set<Listener>();
   #snapshot: SessionSnapshot = INITIAL_SNAPSHOT;
   #transitioning = false;
-  /** The output folder chosen via `chooseOutputTarget()` this session — reused so a recording start doesn't re-prompt the picker when a choice already exists. */
+  /** Reused so a recording start doesn't re-prompt the picker. */
   #outputSink: FileSink | null = null;
-  /** Which shape the current run is, captured at `start()`. Private: `stop()` is its only reader, to choose the live drain vs. the meeting's post-hoc pass. */
   #mode: "record" | "meeting" = "record";
-  /** The transcription language for this run, captured at `start()` and at `importAudio()`. `undefined` only before either has ever run. */
   #language: TranscriptionLanguage | undefined;
-  /** The token of the run that is current right now. Every entry point mints a new one in `#beginSession()`, invalidating every earlier one. */
+  /** Every entry point mints a new one in `#beginSession()`, invalidating every earlier one. */
   #runToken: RunToken = "run-0";
   #runSequence = 0;
   readonly #speakers: SpeakerStage;
@@ -126,11 +122,8 @@ export class SessionController {
       createSink: async () => this.#outputSink ?? this.#createAndRecordSink(),
       sessionStore: deps.sessionStore,
       wakeLock: deps.wakeLock,
-      // A recording that is no longer being written says so while it happens.
       onPersistenceFailure: ({ what }) => {
-        // Degraded severity keeps this from being pushed off the line by a
-        // lesser problem. No `detail`: persistence errors may carry
-        // filesystem paths, and the report is built for public pasting.
+        // No `detail`: persistence errors may carry filesystem paths, and the report is built for public pasting.
         deps.onProblem(
           problemOf(what === "audio" ? "AUDIO_WRITE_FAILED" : "TRANSCRIPT_WRITE_FAILED"),
         );
@@ -157,7 +150,6 @@ export class SessionController {
     });
   }
 
-  /** `useSyncExternalStore`'s `subscribe` — same shape as `TranscriptStore`/`Engine`. */
   subscribe = (listener: Listener): (() => void) => {
     this.#listeners.add(listener);
     return () => {
@@ -165,10 +157,8 @@ export class SessionController {
     };
   };
 
-  /** `useSyncExternalStore`'s `getSnapshot` — same object reference until the next change, a new one after. */
   getSnapshot = (): SessionSnapshot => this.#snapshot;
 
-  /** Stable bound field, like `LiveCapture#getLevel` — `<VuMeter getLevel={controller.getLevel} />` never needs a fresh closure per render. */
   getLevel = (): number => this.#capture.getLevel();
 
   #publish(patch: Partial<SessionSnapshot>): void {
@@ -176,7 +166,7 @@ export class SessionController {
     for (const listener of this.#listeners) listener();
   }
 
-  /** Begins a run: a new token, an empty speaker stage, no stale skip notice — synchronous, so a pass of the previous session is stale from the first instant of the new one. */
+  /** Synchronous, so a pass of the previous session is stale from the first instant of the new one. */
   #beginSession(): RunToken {
     this.#runSequence += 1;
     this.#runToken = `run-${this.#runSequence}`;
@@ -185,18 +175,14 @@ export class SessionController {
   }
 
   /**
-   * Wires Engine's raw `final` segment stream to the live display and to
-   * persistence/export. Deliberately no `engine.dispose()` in the cleanup:
-   * `App` owns Engine as a render-time singleton, and `attach()`'s cleanup
-   * runs on every `<StrictMode>` remount in dev — disposing there would
-   * terminate the worker while the remount kept the same, now-dead Engine,
-   * hanging the next start at 0%.
+   * No `engine.dispose()` in the cleanup: `App` owns Engine as a singleton and `<StrictMode>` remounts
+   * the dev cleanup; disposing would kill the worker the remount keeps, hanging the next start at 0%.
    */
   attach(): () => void {
     const unsubscribe = this.#deps.engine.onSegment((message) => {
       const segment = { text: message.text, startMs: message.startMs, endMs: message.endMs };
-      this.#deps.transcriptStore.append(segment); // live display
-      // Mirror into persistence/export; fire-and-forget, failures reported via `onPersistenceFailure`.
+      this.#deps.transcriptStore.append(segment);
+      // Fire-and-forget: failures are reported via `onPersistenceFailure`.
       void this.#coordinator.handleFinal(segment).catch(() => {});
     });
 
@@ -222,20 +208,20 @@ export class SessionController {
     }
   }
 
-  /** The "choose a folder" intent. Runs outside the guard section, deliberately: holding a re-entrancy guard across a file picker (unbounded user deliberation) is the build shape this pass exists to remove. */
+  /** Outside `#runExclusive` on purpose: a re-entrancy guard must not be held across a file picker (unbounded user deliberation). */
   async chooseOutputTarget(): Promise<{ chosen: boolean }> {
     let sink: FileSink;
     try {
       sink = await this.#createSink();
     } catch {
-      return { chosen: false }; // picker cancelled → snapshot stays untouched
+      return { chosen: false };
     }
     this.#outputSink = sink;
     this.#recordOutput(sink);
     return { chosen: true };
   }
 
-  /** Adopts the output target from the sink the COORDINATOR actually retains, not the one this controller may have created up front — once a session has started, the coordinator's sink is authoritative. */
+  /** The COORDINATOR's retained sink is authoritative once a session has started. */
   #adoptCoordinatorOutput(): void {
     this.#publish({
       output: {
@@ -246,7 +232,6 @@ export class SessionController {
     });
   }
 
-  /** The microphone permission probe, run right after the folder picker closes. The stream is released immediately — only the permission mattered. Touches the output target not at all. */
   async probeMicrophone(): Promise<"granted" | "denied"> {
     try {
       const mic = await this.#getUserMedia();
@@ -282,25 +267,20 @@ export class SessionController {
     return (this.#deps.openSource ?? ((b, h) => openProductionRangeSource(b, h)))(blob, hooks);
   }
 
-  /** The "a sink was created here" path — `RecordingCoordinator`'s `createSink` dep falls through to this when no sink was chosen up front. Deliberately does not assign `#outputSink`. */
+  /** Deliberately does not assign `#outputSink`. */
   async #createAndRecordSink(): Promise<FileSink> {
     const sink = await this.#createSink();
     this.#recordOutput(sink);
     return sink;
   }
 
-  /** Fallback-ness is recorded here, at sink creation, not guessed later — the sink itself is the only source of truth for how it degraded. */
   #recordOutput(sink: FileSink): void {
     this.#publish({
       output: { chosen: true, name: sink.name ?? null, isFallback: sink.kind === "fallback" },
     });
   }
 
-  // The end-of-session download affordance for a session whose sink never
-  // had real folder access. Reads the SAME sink instance the post-hoc
-  // `-sprecher.*` files are written through, so re-collecting after
-  // annotation finishes picks those up too — deliberately not cached.
-  // A bound arrow field, like `getLevel`, so its identity is stable per render.
+  // Reads the SAME sink the post-hoc `-sprecher.*` files go through; deliberately not cached.
   collectDownloads = async (): Promise<Map<string, Blob>> => {
     const sink = this.#coordinator.sink;
     if (!sink) return new Map();
@@ -310,22 +290,19 @@ export class SessionController {
     return new Map();
   };
 
-  /** The "recognise the speakers" intent — see `SpeakerStage.annotate`. */
   annotate(): Promise<void> {
     return this.#speakers.annotate();
   }
 
-  /** Per session; a new run resets it with the rest of the speaker stage. */
   setSpeakerCount(count: number | null): void {
     this.#speakers.setSpeakerCount(count);
   }
 
-  /** SD-2: a rename made in `SpeakerView` — see `SpeakerStage.renameSpeaker`. */
   renameSpeaker(speaker: number, name: string): void {
     this.#speakers.renameSpeaker(speaker, name);
   }
 
-  /** Adopts a crash-recovered transcript onto the "stopped" screen. `App` owns the recovery scan; no `#beginSession()`, which would erase the very segments being landed. */
+  /** No `#beginSession()`: it would erase the very segments being landed. */
   adoptRecoveredTranscript(segments: readonly FinalSegment[]): void {
     for (const segment of segments) {
       this.#deps.transcriptStore.append(segment);
@@ -333,12 +310,7 @@ export class SessionController {
     this.#publish({ phase: "finished" });
   }
 
-  /**
-   * The "begin a run" intent, for both recording shapes. Every
-   * non-`'started'` outcome leaves the phase at `'idle'`. The guard section
-   * is synchronous and ordered: startability first, phase precondition
-   * second, no collaborator touched when either refuses.
-   */
+  /** Guard section is synchronous and ordered: startability, then phase precondition; no collaborator is touched when either refuses. */
   async start(options: {
     mode: "record" | "meeting";
     language: TranscriptionLanguage;
@@ -350,9 +322,9 @@ export class SessionController {
 
       this.#mode = options.mode;
       this.#language = options.language;
-      this.#publish({ phase: "idle" }); // before anything can fail, so a failed exit never leaves a stale 'finished'
+      this.#publish({ phase: "idle" }); // before anything can fail: no stale 'finished'
 
-      this.#deps.transcriptStore.reset(); // fresh transcript + run token, invalidating an in-flight prior-session pass
+      this.#deps.transcriptStore.reset();
       this.#beginSession();
 
       const ports = this.#startPorts();
@@ -376,53 +348,44 @@ export class SessionController {
     };
   }
 
-  /** The "end this run" intent — a no-op unless a recording is actually running (see `#runExclusive`'s comment on the phase precondition). */
   async stop(): Promise<void> {
     return this.#runExclusive(async () => {
       if (this.#snapshot.phase !== "recording") return;
-      const token = this.#runToken; // the run being ended — what its parked audio belongs to
+      const token = this.#runToken;
       const wasMeeting = this.#mode === "meeting";
       this.#capture.stop();
 
       if (wasMeeting) {
-        // Record-only meeting: nothing transcribed live. Close the `.webm`
-        // session, then transcribe it — but not the slow diarization (the
-        // audience has left; "Sprecher erkennen" ("identify speakers") runs it on demand).
+        // Record-only: transcribe after closing the `.webm`, but not the slow diarization (on demand).
         await this.#coordinator.stop();
         const audio = await this.#readRecordedAudio();
         if (audio) {
           // Not awaited: the synchronous `phase: 'processing'` inside makes a second meeting stop a no-op.
           void this.#runImport(audio, false);
         } else {
-          this.#publish({ phase: "finished" }); // no recorder, or the file could not be read — nothing to process
+          this.#publish({ phase: "finished" });
         }
         return;
       }
 
-      this.#publish({ phase: "finished", finalizing: true }); // "wird gespeichert …" ("saving …") until the writers are closed
+      this.#publish({ phase: "finished", finalizing: true });
       // Order matters, do NOT parallelize: `stopLive()` resolves only after the trailing segment reaches
       // `coordinator.handleFinal`; only then may the coordinator drain and close the writers.
       try {
         await this.#deps.engine.stopLive();
         await this.#coordinator.stop();
       } finally {
-        this.#publish({ finalizing: false }); // files flushed + closed → "fertig, Fenster kann geschlossen werden" ("done, the window can be closed")
+        this.#publish({ finalizing: false });
       }
 
-      const audio = await this.#readRecordedAudio(); // park for the on-demand button instead of auto-running diarization
+      const audio = await this.#readRecordedAudio();
       if (audio) {
         this.#speakers.settleAnnotation(audio, null, token);
       }
     }, undefined);
   }
 
-  /**
-   * The recorded audio — read back from the `.webm` the coordinator just
-   * wrote. Reads a CLOSED file, so calling before `stop()` has resolved
-   * cannot silently drop the trailing chunk; it fails instead. A `.webm`
-   * that cannot be read back is a stop condition, not a fallback. `null`
-   * means no recorder ever ran.
-   */
+  /** Reads a CLOSED file: before `stop()` resolved it fails instead of silently dropping the trailing chunk. Unreadable is a stop condition, not a fallback; `null` = no recorder ran. */
   async #readRecordedAudio(): Promise<Blob | null> {
     try {
       return (await this.#coordinator.readRecordedAudio()) ?? null;
@@ -432,12 +395,7 @@ export class SessionController {
     }
   }
 
-  /**
-   * The "transcribe this file" intent. Auto-annotates: the user picked the
-   * file and is sitting there, unlike the meeting path. Same exclusivity/
-   * phase discipline as `start()`/`stop()`: refuses silently outside
-   * `'idle'`/`'finished'`.
-   */
+  /** Auto-annotates: the user is sitting there, unlike the meeting path. Refuses silently outside `'idle'`/`'finished'`. */
   importAudio(blob: Blob, language: TranscriptionLanguage): Promise<void> {
     return this.#runExclusive(async () => {
       if (this.#snapshot.phase !== "idle" && this.#snapshot.phase !== "finished") return;
@@ -446,24 +404,17 @@ export class SessionController {
     }, undefined);
   }
 
-  /**
-   * The shared post-hoc pipeline: read the file a range at a time,
-   * transcribe each range, and, for an import, segment+embed the same
-   * range in the same pass. Used by both the file-import path and the
-   * record-only meeting path. Never rejects: every failure ends in
-   * `'failed'`; the meeting stop relies on that and does not await this.
-   */
+  /** Shared by import and the meeting stop. Never rejects: every failure ends in `'failed'`; the meeting stop does not await it. */
   #runImport(blob: Blob, autoAnnotate: boolean): Promise<void> {
     this.#deps.transcriptStore.reset();
     const token = this.#beginSession();
-    this.#publish({ phase: "processing", processing: { phase: "decoding" } }); // synchronous, before the first `await`
+    this.#publish({ phase: "processing", processing: { phase: "decoding" } });
 
-    const diarization = this.#speakers.beginAnnotation(autoAnnotate, token); // rides along so the file is read once
+    const diarization = this.#speakers.beginAnnotation(autoAnnotate, token);
 
     return this.#runPass(blob, {
       openSource: (source, hooks) => this.#openSource(source, hooks),
       transcription: {
-        // `engine.transcribeFile` hides the transfer + progress-proxy.
         transcribeFile: (pcm, opts) =>
           this.#deps.engine.transcribeFile(pcm, opts?.onProgress, this.#language),
         coordinator: this.#coordinator,
@@ -475,17 +426,14 @@ export class SessionController {
       diarization,
     })
       .then((pass) => {
-        this.#adoptCoordinatorOutput(); // the import's own output too, whatever the coordinator ended up holding
+        this.#adoptCoordinatorOutput();
         this.#publish({ phase: "finished" });
         this.#speakers.settleAnnotation(blob, pass, token); // inside the chain: a speaker-stage throw lands in the `catch` below
       })
       .catch((error: unknown) => {
-        this.#speakers.clearAnnotation(token); // the run is over, so the speaker step is over too
-        // A single failing range is contained in the range loop; what reaches here is a file that could not be opened.
+        this.#speakers.clearAnnotation(token);
         if (error instanceof AudioDecodeError) {
-          // The screen names WHICH failure it was; `error.details` is already the preformatted diagnostics string.
-          // `AUDIO_RANGE_READ_FAILED` cannot reach here structurally, but TypeScript can't prove that, so this
-          // narrows defensively and still falls back to a visible, coded `IMPORT_FAILED` rather than a blank screen.
+          // `AUDIO_RANGE_READ_FAILED` cannot reach here structurally; narrowed defensively to a coded `IMPORT_FAILED`, not a blank screen.
           if (error.code !== "AUDIO_RANGE_READ_FAILED") {
             this.#deps.onProblem(problemOf(error.code, { detail: error.details ?? error.message }));
           } else {

@@ -1,63 +1,23 @@
 /**
- * The pseudo-live block driver: the headless core that turns a rolling
- * stream of live-mic PCM into finalized text blocks, using the same
- * `WhisperEngine.transcribe()` the import driver uses on a whole file.
- * "Pseudo-live" because Whisper has no cross-window attention — it can only
- * transcribe a finished batch — so this driver accumulates audio into a
- * rolling buffer and periodically transcribes the not-yet-committed tail,
- * emitting each result as one already-finished block.
- *
- * Each tick's window OVERLAPS the previous one by `overlapMs`, so content
- * near a window's cut-off gets a second, better-contexted chance; the
- * overlap/dedup handling lives in `rangeWindowing.ts` (`offsetSegments`,
- * `commitSegments`, re-exported here), shared with the ranged post-hoc
- * path's identical problem at range seams.
- *
- * Reality boundary: everything here is pure logic + injected fakes (timers,
- * `transcribe`, `emitBlock`) — no GPU/model/worker access in this
- * environment. Real live-feel (RTF, latency-to-first-block, WebGPU backlog
- * behavior) is a manual milestone, not this unit.
+ * Pseudo-live: Whisper only transcribes finished batches, so mic PCM accumulates in a rolling buffer and
+ * the not-yet-committed tail is transcribed per tick. Overlap/dedup is in `rangeWindowing.ts` (ADR-0009).
+ * Pure logic with injected fakes; real live-feel (RTF, latency, WebGPU backlog) is a manual milestone.
  */
 import type { TranscribeOptions, TranscriptSegment } from "../worker/model/transcriptionEngine";
 import { commitSegments, offsetSegments } from "./rangeWindowing";
 import type { FinalSegment } from "./recordingCoordinator";
 
-/** 16 kHz mono PCM everywhere (CLAUDE.md) — the fixed sample rate assumed by every ms<->sample conversion below. */
 export const DEFAULT_SAMPLE_RATE = 16_000;
-/** Minimum accumulated audio (ms) before a tick transcribes — "~10-15 s" per plan U4, picked mid-range. */
 const DEFAULT_WINDOW_MS = 12_000;
-/** Lead-in context (ms) kept after committing, so the NEXT window still has enough trailing audio to correctly transcribe words right at the previous cut. */
 export const DEFAULT_OVERLAP_MS = 2_000;
-/** Scheduler cadence (ms) — how often the driver even CHECKS whether a window's worth of audio has accumulated. Deliberately much shorter than `windowMs` so a tick fires close to the moment enough audio is ready, not up to a whole extra `windowMs` late. */
+/** Much shorter than `windowMs` so a tick fires close to the moment enough audio is ready. */
 const DEFAULT_TICK_INTERVAL_MS = 1_000;
 
-/**
- * Moved to `rangeWindowing.ts` and re-exported here: this driver is still a
- * consumer, and the ranged post-hoc path is now the second one (KTD7).
- */
 export { commitSegments, offsetSegments } from "./rangeWindowing";
 
 /**
- * Drops leading samples of `pcm` older than `keepFromMs`, returning the
- * retained tail plus its updated (global) start time. `keepFromMs` is
- * converted to a sample count via `sampleRate`, floored, and clamped to
- * `[0, pcm.length]` so an out-of-range `keepFromMs` (before the buffer's own
- * start, or past its end) can never index out of bounds.
- *
- * If `keepFromMs <= bufferStartMs` there is nothing older than the buffer
- * itself to drop — returns `pcm`/`bufferStartMs` UNCHANGED (no allocation).
- * Otherwise returns `pcm.slice(samplesToDrop)` — a genuine copy with its own
- * backing buffer, not a `subarray()` view: this driver keeps accumulating
- * into `#pendingPcm` by allocating fresh arrays (see `LiveBlockDriver`
- * below), and a shared-buffer view would be fragile against that pattern
- * (this buffer is read from repeatedly across many ticks, so a one-way
- * transfer discipline does not apply).
- *
- * `bufferStartMs` becomes `keepFromMs` — sub-sample floor rounding (at most
- * one sample, well under a millisecond at 16 kHz) is not worth tracking
- * separately from the requested boundary.
- *
- * Pure — no side effects.
+ * `pcm.slice`, a genuine copy, not a `subarray()` view: this buffer is read across many ticks and
+ * grows by allocating fresh arrays. `keepFromMs` is clamped to `[0, pcm.length]`; sub-sample rounding is not tracked.
  */
 export function pruneBuffer(
   pcm: Float32Array,
@@ -79,50 +39,21 @@ export function pruneBuffer(
 }
 
 export interface LiveBlockDriverDeps {
-  /** Production: a loaded `WhisperEngine.transcribe` bound with `{ language: 'de', task: 'transcribe' }` (KTD-W3 — same call the import driver uses, just on a smaller window). */
   transcribe: (pcm: Float32Array, opts?: TranscribeOptions) => Promise<TranscriptSegment[]>;
-  /** Production: posts a `final` `TranscriptMessage` from the worker. Called once per newly-committed block, in order. */
   emitBlock: (block: FinalSegment) => void;
-  /** 16 kHz mono (CLAUDE.md) unless a test needs otherwise. */
   sampleRate?: number;
-  /** See `DEFAULT_WINDOW_MS`. */
   windowMs?: number;
-  /** See `DEFAULT_OVERLAP_MS`. */
   overlapMs?: number;
-  /** See `DEFAULT_TICK_INTERVAL_MS`. */
   tickIntervalMs?: number;
-  /** Injectable timer (tests) — same `setIntervalImpl`/`clearIntervalImpl` pattern as `recordingCoordinator.ts`. Defaults to the real (worker-global, no `window.` — this class runs inside the transcription worker per U5) `setInterval`. */
   setIntervalImpl?: (fn: () => void, ms: number) => number;
   clearIntervalImpl?: (id: number) => void;
-  /**
-   * Hard cap on retained PCM, in ms. When `#pendingPcm` exceeds it,
-   * the oldest samples are dropped (a recorded gap) so the buffer stays bounded
-   * under sustained RTF > 1 or long silence — the two cases where NOTHING
-   * commits, so the ordinary overlap-prune never advances and the buffer would
-   * otherwise grow without bound (runaway latency + memory). Defaults to
-   * `windowMs * 3`: generous enough that normal RTF < 1 operation (peak ≈ one
-   * window + a transcribe's worth of incoming audio) never drops a sample,
-   * small enough to bound the death spiral.
-   */
+  /** Hard cap on retained PCM (default `windowMs * 3`); see ADR-0009 for why overload drops audio instead of growing. */
   maxBufferMs?: number;
-  /**
-   * Error hook: called with the error when a `transcribe()` cycle throws, instead
-   * of letting the rejection escape as an unhandled worker error that silently
-   * kills the rest of the session. The driver skips that cycle and keeps
-   * ticking; the next tick retries with a fresh transcribe.
-   */
+  /** A throwing `transcribe()` cycle is reported here and skipped, never an unhandled worker rejection; the next tick retries. */
   onError?: (error: unknown) => void;
 }
 
-/**
- * Rolling-window live driver (KTD-W2). Accumulates mic PCM via `pushAudio`,
- * ticks on a timer, and once enough NEW audio has piled up, transcribes the
- * pending buffer, dedups its overlap against the previous commit boundary,
- * emits any newly-committed blocks, and prunes the buffer down to the
- * overlap lead-in. See this file's header comment for the overlap/dedup
- * rationale and `#tick`'s doc comment for the no-audio-loss guarantee under
- * backpressure.
- */
+/** Rolling-window live driver (KTD-W2); `#tick` documents the no-audio-loss guarantee. */
 export class LiveBlockDriver {
   readonly #deps: LiveBlockDriverDeps;
   readonly #sampleRate: number;
@@ -133,18 +64,12 @@ export class LiveBlockDriver {
   readonly #setInterval: (fn: () => void, ms: number) => number;
   readonly #clearInterval: (id: number) => void;
 
-  /** Growing (grow-and-copy — simple and clear, per plan; the buffer is bounded by `overlapMs` + at most one window's worth of audio) accumulator of not-yet-fully-committed PCM. */
   #pendingPcm: Float32Array = new Float32Array(0);
-  /** Global ms timestamp of `#pendingPcm[0]`. */
   #pendingStartMs = 0;
-  /** Monotonic boundary: content at/after this global ms has already been emitted as a block. */
   #committedUntilMs = 0;
-  /** True for the duration of one `transcribe()` call + its bookkeeping — the natural-backpressure gate (`#tick` below). */
   #transcribing = false;
-  /** The currently in-flight tick's work, if any — `stop()` awaits this before running its own final flush tick. */
   #inFlightTick: Promise<void> | null = null;
   #intervalId: number | null = null;
-  /** True before the first `start()` and after `stop()` resolves — `pushAudio` no-ops while true. */
   #stopped = true;
 
   constructor(deps: LiveBlockDriverDeps) {
@@ -154,19 +79,12 @@ export class LiveBlockDriver {
     this.#overlapMs = deps.overlapMs ?? DEFAULT_OVERLAP_MS;
     this.#tickIntervalMs = deps.tickIntervalMs ?? DEFAULT_TICK_INTERVAL_MS;
     this.#maxBufferMs = deps.maxBufferMs ?? this.#windowMs * 3;
-    // `self.*`, not `window.*` (unlike `recordingCoordinator.ts`, which runs
-    // on the main thread) — this driver runs inside the transcription worker
-    // (U5), and `self` resolves to the same DOM-lib `number`-returning
-    // `setInterval`/`clearInterval` overload in both a worker and a window
-    // (unlike the bare global `setInterval`, whose return type flips to
-    // `NodeJS.Timeout` as soon as `@types/node` is on the program — exactly
-    // what `tsconfig.test.json`'s `"types": ["node"]` pulls in for this
-    // very test file).
+    // `self.*`, not `window.*`: this runs in the worker, and bare `setInterval` flips to
+    // `NodeJS.Timeout` once `@types/node` is on the program (tsconfig.test.json).
     this.#setInterval = deps.setIntervalImpl ?? ((fn, ms) => self.setInterval(fn, ms));
     this.#clearInterval = deps.clearIntervalImpl ?? ((id) => self.clearInterval(id));
   }
 
-  /** Resets all state (a fresh recording) and starts the tick scheduler. */
   start(): void {
     this.#pendingPcm = new Float32Array(0);
     this.#pendingStartMs = 0;
@@ -174,37 +92,21 @@ export class LiveBlockDriver {
     this.#transcribing = false;
     this.#inFlightTick = null;
     this.#stopped = false;
-    // Not wrapped in `void`: returning `#tick()`'s promise from this callback
-    // is harmless for a real `setInterval` (the return value is ignored) and
-    // lets a test's fake `setIntervalImpl` capture + `await` the SAME
-    // callback deterministically instead of racing its microtasks.
+    // Not `void`-wrapped: lets a test's fake `setIntervalImpl` await the SAME callback deterministically.
     this.#intervalId = this.#setInterval(() => this.#tick(), this.#tickIntervalMs);
   }
 
-  /** Appends one chunk of incoming mic PCM to the pending buffer. No-op for an empty chunk or once stopped. */
   pushAudio(chunk: Float32Array): void {
     if (this.#stopped || chunk.length === 0) return;
     const merged = new Float32Array(this.#pendingPcm.length + chunk.length);
     merged.set(this.#pendingPcm, 0);
     merged.set(chunk, this.#pendingPcm.length);
     this.#pendingPcm = merged;
-    // Bound the buffer here, at the growth point — under RTF > 1 pushAudio
-    // keeps appending while a tick's transcribe is in flight (pile-skip), and
-    // nothing commits to prune. Reassigning `#pendingPcm` never mutates the
-    // in-flight tick's `window` snapshot, so this is safe mid-transcribe.
+    // Bounded at the growth point: under RTF > 1 nothing commits to prune. Reassigning never mutates an in-flight `window` snapshot.
     this.#capPendingBuffer();
   }
 
-  /**
-   * Drops the oldest pending samples so the buffer never exceeds
-   * `#maxBufferMs`. A no-op below the cap (normal RTF < 1 operation). Above it
-   * — sustained overload or long silence, where nothing commits and the
-   * overlap-prune never advances — it keeps only the most recent
-   * `#maxBufferMs` of audio (a recorded gap, the honest tradeoff: under RTF > 1
-   * the engine simply cannot keep up, and a bounded gap beats unbounded memory
-   * + ever-growing latency). Reuses `pruneBuffer`, and advances the committed
-   * boundary past any dropped region so the monotonic dedup invariant holds.
-   */
+  /** Keeps only the latest `#maxBufferMs` (a recorded gap) and advances the committed boundary past it, so the monotonic dedup invariant holds. */
   #capPendingBuffer(): void {
     const pendingMs = (this.#pendingPcm.length / this.#sampleRate) * 1000;
     if (pendingMs <= this.#maxBufferMs) return;
@@ -221,12 +123,7 @@ export class LiveBlockDriver {
       this.#committedUntilMs = this.#pendingStartMs;
   }
 
-  /**
-   * Stops the tick scheduler, waits for any in-flight tick to finish, then
-   * runs one FINAL flush tick (ignoring the `windowMs` minimum) so trailing
-   * audio shorter than a full window still becomes a block instead of being
-   * silently discarded. Idempotent.
-   */
+  /** Runs one FINAL flush tick (ignoring `windowMs`) so trailing audio is not discarded. Idempotent. */
   async stop(): Promise<void> {
     if (this.#stopped) return;
 
@@ -243,27 +140,12 @@ export class LiveBlockDriver {
   }
 
   /**
-   * One scheduler tick. `final=true` (only from `stop()`) skips the
-   * `windowMs` minimum so a short trailing recording still flushes.
+   * `final=true` (only from `stop()`) skips the `windowMs` minimum. A tick during an in-flight
+   * transcribe returns at once (pile-skip under RTF > 1); audio accumulates, never dropped here.
    *
-   * Natural backpressure: if a transcribe is already in flight, this tick
-   * returns immediately rather than queuing or overlapping — under RTF > 1
-   * (the engine is slower than real time), ticks simply pile-skip while
-   * `#pendingPcm` keeps growing via `pushAudio`. Audio is never dropped: it
-   * just accumulates until the NEXT tick that finds `#transcribing` false.
-   *
-   * No-audio-loss guarantee across the `await transcribe(...)` gap: this is
-   * the one subtle correctness point in the whole driver. `window` below is
-   * a SNAPSHOT reference to `#pendingPcm` taken before the `await` — used
-   * only to call `transcribe`/`offsetSegments` on a stable buffer. Any
-   * `pushAudio` calls that land DURING that `await` reassign `#pendingPcm`
-   * to a brand-new, larger array (grow-and-copy) — they never mutate the
-   * `window` array `transcribe` is busy processing, and they are never lost
-   * because pruning below reads the CURRENT `this.#pendingPcm` (post any
-   * appends), not the stale `window` snapshot. Pruning only ever drops
-   * samples strictly BEFORE the new commit boundary, so anything appended
-   * during the transcribe — which is necessarily newer than that boundary —
-   * survives into the next tick's window untouched.
+   * No-audio-loss across the `await`: `window` is a SNAPSHOT of `#pendingPcm`; a concurrent `pushAudio`
+   * reassigns `#pendingPcm` to a new array and never mutates it. Pruning must read the CURRENT
+   * `#pendingPcm` and drop only samples before the new commit boundary, so appended audio survives.
    */
   async #tick(final = false): Promise<void> {
     if (this.#transcribing) return;
@@ -283,19 +165,15 @@ export class LiveBlockDriver {
     }
   }
 
-  /** The actual transcribe -> offset -> commit -> emit -> prune sequence for one tick. Split out of `#tick` purely so the backpressure/flag bookkeeping above stays easy to read. */
   async #runCycle(): Promise<void> {
-    const window = this.#pendingPcm; // snapshot for transcribe/offset only — see `#tick`'s doc comment
+    const window = this.#pendingPcm; // snapshot, see `#tick`
     const windowStartMs = this.#pendingStartMs;
 
     let local: TranscriptSegment[];
     try {
       local = await this.#deps.transcribe(window);
     } catch (error) {
-      // A transcribe failure must not escape as an unhandled worker
-      // rejection that silently ends the session. Surface it and skip this
-      // cycle — no commit, no prune (the buffer stays bounded via the cap in
-      // `pushAudio`); the next tick retries with a fresh transcribe.
+      // No commit, no prune: the buffer stays bounded via the cap in `pushAudio`.
       this.#deps.onError?.(error);
       return;
     }
@@ -304,8 +182,7 @@ export class LiveBlockDriver {
     this.#committedUntilMs = committedUntilMs;
     for (const block of blocks) this.#deps.emitBlock(block);
 
-    // Prune against the CURRENT buffer (post any appends during the await
-    // above), never against `window` — see `#tick`'s doc comment.
+    // Against the CURRENT buffer, never `window` (see `#tick`).
     const keepFromMs = Math.max(0, this.#committedUntilMs - this.#overlapMs);
     const pruned = pruneBuffer(
       this.#pendingPcm,

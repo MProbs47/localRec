@@ -1,5 +1,3 @@
-/** The ports a `SessionController` is composed from — structural slices of its collaborators, so tests can hand in fakes. */
-
 import type { LiveCaptureStartOptions } from "../audio/liveCapture";
 import type { PcmRangeSource } from "../audio/pcmRangeSource";
 import type { Problem, ProblemCode } from "../diagnostics/problem";
@@ -18,7 +16,6 @@ import type {
   RecordingCoordinatorDeps,
 } from "./recordingCoordinator";
 
-/** The slice of `Engine` this controller needs — a structural fake in tests, the real `Engine` in production. */
 export interface EngineLike {
   onSegment(cb: (message: TranscriptMessage) => void): () => void;
   /** A bound field on the real `Engine`, so it can be handed straight to `LiveCapture`'s `onPcm`. */
@@ -30,11 +27,9 @@ export interface EngineLike {
     onProgress?: (fraction: number) => void,
     language?: string,
   ): Promise<TranscriptSegment[]>;
-  /** The lazy diarization handle (the worker is created on the first call) — the speaker half of a run. */
   diarizer(): Diarizer;
 }
 
-/** The slice of `TranscriptStore` this controller needs. */
 export interface TranscriptStoreLike {
   /** `TranscriptStore` returns the stored segment; the controller ignores it. */
   append(segment: FinalSegment): unknown;
@@ -44,7 +39,6 @@ export interface TranscriptStoreLike {
   getSnapshot(): { readonly segments: readonly TimedTextSegment[] } | null;
 }
 
-/** The slice of `RecordingCoordinator` this controller needs. */
 export interface CoordinatorLike {
   readonly sink: FileSink | null;
   readonly outputName: string | null;
@@ -54,7 +48,6 @@ export interface CoordinatorLike {
   handleFinal(segment: FinalSegment): Promise<void>;
 }
 
-/** The slice of `LiveCapture` this controller needs. */
 export interface CaptureLike {
   readonly recordStream: MediaStream | null;
   getLevel: () => number;
@@ -68,7 +61,6 @@ export interface SessionControllerDeps {
   transcriptStore: TranscriptStoreLike;
   sessionStore: SessionStore;
   wakeLock: WakeLockController | null;
-  /** App's problem channel — everything the controller owns reports through this. */
   onProblem: (problem: Problem) => void;
   /** Withdraws every problem carrying `code`. Used once: `DIARIZATION_SKIPPED` belongs to ONE speaker pass, so a fresh session must clear a stale notice rather than leave it standing. */
   clearProblem: (code: ProblemCode) => void;
