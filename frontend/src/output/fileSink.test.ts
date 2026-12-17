@@ -6,7 +6,7 @@
 // Real picker/live-write/OPFS behavior stays the plan's documented manual
 // milestone.
 import "fake-indexeddb/auto";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createFileSink,
   type DirectoryHandleLike,
@@ -175,6 +175,47 @@ function fakeFallbackFileOpener(): {
   return { opener, handles };
 }
 
+/**
+ * A stand-in for the OPFS root that `navigator.storage.getDirectory()` resolves to. It
+ * implements only the two calls the production OPFS access point makes (`getFileHandle`,
+ * `removeEntry`), over the same `FakeFileHandle`. Whether a real OPFS behaves this way is not
+ * verifiable here — these tests pin what the module asks of the root, not what OPFS does.
+ */
+function fakeOpfsRoot(existing: string[] = []) {
+  const files = new Map<string, FakeFileHandle>(existing.map((n) => [n, new FakeFileHandle()]));
+  const createRequests: (boolean | undefined)[] = [];
+  const removeAttempts: string[] = [];
+  const root = {
+    async getFileHandle(name: string, options?: { create?: boolean }) {
+      createRequests.push(options?.create);
+      let handle = files.get(name);
+      if (!handle) {
+        handle = new FakeFileHandle();
+        files.set(name, handle);
+      }
+      return handle;
+    },
+    async removeEntry(name: string) {
+      removeAttempts.push(name);
+      if (!files.delete(name)) {
+        const err = new Error(`NotFoundError: no entry named "${name}" in this fake OPFS root`);
+        err.name = "NotFoundError";
+        throw err;
+      }
+    },
+  };
+  const bytesOf = (name: string): Uint8Array => {
+    const handle = files.get(name);
+    if (!handle) throw new Error(`fake OPFS root holds no file named "${name}"`);
+    return handle.bytes;
+  };
+  return { root, files, bytesOf, createRequests, removeAttempts };
+}
+
+function stubOpfs(root: unknown): void {
+  vi.stubGlobal("navigator", { storage: { getDirectory: async () => root } });
+}
+
 function envWithPicker(dir: DirectoryHandleLike): FileSystemAccessEnvLike {
   return { showDirectoryPicker: async () => dir };
 }
@@ -242,6 +283,43 @@ describe("createFileSink (test scenario 1, AE1)", () => {
 
     expect(sink.kind).toBe("fallback");
     expect(sink).toBeInstanceOf(FallbackSink);
+  });
+});
+
+describe("feature detection and routing against the global environment", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("hasFileSystemAccess() without an env is false when the global scope has no showDirectoryPicker", () => {
+    expect(hasFileSystemAccess()).toBe(false);
+  });
+
+  it("hasFileSystemAccess() without an env is true once the global scope offers showDirectoryPicker", () => {
+    vi.stubGlobal("showDirectoryPicker", async () => new FakeDirectoryHandle());
+
+    expect(hasFileSystemAccess()).toBe(true);
+  });
+
+  it("createFileSink() without dependencies asks the global picker and returns the live-mirror sink", async () => {
+    const dir = new FakeDirectoryHandle();
+    const options: unknown[] = [];
+    vi.stubGlobal("showDirectoryPicker", async (opts: unknown) => {
+      options.push(opts);
+      return dir;
+    });
+
+    const sink = await createFileSink();
+
+    expect(sink.kind).toBe("live-mirror");
+    expect(options).toEqual([{ mode: "readwrite" }]);
+  });
+
+  it("createFileSink() without dependencies returns the fallback sink when the global scope has no picker", async () => {
+    const sink = await createFileSink();
+
+    expect(sink.kind).toBe("fallback");
+    expect(sink.name).toBeUndefined();
   });
 });
 
@@ -813,6 +891,62 @@ describe("FallbackSink (R7/AE1: internal crash-safe collection + end-of-session 
   });
 });
 
+describe("FallbackSink: default OPFS file opener", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("without an injected opener it opens each named file at the OPFS root, creating it if absent", async () => {
+    const opfs = fakeOpfsRoot();
+    stubOpfs(opfs.root);
+    const sink = new FallbackSink();
+
+    await sink.openFile("session.txt");
+
+    expect(opfs.createRequests).toEqual([true]);
+    expect([...opfs.files.keys()]).toEqual(["session.txt"]);
+  });
+
+  it("writes through the root's file and reads the committed bytes back", async () => {
+    const opfs = fakeOpfsRoot();
+    stubOpfs(opfs.root);
+    const sink = new FallbackSink();
+    const file = await sink.openFile("audio.webm");
+
+    await file.append(new Uint8Array([7, 8, 9]));
+    await file.close();
+
+    expect(Array.from(opfs.bytesOf("audio.webm"))).toEqual([7, 8, 9]);
+    const blob = await sink.readFile("audio.webm");
+    expect(new Uint8Array(await blob.arrayBuffer())).toEqual(new Uint8Array([7, 8, 9]));
+  });
+
+  it("a file that already exists at the root seeds the append position instead of being overwritten", async () => {
+    const opfs = fakeOpfsRoot(["session.txt"]);
+    stubOpfs(opfs.root);
+    const first = await new FallbackSink().openFile("session.txt");
+    await first.append(encode("old"));
+    await first.close();
+
+    const second = await new FallbackSink().openFile("session.txt");
+    await second.append(encode("new"));
+    await second.close();
+
+    expect(decode(opfs.bytesOf("session.txt"))).toBe("oldnew");
+  });
+
+  it("a sink opened through createFileSink() without dependencies uses the same OPFS root", async () => {
+    const opfs = fakeOpfsRoot();
+    stubOpfs(opfs.root);
+    const sink = await createFileSink();
+
+    await sink.openFile("session.srt");
+
+    expect(sink.kind).toBe("fallback");
+    expect([...opfs.files.keys()]).toEqual(["session.srt"]);
+  });
+});
+
 // ============================================================================
 // deleteFallbackArtifacts (S2, privacy hardening [F2]) — the in-app wipe's
 // OPFS half. Real OPFS `removeEntry` behavior against the fixed
@@ -826,5 +960,87 @@ describe("FallbackSink (R7/AE1: internal crash-safe collection + end-of-session 
 describe("deleteFallbackArtifacts (S2, privacy hardening F2)", () => {
   it("resolves quietly when OPFS is unavailable", async () => {
     await expect(deleteFallbackArtifacts()).resolves.toBeUndefined();
+  });
+});
+
+describe("deleteFallbackArtifacts: removing the fixed fallback names from the OPFS root", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const artifactNames = [
+    "transkript.txt",
+    "transkript.srt",
+    "transkript.webm",
+    "transkript-sprecher.txt",
+    "transkript-sprecher.srt",
+  ];
+
+  it("removes every fixed artifact name and leaves unrelated entries alone", async () => {
+    const opfs = fakeOpfsRoot([...artifactNames, "unrelated.bin"]);
+    stubOpfs(opfs.root);
+
+    await deleteFallbackArtifacts();
+
+    expect([...opfs.files.keys()]).toEqual(["unrelated.bin"]);
+    expect(opfs.removeAttempts).toEqual(artifactNames);
+  });
+
+  it("keeps going past names that are already absent and still resolves", async () => {
+    const opfs = fakeOpfsRoot(["transkript.srt", "transkript-sprecher.srt"]);
+    stubOpfs(opfs.root);
+
+    await expect(deleteFallbackArtifacts()).resolves.toBeUndefined();
+
+    expect(opfs.removeAttempts).toEqual(artifactNames);
+    expect(opfs.files.size).toBe(0);
+  });
+
+  it("resolves quietly without deleting anything when the OPFS root cannot be opened", async () => {
+    vi.stubGlobal("navigator", {
+      storage: {
+        getDirectory: async () => {
+          throw new Error("OPFS root unavailable");
+        },
+      },
+    });
+
+    await expect(deleteFallbackArtifacts()).resolves.toBeUndefined();
+  });
+});
+
+describe("FallbackSink and FileSystemAccessSink: fallback edge cases", () => {
+  it("a failing final commit on the fallback propagates from close() — nowhere further to degrade to", async () => {
+    const { opener, handles } = fakeFallbackFileOpener();
+    const sink = new FallbackSink(opener);
+    const file = await sink.openFile("session.txt");
+    await file.append(encode("pending"));
+
+    for (const handle of handles.values()) handle.failNextClose = true;
+
+    await expect(file.close()).rejects.toThrow();
+  });
+
+  it("readFile rejects for a name this fallback session never opened, and does not create it", async () => {
+    const { opener, handles } = fakeFallbackFileOpener();
+    const sink = new FallbackSink(opener);
+
+    await expect(sink.readFile("never-written.txt")).rejects.toThrow(/never-written\.txt/);
+
+    expect(handles.size).toBe(0);
+    expect(sink.hasFile("never-written.txt")).toBe(false);
+  });
+
+  it("collectFallbackDownloads() is empty and degraded is false when nothing ever degraded", async () => {
+    const sink = new FileSystemAccessSink(
+      new FakeDirectoryHandle(),
+      fakeFallbackFileOpener().opener,
+    );
+    const file = await sink.openFile("session.txt");
+    await file.append(encode("fine"));
+    await file.close();
+
+    expect(sink.degraded).toBe(false);
+    expect((await sink.collectFallbackDownloads()).size).toBe(0);
   });
 });
