@@ -43,7 +43,7 @@ export function useRecoveryOffer(
     return () => {
       cancelled = true;
     };
-    // Both identities are stable, so this still runs once per mount.
+    // All four identities are stable, so this still runs once per mount.
   }, [store, reportProblem, controller, recoveryConsumedRef]);
 
   const resolveRecovery = useCallback(
