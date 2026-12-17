@@ -4,42 +4,17 @@
  * engine and session snapshots, holds only view state (mode, hints, the info
  * window, the timers, the recovery offer) and renders the device chrome.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { canCaptureSystemAudio } from "./audio/systemAudio";
 import type { DiagnosticsJournal } from "./diagnostics/journal";
-import {
-  diarizationProblemOf,
-  fatalProblemOf,
-  lineProblemOf,
-  problemOf,
-} from "./diagnostics/problem";
-import { Engine } from "./engine/engine";
-import { t } from "./i18n";
 import { useLocale } from "./i18n/useLocale";
-import type { PickedAudioFile } from "./input/audioFileSource";
-import { deleteFallbackArtifacts } from "./output/fileSink";
-import { TranscriptStore } from "./output/transcriptStore";
 import { type Clock, systemClock } from "./runtime/clock";
-import { getBrowserWakeLockProvider, WakeLockController } from "./runtime/wakeLock";
-import { SessionController } from "./session/sessionController";
-import { clearAppShellCache } from "./storage/appShellCache";
-import { SessionStore } from "./storage/sessionStore";
+import { StageView } from "./StageView";
 import { DeviceFoot, DeviceHead } from "./ui/DeviceFrame";
-import { DeviceScreen } from "./ui/DeviceScreen";
-import {
-  canRecord as projectCanRecord,
-  projectDeviceState,
-  showsRestControls,
-} from "./ui/deviceState";
 import { InfoView } from "./ui/InfoView";
-import { type Mode, ModeToggle } from "./ui/ModeToggle";
-import { RecordButton } from "./ui/RecordButton";
-import { RunStatus } from "./ui/RunStatus";
-import { VuMeter } from "./ui/VuMeter";
-import { useProblemChannel } from "./useProblemChannel";
-import { useRecoveryOffer } from "./useRecoveryOffer";
+import { useRecordingActions } from "./useRecordingActions";
 import { useRunClocks } from "./useRunClocks";
-import type { TranscriptionLanguage } from "./worker/model/transcriptionLanguage";
+import { useSessionWiring } from "./useSessionWiring";
 import "./ui/theme.css";
 
 // `App.problems.test.tsx` imports `reportPassGaps` through this path.
@@ -58,146 +33,11 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
   // and no `React.memo` may sit between here and any `t()` text
   // (`DeviceScreen` relies on this).
   useLocale();
-
   const [infoOpen, setInfoOpen] = useState(false);
-  const [mode, setMode] = useState<Mode>("record");
   const meetingAvailable = useMemo(() => canCaptureSystemAudio(), []);
-  const [meetingHint, setMeetingHint] = useState<string | null>(null);
-  const [micDenied, setMicDenied] = useState(false);
-  const [setupHint, setSetupHint] = useState(false);
-
-  const [language, setLanguage] = useState<TranscriptionLanguage>("de");
-
-  const transcriptStoreRef = useRef<TranscriptStore | null>(null);
-  if (transcriptStoreRef.current === null) {
-    transcriptStoreRef.current = new TranscriptStore();
-  }
-
-  const sessionStoreRef = useRef<SessionStore | null>(null);
-  if (sessionStoreRef.current === null) sessionStoreRef.current = new SessionStore();
-  const wakeLockRef = useRef<WakeLockController | null>(null);
-  if (wakeLockRef.current === null) {
-    const provider = getBrowserWakeLockProvider();
-    wakeLockRef.current = provider ? new WakeLockController(provider) : null;
-  }
-  // A ref, not state: nothing renders from it, and it must survive the folder
-  // picker's await without re-rendering the screen being clicked through.
-  const parkedImportRef = useRef<PickedAudioFile | null>(null);
-
-  // Set at dispatch regardless of outcome; checked by the mount scan in
-  // `useRecoveryOffer` before it lands a recovery offer.
-  const recoveryConsumedRef = useRef(false);
-
-  const engineRef = useRef<Engine | null>(null);
-  if (engineRef.current === null) {
-    engineRef.current = new Engine({ journal });
-  }
-  const engine = engineRef.current;
-  const engineSnapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
-
-  const { problems, reportProblem, clearProblem, dismissLineProblem } = useProblemChannel(journal);
-
-  // Built after `reportProblem`/`clearProblem` because their identity is
-  // stable; a ref initialiser, not `useMemo`, because React may discard the
-  // latter.
-  const controllerRef = useRef<SessionController | null>(null);
-  if (controllerRef.current === null) {
-    controllerRef.current = new SessionController({
-      engine,
-      transcriptStore: transcriptStoreRef.current!,
-      sessionStore: sessionStoreRef.current!,
-      wakeLock: wakeLockRef.current,
-      onProblem: reportProblem,
-      clearProblem,
-    });
-  }
-  const controller = controllerRef.current;
-  const session = useSyncExternalStore(controller.subscribe, controller.getSnapshot);
-
-  const { recoveryCandidate, resolveRecovery } = useRecoveryOffer(
-    sessionStoreRef.current,
-    controller,
-    reportProblem,
-    recoveryConsumedRef,
-  );
-
-  const deviceState = projectDeviceState({
-    engineStatus: engineSnapshot.status,
-    session,
-    recoveryOffered: recoveryCandidate !== null,
-  });
-  const recording = deviceState === "recording";
-
-  // Best-effort wipe; `clearAppShellCache` runs outside the try because it
-  // must not be skipped. Models and exported files are kept on purpose.
-  const handleClearAndRefresh = useCallback(() => {
-    void (async () => {
-      try {
-        await sessionStoreRef.current?.deleteAllSessions();
-        await deleteFallbackArtifacts();
-      } catch {
-        // best effort — fall through to the reload either way
-      }
-      await clearAppShellCache();
-      window.location.reload();
-    })();
-  }, []);
-
-  // Two pickers need two gestures, hence park/launch. The launch stays here
-  // rather than inside `chooseOutputTarget()`: that is also record mode's
-  // folder step, and a record-mode folder pick must not start a parked file.
-  const handleChooseImportFolder = useCallback(() => {
-    void controller.chooseOutputTarget().then(({ chosen }) => {
-      // Cancelled or failed — the picked file stays parked.
-      if (!chosen) return;
-
-      const parked = parkedImportRef.current;
-      parkedImportRef.current = null;
-      if (parked) {
-        recoveryConsumedRef.current = true;
-        void controller.importAudio(parked.blob, language);
-      }
-    });
-  }, [controller, language]);
-
-  const prepareRecording = useCallback(async () => {
-    const { chosen } = await controller.chooseOutputTarget();
-    if (!chosen) return; // picker cancelled → screen stays on «Speicherort wählen» ("choose storage location")
-    setSetupHint(true);
-    setMicDenied((await controller.probeMicrophone()) === "denied");
-  }, [controller]);
-
-  // Without a folder the file is parked; `handleChooseImportFolder` launches
-  // it (two-gesture rule).
-  const handleFileSelected = useCallback(
-    (file: PickedAudioFile) => {
-      if (!session.output.chosen) {
-        parkedImportRef.current = file;
-        return;
-      }
-      recoveryConsumedRef.current = true;
-      void controller.importAudio(file.blob, language);
-    },
-    [session.output.chosen, controller, language],
-  );
-
-  useEffect(() => controller.attach(), [controller]);
-
-  useEffect(() => {
-    if (engineSnapshot.status === "failed") {
-      reportProblem(problemOf("MODEL_LOAD_FAILED", { detail: engineSnapshot.error ?? undefined }));
-    }
-  }, [engineSnapshot.status, engineSnapshot.error, reportProblem]);
-
-  useEffect(() => {
-    const wakeLock = wakeLockRef.current;
-    if (!wakeLock) return;
-    const onVisibility = () =>
-      void wakeLock.handleVisibilityChange(document.visibilityState).catch(() => {});
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => document.removeEventListener("visibilitychange", onVisibility);
-  }, []);
-
+  const wiring = useSessionWiring(journal);
+  const { session, deviceState, recording } = wiring;
+  const actions = useRecordingActions(wiring);
   const { elapsedMs, importElapsedMs, annotationElapsedMs } = useRunClocks({
     clock,
     phase: session.phase,
@@ -205,60 +45,6 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
     annotationStatus: session.annotation.status,
     importing: deviceState === "importing",
   });
-
-  const beginModelLoad = useCallback(() => {
-    engine.load();
-  }, [engine]);
-
-  // Not `canRecord` below: model readiness is Engine's concern, not the
-  // session's; `canRecord` also folds in the output-target check.
-  const startable = deviceState === "ready" || deviceState === "stopped";
-
-  const startRecording = useCallback(async () => {
-    // Cleared before dispatch, not from the outcome, so they clear the
-    // instant the button is pressed.
-    setMicDenied(false); // clear a prior denial (either mode); a fresh attempt re-sets it if denied again
-    if (mode !== "meeting") {
-      setSetupHint(false); // the "now press the button" instruction has served its purpose
-    } else {
-      setMeetingHint(null);
-    }
-    // Latch set at dispatch, not from the outcome.
-    recoveryConsumedRef.current = true;
-    const outcome = await controller.start({
-      mode: mode === "meeting" ? "meeting" : "record",
-      language,
-      startable,
-    });
-    if (outcome === "started" || outcome === "rejected" || outcome === "start-failed") return;
-    if (outcome === "mic-denied") {
-      // Same dedicated screen in both modes (ticket #12) — MEETING_START_FAILED
-      // is still reported for the meeting-mode denial (sessionController.ts),
-      // an existing-test-pinned status-line report this ticket leaves as-is.
-      setMicDenied(true);
-      return;
-    }
-    if (outcome === "no-system-audio") {
-      setMeetingHint(t("meeting.noSystemAudioHint"));
-      return;
-    }
-    if (outcome === "cancelled") {
-      setMeetingHint(null); // user changed their mind — silent, back to ready
-      return;
-    }
-    // 'capture-failed'
-    setMeetingHint(t("meeting.captureFailedHint"));
-  }, [controller, mode, language, startable]);
-
-  const toggleRecording = useCallback(() => {
-    if (recording) {
-      void controller.stop();
-      return;
-    }
-    // Defensive backstop — the RecordButton is already disabled without a target.
-    if (!session.output.chosen) return;
-    void startRecording();
-  }, [recording, session.output.chosen, startRecording, controller]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -270,129 +56,27 @@ export default function App({ clock = systemClock, journal }: AppProps = {}) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  const canRecord = projectCanRecord({
-    deviceState,
-    recording,
-    outputChosen: session.output.chosen,
-  });
-
   return (
     <main className="device" data-state={deviceState}>
       <DeviceHead />
-
-      {/* ── Stage: display frame (page-centered), VU as overlay on the panel ─ */}
-      <section className="stage">
-        {/* Mounted but hidden during download/import/recovery to avoid a
-            layout jump. */}
-        {deviceState !== "recording" && deviceState !== "stopped" && (
-          <div
-            className="stage__toggle"
-            data-visible={deviceState === "idle" || deviceState === "ready"}
-          >
-            <ModeToggle
-              value={mode}
-              onChange={(next) => {
-                setMeetingHint(null); // a fresh mode starts without a stale meeting hint
-                setMicDenied(false); // …and without a stale mic-denied screen
-                setMode(next);
-              }}
-              meetingAvailable={meetingAvailable}
-            />
-          </div>
-        )}
-
-        <div className="panel-wrap">
-          <div className="mic-level">
-            <VuMeter getLevel={controller.getLevel} active={recording} />
-            <span className="mic-caption">{t("device.micCaption")}</span>
-          </div>
-
-          <div className="panel">
-            <div className="screen">
-              {/* `.screen__viewport` is the scrolling child — same
-                  pattern as `.info-modal__screen`. RunStatus renders
-                  alongside DeviceScreen, not instead of it, so both scroll
-                  together. */}
-              <div className="screen__viewport">
-                <RunStatus
-                  journal={journal}
-                  problem={lineProblemOf(problems)}
-                  onDismiss={dismissLineProblem}
-                />
-                <DeviceScreen
-                  deviceState={deviceState}
-                  engineSnapshot={engineSnapshot}
-                  importElapsedMs={importElapsedMs}
-                  fatalProblem={fatalProblemOf(problems)}
-                  recoveryCandidate={recoveryCandidate}
-                  mode={mode}
-                  store={transcriptStoreRef.current!}
-                  session={session}
-                  annotationProblem={diarizationProblemOf(problems)}
-                  annotationElapsedMs={annotationElapsedMs}
-                  language={language}
-                  meetingHint={meetingHint}
-                  micDenied={micDenied}
-                  setupHint={setupHint}
-                  onStartDownload={beginModelLoad}
-                  onRecover={() => void resolveRecovery("recover")}
-                  onDiscard={() => void resolveRecovery("discard")}
-                  onAnnotate={() => void controller.annotate()}
-                  onSpeakerCountChange={(count) => controller.setSpeakerCount(count)}
-                  collectDownloads={controller.collectDownloads}
-                  onRenameSpeaker={(speaker, name) => controller.renameSpeaker(speaker, name)}
-                  onLanguageChange={setLanguage}
-                  onFileSelected={handleFileSelected}
-                  onChooseFolder={handleChooseImportFolder}
-                  onRetryMic={() => void startRecording()}
-                  onPrepareRecording={() => void prepareRecording()}
-                  journal={journal}
-                />
-              </div>
-            </div>
-            {/* Disabled on `infoOpen`, otherwise clickable behind the info view. */}
-            {/* `processing` is symbol-only. */}
-            <RecordButton
-              recording={recording}
-              processing={deviceState === "importing"}
-              disabled={!canRecord || session.busy || infoOpen}
-              onClick={toggleRecording}
-            />
-          </div>
-
-          {/* `stopped` is included: clear-with-refresh is the only way back
-              from a finished recording to the start screen. */}
-          {showsRestControls(deviceState) && (
-            <>
-              <button
-                type="button"
-                className="panel__engraving panel__clear"
-                onClick={handleClearAndRefresh}
-                title={t("clear.withRefreshHint")}
-              >
-                {t("clear.withRefresh")}
-              </button>
-              <button
-                type="button"
-                className="panel__engraving panel__mod"
-                onClick={() => setInfoOpen(true)}
-              >
-                {t("info.buttonLabel")}
-              </button>
-            </>
-          )}
-        </div>
-      </section>
-
+      <StageView
+        wiring={wiring}
+        actions={actions}
+        journal={journal}
+        meetingAvailable={meetingAvailable}
+        infoOpen={infoOpen}
+        importElapsedMs={importElapsedMs}
+        annotationElapsedMs={annotationElapsedMs}
+        onOpenInfo={() => setInfoOpen(true)}
+      />
       <DeviceFoot
         deviceState={deviceState}
-        modelReady={engineSnapshot.status === "ready"}
+        modelReady={wiring.engineSnapshot.status === "ready"}
         session={session}
-        mode={mode}
+        mode={actions.mode}
         recording={recording}
         elapsedMs={elapsedMs}
       />
-
       {infoOpen && <InfoView onClose={() => setInfoOpen(false)} />}
     </main>
   );
