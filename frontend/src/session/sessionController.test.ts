@@ -27,6 +27,7 @@
  */
 import { describe, expect, it, vi } from "vitest";
 import type { LiveCaptureStartOptions } from "../audio/liveCapture";
+import type { PcmRangeSource } from "../audio/pcmRangeSource";
 import { SystemAudioError } from "../audio/systemAudio";
 import { AudioDecodeError, type AudioDecodeErrorCode } from "../diarization/audioDecode";
 import type { FinishDiarizationOptions } from "../diarization/diarize";
@@ -40,10 +41,12 @@ import type { PostHocRunDeps, PostHocRunResult } from "./postHocRun";
 import { problemOf } from "./problem";
 import type {
   FinalSegment,
+  RecorderHandle,
   RecorderStarter,
   RecordingCoordinatorDeps,
 } from "./recordingCoordinator";
 import {
+  type AnnotationState,
   type CaptureLike,
   type CoordinatorLike,
   type EngineLike,
@@ -1674,5 +1677,905 @@ describe("adoptRecoveredTranscript()", () => {
 
     expect(transcriptStore.appended).toEqual([]);
     expect(controller.getSnapshot().phase).toBe("finished");
+  });
+});
+
+// --- Ticket 27: phase preconditions, Annotation progress, start exits ------
+//
+// Characterisation of the branches the suite above left unpinned. Every
+// expectation reads what `SessionController` does today through its public
+// methods, snapshots and the fake ports; where today's behaviour looks wrong
+// the test pins it anyway and says so.
+
+const START_RECORD = { mode: "record", language: "de", startable: true } as const;
+const START_MEETING = { mode: "meeting", language: "de", startable: true } as const;
+
+function passWith(overrides: Partial<PostHocRunResult> = {}): PostHocRunResult {
+  return { rangeCount: 0, timeline: null, emptyRanges: 0, failedRanges: 0, ...overrides };
+}
+
+/** A transcribing pass, as an import's real one is: one segment lands before it resolves. */
+function transcribingPass(pass: PostHocRunResult, body?: (deps: PostHocRunDeps) => Promise<void>) {
+  return async (_blob: Blob, deps: PostHocRunDeps): Promise<PostHocRunResult> => {
+    deps.onSegment?.({ text: "Hallo Welt", startMs: 0, endMs: 900 });
+    await body?.(deps);
+    return pass;
+  };
+}
+
+/** Like `reachParkedAudio`, but the pass body can read the controller's annotation while it runs. */
+async function reachParkedAudioWithPass(
+  body: (deps: PostHocRunDeps, annotation: () => AnnotationState) => Promise<PostHocRunResult>,
+) {
+  const reader = { read: (): AnnotationState => ({}) as AnnotationState };
+  const harness = await reachParkedAudio({
+    runPass: (_blob, deps) => body(deps, () => reader.read()),
+  });
+  reader.read = () => harness.controller.getSnapshot().annotation;
+  return harness;
+}
+
+async function flush(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+describe("annotate() — progress of the Annotation", () => {
+  it("shows the Annotation running with no Ranges, then completed-of-N for each embedded Range", async () => {
+    const seen: Array<{ status: string; ranges: AnnotationState["ranges"] }> = [];
+    const { controller } = await reachParkedAudioWithPass(async (deps, annotation) => {
+      seen.push({ status: annotation().status, ranges: annotation().ranges });
+      deps.onRangeCount?.(3);
+      seen.push({ status: annotation().status, ranges: annotation().ranges });
+      await deps.diarization?.begin();
+      for (const startMs of [0, 1000]) {
+        await deps.diarization?.segmentAndEmbedRange(new Float32Array(0), startMs);
+        seen.push({ status: annotation().status, ranges: annotation().ranges });
+      }
+      return PASS_WITH_TIMELINE;
+    });
+
+    await controller.annotate();
+
+    expect(seen).toEqual([
+      { status: "running", ranges: null },
+      { status: "running", ranges: { done: 0, total: 3 } },
+      { status: "running", ranges: { done: 1, total: 3 } },
+      { status: "running", ranges: { done: 2, total: 3 } },
+    ]);
+  });
+
+  // Pinned as is: the doc comment on `AnnotationState.ranges` says `null` when
+  // nothing is running, but a finished pass leaves its last count standing.
+  it("leaves the last Range count in the snapshot once the Annotation is done", async () => {
+    const { controller } = await reachParkedAudioWithPass(async (deps) => {
+      deps.onRangeCount?.(2);
+      return PASS_WITH_TIMELINE;
+    });
+
+    await controller.annotate();
+
+    expect(controller.getSnapshot().annotation.status).toBe("done");
+    expect(controller.getSnapshot().annotation.ranges).toEqual({ done: 0, total: 2 });
+  });
+});
+
+describe("annotate() — progress before a count and across Runs", () => {
+  it("a Range finishing before any count was reported keeps the progress at null", async () => {
+    const { controller } = await reachParkedAudioWithPass(async (deps, annotation) => {
+      await deps.diarization?.begin();
+      await deps.diarization?.segmentAndEmbedRange(new Float32Array(0), 0);
+      expect(annotation().ranges).toBeNull();
+      return PASS_WITH_TIMELINE;
+    });
+
+    await controller.annotate();
+
+    expect(controller.getSnapshot().annotation.status).toBe("done");
+  });
+
+  it("a new Run discards the progress of a superseded pass without failing its Range loop", async () => {
+    const gate = deferred();
+    let thrown: unknown = null;
+    const { controller } = await reachParkedAudioWithPass(async (deps) => {
+      await gate.promise;
+      try {
+        deps.onRangeCount?.(5);
+        await deps.diarization?.begin();
+        await deps.diarization?.segmentAndEmbedRange(new Float32Array(0), 0);
+      } catch (error) {
+        thrown = error;
+      }
+      return PASS_WITH_TIMELINE;
+    });
+
+    const pass = controller.annotate();
+    await controller.start(START_RECORD);
+    gate.resolve();
+    await pass;
+
+    expect(thrown).toBeNull();
+    expect(controller.getSnapshot().annotation.ranges).toBeNull();
+    expect(controller.getSnapshot().annotation.status).toBe("idle");
+  });
+});
+
+describe("annotate() — how the Annotation ends", () => {
+  it("a pass that carries its own speaker failure ends skipped with that message as the reason", async () => {
+    const { controller, onProblem } = await reachParkedAudio({
+      runPass: async () => passWith({ diarizationError: new Error("embedder died in range 2") }),
+    });
+
+    await controller.annotate();
+
+    expect(controller.getSnapshot().annotation.status).toBe("skipped");
+    expect(onProblem).toHaveBeenCalledWith(
+      problemOf("DIARIZATION_SKIPPED", { detail: "embedder died in range 2" }),
+    );
+  });
+
+  it("a non-Error rejection is reported as its string form, an empty message as no detail", async () => {
+    const rejections: unknown[] = ["plain string reason", new Error("")];
+    const { controller, onProblem } = await reachParkedAudio({
+      runPass: async () => {
+        throw rejections.shift();
+      },
+    });
+
+    await controller.annotate();
+    await controller.annotate();
+
+    expect(onProblem).toHaveBeenNthCalledWith(
+      1,
+      problemOf("DIARIZATION_SKIPPED", { detail: "plain string reason" }),
+    );
+    expect(onProblem).toHaveBeenNthCalledWith(2, problemOf("DIARIZATION_SKIPPED"));
+  });
+});
+
+describe("annotate() — a failed or speakerless pass", () => {
+  it("failing to load the speaker models ends skipped without ever opening the recording", async () => {
+    const runPass = vi.fn(async () => PASS_WITH_TIMELINE);
+    const { controller, engine, onProblem } = await reachParkedAudio({ runPass });
+    vi.spyOn(engine.diarizerHandle, "initialize").mockRejectedValueOnce(new Error("no models"));
+
+    await controller.annotate();
+
+    expect(runPass).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().annotation.status).toBe("skipped");
+    expect(onProblem).toHaveBeenCalledWith(
+      problemOf("DIARIZATION_SKIPPED", { detail: "no models" }),
+    );
+  });
+
+  // Pinned as is: `pass.timeline ?? []` — a pass without a timeline and
+  // without an error counts as a successful, speakerless one.
+  it("a pass with neither timeline nor error finishes done with every speaker null", async () => {
+    const { controller, onProblem } = await reachParkedAudio({ runPass: async () => passWith() });
+
+    await controller.annotate();
+
+    expect(controller.getSnapshot().annotation.status).toBe("done");
+    expect(controller.getSnapshot().annotation.aligned?.map((s) => s.speaker)).toEqual([null]);
+    expect(onProblem).not.toHaveBeenCalled();
+  });
+});
+
+describe("annotate() — reporting, retrying and what it is handed", () => {
+  it("reports empty Ranges before failed Ranges, each with its count and the total", async () => {
+    const { controller, onProblem } = await reachParkedAudio({
+      runPass: async () =>
+        passWith({
+          timeline: [],
+          rangeCount: 6,
+          emptyRanges: 2,
+          failedRanges: 1,
+          firstFailureDetails: "range 4 unreadable",
+        }),
+    });
+
+    await controller.annotate();
+
+    expect(onProblem.mock.calls.map(([problem]) => problem)).toEqual([
+      problemOf("RANGE_EMPTY", { context: { count: 2, total: 6 } }),
+      problemOf("RANGE_FAILED", { detail: "range 4 unreadable", context: { count: 1, total: 6 } }),
+    ]);
+    expect(controller.getSnapshot().annotation.status).toBe("done");
+  });
+
+  it("after a skipped pass the same session can retry, and the retry withdraws the stale notice", async () => {
+    let attempts = 0;
+    const { controller, clearProblem } = await reachParkedAudio({
+      runPass: async () => {
+        attempts += 1;
+        if (attempts === 1) throw new Error("first attempt died");
+        return PASS_WITH_TIMELINE;
+      },
+    });
+    await controller.annotate();
+    expect(controller.getSnapshot().annotation.status).toBe("skipped");
+    clearProblem.mockClear();
+
+    await controller.annotate();
+
+    expect(clearProblem).toHaveBeenCalledWith("DIARIZATION_SKIPPED");
+    expect(controller.getSnapshot().annotation.status).toBe("done");
+  });
+});
+
+describe("annotate() — retrying and what the pass is handed", () => {
+  it("a re-run after done uses the speaker count stated in between", async () => {
+    const runPass = async (_blob: Blob, deps: PostHocRunDeps) => {
+      await deps.diarization?.begin();
+      await deps.diarization?.finish();
+      return PASS_WITH_TIMELINE;
+    };
+    const { controller, engine } = await reachParkedAudio({ runPass });
+    await controller.annotate();
+
+    controller.setSpeakerCount(2);
+    await controller.annotate();
+
+    const counts = engine.diarizerHandle.calls.finishOptions.map((o) => o.knownSpeakerCount);
+    expect(counts).toEqual([undefined, 2]);
+  });
+
+  it("hands the parked recording and a source opener to the pass", async () => {
+    const source = { name: "source" } as unknown as Awaited<
+      ReturnType<NonNullable<SessionControllerDeps["openSource"]>>
+    >;
+    const openSource = vi.fn(async () => source);
+    const opened: unknown[] = [];
+    const { controller } = await reachParkedAudio({
+      openSource,
+      runPass: async (blob, deps) => {
+        opened.push(await deps.openSource(blob, { onScanProgress: () => {} }));
+        return PASS_WITH_TIMELINE;
+      },
+    });
+
+    await controller.annotate();
+
+    expect(opened).toEqual([source]);
+    expect(await (openSource.mock.calls[0] as unknown as [Blob])[0].text()).toBe("recorded");
+  });
+});
+
+describe("annotate() — without anything to work on", () => {
+  it("with no parked recording it does nothing and says nothing", async () => {
+    const runPass = vi.fn(async () => PASS_WITH_TIMELINE);
+    const { controller, onProblem } = makeController({ runPass });
+
+    await controller.annotate();
+
+    expect(runPass).not.toHaveBeenCalled();
+    expect(onProblem).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().annotation.status).toBe("idle");
+  });
+
+  it("a transcript store with no snapshot counts as an empty transcript and skips", async () => {
+    const runPass = vi.fn(async () => PASS_WITH_TIMELINE);
+    const { controller } = await reachParkedAudio({
+      runPass,
+      transcriptStore: { append: () => undefined, reset: () => {}, getSnapshot: () => null },
+    });
+
+    await controller.annotate();
+
+    expect(runPass).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().annotation.status).toBe("skipped");
+  });
+});
+
+describe("Annotation — a Run replaced while the pass lands", () => {
+  it("a listener that starts a new Run on the timeline's arrival gets no speaker files from the old one", async () => {
+    const output = fakeWritableSink();
+    const { controller, coordinator } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
+    coordinator.sink = output.sink;
+    let restarted: Promise<unknown> | null = null;
+    controller.subscribe(() => {
+      const { aligned } = controller.getSnapshot().annotation;
+      if (aligned && !restarted) restarted = controller.start(START_RECORD);
+    });
+
+    await controller.annotate();
+    await restarted;
+
+    expect(output.opened).toEqual([]);
+    expect(controller.getSnapshot().annotation.status).toBe("idle");
+    expect(controller.getSnapshot().annotation.aligned).toBeNull();
+  });
+
+  it("a superseded pass that fails does not put its DIARIZATION_SKIPPED reason on the new Run", async () => {
+    const held = deferred<PostHocRunResult>();
+    const { controller, onProblem } = await reachParkedAudio({ runPass: () => held.promise });
+
+    const pass = controller.annotate();
+    await controller.start(START_RECORD);
+    held.reject(new Error("embedder died"));
+    await pass;
+
+    expect(onProblem).not.toHaveBeenCalledWith(
+      expect.objectContaining({ code: "DIARIZATION_SKIPPED" }),
+    );
+    expect(controller.getSnapshot().annotation.status).toBe("idle");
+  });
+});
+
+describe("Annotation — what a new Run resets", () => {
+  it("every new Run withdraws the stale DIARIZATION_SKIPPED notice and resets the Annotation", async () => {
+    const { controller, clearProblem } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
+    controller.setSpeakerCount(2);
+    clearProblem.mockClear();
+
+    await controller.start(START_RECORD);
+
+    expect(clearProblem).toHaveBeenCalledWith("DIARIZATION_SKIPPED");
+    expect(controller.getSnapshot().annotation).toEqual({
+      status: "idle",
+      aligned: null,
+      canRun: false,
+      speakerCount: null,
+      ranges: null,
+    });
+  });
+});
+
+const TWO_SPEAKERS: PostHocRunResult = passWith({
+  rangeCount: 1,
+  timeline: [
+    { speaker: 0, startMs: 0, endMs: 900 },
+    { speaker: 1, startMs: 900, endMs: 1800 },
+  ],
+});
+
+describe("renameSpeaker() — names and files across speakers and Runs", () => {
+  it("renames each speaker on its own and leaves the others on the default label", async () => {
+    const output = fakeWritableSink();
+    const harness = await reachParkedAudio({ runPass: async () => TWO_SPEAKERS });
+    harness.transcriptStore.append({ text: "Guten Tag", startMs: 900, endMs: 1800 });
+    harness.coordinator.sink = output.sink;
+    await harness.controller.annotate();
+
+    harness.controller.renameSpeaker(1, "Ben");
+    await flush();
+
+    const txt = output.contents.get("transkript-sprecher.txt");
+    expect(txt).toContain("Sprecher 1: Hallo Welt");
+    expect(txt).toContain("Ben: Guten Tag");
+  });
+
+  it("a name given before the pass starts is already in the first export", async () => {
+    const output = fakeWritableSink();
+    const { controller, coordinator } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
+    coordinator.sink = output.sink;
+
+    controller.renameSpeaker(0, "Anna");
+    await controller.annotate();
+
+    expect(output.contents.get("transkript-sprecher.txt")).toContain("Anna: Hallo Welt");
+    expect(output.opened).toEqual(["transkript-sprecher.txt", "transkript-sprecher.srt"]);
+  });
+});
+
+describe("renameSpeaker() — names across Runs and without a sink", () => {
+  it("a rename never survives into the next Run's speakers", async () => {
+    const output = fakeWritableSink();
+    const harness = await reachParkedAudio({ runPass: async () => PASS_WITH_TIMELINE });
+    harness.coordinator.sink = output.sink;
+    harness.controller.renameSpeaker(0, "Anna");
+    await harness.controller.annotate();
+
+    await harness.controller.start(START_RECORD);
+    harness.transcriptStore.append({ text: "Zweite Aufnahme", startMs: 0, endMs: 900 });
+    await harness.controller.stop();
+    await harness.controller.annotate();
+
+    expect(output.contents.get("transkript-sprecher.txt")).toContain("Sprecher 1: Zweite Aufnahme");
+  });
+
+  it("a rename with no sink writes nothing and reports nothing", async () => {
+    const { controller, coordinator, onProblem } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
+    await controller.annotate();
+    expect(coordinator.sink).toBeNull();
+
+    controller.renameSpeaker(0, "Anna");
+    await flush();
+
+    expect(onProblem).not.toHaveBeenCalled();
+  });
+});
+
+describe("renameSpeaker() — single-flight after a failure", () => {
+  it("a failed rewrite does not block the next rename from rewriting", async () => {
+    const output = fakeWritableSink();
+    const { controller, coordinator, onProblem } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
+    coordinator.sink = output.sink;
+    await controller.annotate();
+
+    coordinator.sink = fakeFailingSink();
+    controller.renameSpeaker(0, "Anna");
+    await flush();
+    coordinator.sink = output.sink;
+    controller.renameSpeaker(0, "Berta");
+    await flush();
+
+    expect(onProblem).toHaveBeenCalledWith(problemOf("TRANSCRIPT_WRITE_FAILED"));
+    expect(onProblem).toHaveBeenCalledTimes(1);
+    expect(output.contents.get("transkript-sprecher.txt")).toContain("Berta: Hallo Welt");
+  });
+
+  it("a rename leaves the Speaker Timeline untouched", async () => {
+    const { controller } = await reachParkedAudio({ runPass: async () => PASS_WITH_TIMELINE });
+    await controller.annotate();
+    const before = controller.getSnapshot().annotation;
+
+    controller.renameSpeaker(0, "Anna");
+    await flush();
+
+    expect(controller.getSnapshot().annotation.aligned).toEqual(before.aligned);
+  });
+});
+
+describe("importAudio() — the Annotation half of the pass", () => {
+  it("a pass that carries its own speaker failure keeps the transcript and ends the Annotation skipped", async () => {
+    const runPass = transcribingPass(passWith({ diarizationError: new Error("clustering died") }));
+    const { controller, onProblem, transcriptStore } = makeController({ runPass });
+
+    await controller.importAudio(new Blob(["audio"]), "de");
+
+    expect(controller.getSnapshot().phase).toBe("finished");
+    expect(controller.getSnapshot().annotation.status).toBe("skipped");
+    expect(controller.getSnapshot().annotation.canRun).toBe(true);
+    expect(transcriptStore.appended).toHaveLength(1);
+    expect(onProblem).toHaveBeenCalledWith(
+      problemOf("DIARIZATION_SKIPPED", { detail: "clustering died" }),
+    );
+  });
+});
+
+describe("importAudio() — the Annotation half without a usable timeline", () => {
+  it("an empty transcript with a timeline skips quietly, with nothing reported", async () => {
+    const runPass = async () => PASS_WITH_TIMELINE;
+    const { controller, onProblem } = makeController({ runPass });
+
+    await controller.importAudio(new Blob(["audio"]), "de");
+
+    expect(controller.getSnapshot().annotation.status).toBe("skipped");
+    expect(controller.getSnapshot().annotation.aligned).toBeNull();
+    expect(onProblem).not.toHaveBeenCalled();
+  });
+
+  it("loads the speaker models before the first Range and reports empty Ranges once at the end", async () => {
+    const pass = passWith({ timeline: [], rangeCount: 4, emptyRanges: 1 });
+    const runPass = transcribingPass(pass, async (deps) => {
+      await deps.diarization?.begin();
+    });
+    const { controller, engine, onProblem } = makeController({ runPass });
+
+    await controller.importAudio(new Blob(["audio"]), "de");
+
+    expect(engine.diarizerHandle.initialize).toHaveBeenCalledTimes(1);
+    expect(onProblem).toHaveBeenCalledTimes(1);
+    expect(onProblem).toHaveBeenCalledWith(
+      problemOf("RANGE_EMPTY", { context: { count: 1, total: 4 } }),
+    );
+  });
+});
+
+describe("importAudio() — what the pass is handed and how a failure leaves the Annotation", () => {
+  it("a failed import puts the Annotation back to untouched and withdraws the skip notice", async () => {
+    const clearProblem = vi.fn();
+    const runPass = async () => {
+      // Only a clear made after the pass has failed counts: beginning the import already cleared once.
+      clearProblem.mockClear();
+      throw new Error("could not open the file");
+    };
+    const { controller } = makeController({ runPass, clearProblem });
+
+    await controller.importAudio(new Blob(["audio"]), "de");
+
+    expect(controller.getSnapshot().phase).toBe("failed");
+    expect(controller.getSnapshot().annotation.status).toBe("idle");
+    expect(controller.getSnapshot().annotation.canRun).toBe(false);
+    expect(clearProblem).toHaveBeenCalledWith("DIARIZATION_SKIPPED");
+  });
+
+  it("a rejection that is not an Error reports IMPORT_FAILED without a detail", async () => {
+    const runPass = async () => {
+      throw "not an error object";
+    };
+    const { controller, onProblem } = makeController({ runPass });
+
+    await controller.importAudio(new Blob(["audio"]), "de");
+
+    expect(onProblem).toHaveBeenCalledWith(problemOf("IMPORT_FAILED"));
+    expect(controller.getSnapshot().phase).toBe("failed");
+  });
+});
+
+describe("importAudio() — phases, language and source opener", () => {
+  it("walks decoding then transcribing, and transcribes in the language the import was given", async () => {
+    const phases: string[] = [];
+    const pcm = new Float32Array(4);
+    const onProgress = vi.fn();
+    const { controller, engine } = makeController({
+      runPass: async (_blob, deps) => {
+        phases.push(controller.getSnapshot().processing.phase);
+        deps.onPhase?.("transcribing");
+        phases.push(controller.getSnapshot().processing.phase);
+        await deps.transcription?.transcribeFile(pcm, { onProgress });
+        return passWith();
+      },
+    });
+
+    await controller.importAudio(new Blob(["audio"]), "fr");
+
+    expect(phases).toEqual(["decoding", "transcribing"]);
+    expect(engine.transcribeFileCalls).toEqual([{ pcm, language: "fr" }]);
+  });
+
+  it("opens the source through the injected opener, with the scan-progress hook passed on", async () => {
+    const hook = vi.fn();
+    const openSource = vi.fn(async () => ({}) as PcmRangeSource);
+    const { controller } = makeController({
+      openSource,
+      runPass: async (blob, deps) => {
+        await deps.openSource(blob, { onScanProgress: hook });
+        return passWith();
+      },
+    });
+
+    await controller.importAudio(new Blob(["audio"]), "de");
+
+    expect(openSource).toHaveBeenCalledTimes(1);
+    expect(openSource.mock.calls[0]).toEqual([expect.any(Blob), { onScanProgress: hook }]);
+  });
+});
+
+describe("a meeting Recording's import after stop()", () => {
+  it("transcribes in the language chosen at start and rides no speaker pass along", async () => {
+    let diarization: unknown = "unset";
+    const { controller, coordinator, engine } = makeController({
+      runPass: async (_blob, deps) => {
+        diarization = deps.diarization;
+        await deps.transcription?.transcribeFile(new Float32Array(1));
+        return passWith();
+      },
+    });
+    coordinator.readRecordedAudioImpl = async () => new Blob(["meeting"]);
+    await controller.start({ mode: "meeting", language: "it", startable: true });
+
+    await controller.stop();
+    await flush();
+
+    expect(diarization).toBeUndefined();
+    expect(engine.transcribeFileCalls.map((c) => c.language)).toEqual(["it"]);
+    expect(controller.getSnapshot().annotation.canRun).toBe(true);
+    expect(controller.getSnapshot().annotation.status).toBe("idle");
+  });
+
+  it("a record start after a meeting run stops through the live drain, not an import", async () => {
+    const runPass = vi.fn(async () => passWith());
+    const { controller, engine } = makeController({ runPass });
+    await controller.start(START_MEETING);
+    await controller.stop();
+    await flush();
+
+    await controller.start(START_RECORD);
+    await controller.stop();
+
+    expect(engine.stopLiveCalls).toBe(1);
+    expect(runPass).not.toHaveBeenCalled();
+  });
+});
+
+describe("phase preconditions — start() and importAudio()", () => {
+  it("start() while recording is rejected and touches no collaborator", async () => {
+    const getUserMedia = vi.fn(async () => fakeMediaStream(1).stream);
+    const { controller, capture, coordinator, transcriptStore } = makeController({ getUserMedia });
+    await controller.start(START_RECORD);
+    transcriptStore.resetCalls = 0;
+
+    const outcome = await controller.start(START_RECORD);
+
+    expect(outcome).toBe("rejected");
+    expect(getUserMedia).toHaveBeenCalledTimes(1);
+    expect(capture.startCalls).toHaveLength(1);
+    expect(coordinator.startCalls).toBe(1);
+    expect(transcriptStore.resetCalls).toBe(0);
+    expect(controller.getSnapshot().phase).toBe("recording");
+  });
+
+  it("start() and importAudio() while a meeting Recording is processing are refused", async () => {
+    const held = deferred<PostHocRunResult>();
+    const runPass = vi.fn(() => held.promise);
+    const { controller, coordinator, transcriptStore } = makeController({ runPass });
+    coordinator.readRecordedAudioImpl = async () => new Blob(["meeting"]);
+    await controller.start(START_MEETING);
+    await controller.stop();
+    expect(controller.getSnapshot().phase).toBe("processing");
+    transcriptStore.resetCalls = 0;
+
+    const outcome = await controller.start(START_RECORD);
+    await controller.importAudio(new Blob(["other"]), "de");
+
+    expect(outcome).toBe("rejected");
+    expect(runPass).toHaveBeenCalledTimes(1);
+    expect(transcriptStore.resetCalls).toBe(0);
+    held.resolve(passWith());
+    await flush();
+  });
+});
+
+describe("phase preconditions — a failed import and a repeat import", () => {
+  // Pinned as is: nothing in the controller leaves 'failed' except a new
+  // controller, so a failed import blocks start() and importAudio() for good.
+  it("after a failed import, start() is rejected and importAudio() does nothing", async () => {
+    const runPass = vi.fn(async () => {
+      throw new Error("unreadable");
+    });
+    const { controller } = makeController({ runPass });
+    await controller.importAudio(new Blob(["bad"]), "de");
+    expect(controller.getSnapshot().phase).toBe("failed");
+
+    const outcome = await controller.start(START_RECORD);
+    await controller.importAudio(new Blob(["again"]), "de");
+
+    expect(outcome).toBe("rejected");
+    expect(runPass).toHaveBeenCalledTimes(1);
+    expect(controller.getSnapshot().phase).toBe("failed");
+  });
+
+  it("importAudio() from idle and from finished is accepted and resets the transcript each time", async () => {
+    const runPass = vi.fn(async () => passWith());
+    const { controller, transcriptStore } = makeController({ runPass });
+
+    await controller.importAudio(new Blob(["one"]), "de");
+    await controller.importAudio(new Blob(["two"]), "en");
+
+    expect(runPass).toHaveBeenCalledTimes(2);
+    expect(transcriptStore.resetCalls).toBe(2);
+    expect(controller.getSnapshot().phase).toBe("finished");
+  });
+});
+
+describe("phase preconditions — stop()", () => {
+  it("stop() while idle is a no-op: nothing stopped, nothing published but busy", async () => {
+    const { controller, capture, coordinator, engine } = makeController();
+    const phases: string[] = [];
+    controller.subscribe(() => phases.push(controller.getSnapshot().phase));
+
+    await controller.stop();
+
+    expect(capture.stopCalls).toBe(0);
+    expect(coordinator.stopCalls).toBe(0);
+    expect(engine.stopLiveCalls).toBe(0);
+    expect(phases.every((phase) => phase === "idle")).toBe(true);
+    expect(controller.getSnapshot().busy).toBe(false);
+  });
+
+  it("a second stop() once the Recording is finished does nothing", async () => {
+    const { controller, capture, coordinator, engine } = makeController();
+    await controller.start(START_RECORD);
+    await controller.stop();
+
+    await controller.stop();
+
+    expect(capture.stopCalls).toBe(1);
+    expect(coordinator.stopCalls).toBe(1);
+    expect(engine.stopLiveCalls).toBe(1);
+    expect(controller.getSnapshot().phase).toBe("finished");
+  });
+});
+
+describe("phase preconditions — stop() while processing and the live drain", () => {
+  it("stop() while a meeting Recording is processing, or after its post-hoc pass failed, does nothing", async () => {
+    const held = deferred<PostHocRunResult>();
+    const { controller, capture, coordinator } = makeController({ runPass: () => held.promise });
+    coordinator.readRecordedAudioImpl = async () => new Blob(["meeting"]);
+    await controller.start(START_MEETING);
+    await controller.stop();
+    const stopsBefore = capture.stopCalls;
+
+    await controller.stop();
+    held.reject(new Error("unreadable"));
+    await flush();
+    await controller.stop();
+
+    expect(controller.getSnapshot().phase).toBe("failed");
+    expect(capture.stopCalls).toBe(stopsBefore);
+    expect(coordinator.stopCalls).toBe(1);
+  });
+
+  it("while the live drain runs the Recording is finished and finalizing, then finalizing clears", async () => {
+    const gate = deferred<void>();
+    const { controller, engine } = makeController();
+    await controller.start(START_RECORD);
+    engine.stopLiveImpl = () => gate.promise;
+
+    const stopping = controller.stop();
+    const during = controller.getSnapshot();
+    gate.resolve();
+    await stopping;
+
+    expect([during.phase, during.finalizing]).toEqual(["finished", true]);
+    expect(controller.getSnapshot().finalizing).toBe(false);
+  });
+});
+
+describe("start() — exits and what they leave behind", () => {
+  it("feeds live audio to the engine, hands it the language and reports no problem", async () => {
+    const { controller, capture, engine, onProblem } = makeController();
+
+    const outcome = await controller.start({ mode: "record", language: "en", startable: true });
+
+    const pcm = new Float32Array(2);
+    capture.startCalls[0]?.onPcm?.(pcm);
+    expect(outcome).toBe("started");
+    expect(engine.feedAudioCalls).toEqual([pcm]);
+    expect(engine.startLiveCalls).toEqual(["en"]);
+    expect(onProblem).not.toHaveBeenCalled();
+    expect(controller.getSnapshot().busy).toBe(false);
+  });
+
+  it.each(["record", "meeting"] as const)(
+    "a silent microphone in %s mode is reported as MIC_SILENT while the Recording runs on",
+    async (mode) => {
+      const { controller, capture, onProblem } = makeController();
+      await controller.start({ mode, language: "de", startable: true });
+
+      capture.startCalls[0]?.onMicSilence?.();
+
+      expect(onProblem).toHaveBeenCalledWith(problemOf("MIC_SILENT"));
+      expect(controller.getSnapshot().phase).toBe("recording");
+    },
+  );
+});
+
+describe("start() — retries and what a failed start leaves behind", () => {
+  it("a failed start has already reset the transcript, and the next start can succeed", async () => {
+    let denied = true;
+    const { controller, transcriptStore } = makeController({
+      getUserMedia: async () => {
+        if (denied) throw new Error("permission denied");
+        return fakeMediaStream(1).stream;
+      },
+    });
+
+    expect(await controller.start(START_RECORD)).toBe("mic-denied");
+    expect(transcriptStore.resetCalls).toBe(1);
+    denied = false;
+
+    expect(await controller.start(START_RECORD)).toBe("started");
+    expect(controller.getSnapshot().phase).toBe("recording");
+  });
+
+  it("a coordinator that fails to start leaves the output target unchosen", async () => {
+    const { controller, coordinator } = makeController();
+    coordinator.sink = fakeSink("live-mirror", "Folder");
+    coordinator.outputName = "Folder";
+    coordinator.startImpl = async () => {
+      throw new Error("disk full");
+    };
+
+    expect(await controller.start(START_RECORD)).toBe("start-failed");
+
+    expect(controller.getSnapshot().output.chosen).toBe(false);
+  });
+
+  it("start({ startable: false }) after a finished Recording changes neither phase nor transcript", async () => {
+    const { controller, transcriptStore } = makeController();
+    await controller.start(START_RECORD);
+    await controller.stop();
+    const resets = transcriptStore.resetCalls;
+
+    const outcome = await controller.start({ mode: "record", language: "de", startable: false });
+
+    expect(outcome).toBe("rejected");
+    expect(controller.getSnapshot().phase).toBe("finished");
+    expect(transcriptStore.resetCalls).toBe(resets);
+  });
+});
+
+describe("ports — the recorder starter and the level meter", () => {
+  /** A coordinator that keeps the `RecorderStarter` it was started with, so a test can run it. */
+  class StarterKeepingCoordinator extends FakeCoordinator {
+    starter: RecorderStarter | null = null;
+    override async start(startRecorder: RecorderStarter): Promise<void> {
+      this.starter = startRecorder;
+      return super.start(startRecorder);
+    }
+  }
+
+  it("the recorder starter hands the capture's mixed stream and the chunk sink to the recorder", async () => {
+    const coordinator = new StarterKeepingCoordinator();
+    const handle: RecorderHandle = { stop: () => {} };
+    const startRecorder = vi.fn(() => handle);
+    const harness = makeController({ createCoordinator: () => coordinator, startRecorder });
+    const mixed = fakeMediaStream(1).stream;
+    harness.capture.recordStream = mixed;
+    await harness.controller.start(START_RECORD);
+    const onChunk = vi.fn();
+
+    const started = coordinator.starter?.(onChunk);
+
+    expect(started).toBe(handle);
+    expect(startRecorder).toHaveBeenCalledWith(mixed, { onChunk });
+  });
+
+  it("a recorder that throws becomes a transcript-only Recording, not a failed start", async () => {
+    const coordinator = new StarterKeepingCoordinator();
+    const harness = makeController({
+      createCoordinator: () => coordinator,
+      startRecorder: () => {
+        throw new Error("MediaRecorder unsupported");
+      },
+    });
+    harness.capture.recordStream = fakeMediaStream(1).stream;
+
+    const outcome = await harness.controller.start(START_RECORD);
+
+    expect(outcome).toBe("started");
+    expect(coordinator.starter?.(() => {})).toBeNull();
+    expect(harness.onProblem).not.toHaveBeenCalled();
+  });
+
+  it("getLevel reads the capture's current level each time", () => {
+    class LevelCapture extends FakeCapture {
+      level = 0;
+      override getLevel = (): number => this.level;
+    }
+    const capture = new LevelCapture();
+    const { controller } = makeController({ createCapture: () => capture });
+
+    capture.level = 0.42;
+    expect(controller.getLevel()).toBe(0.42);
+    capture.level = 0.1;
+    expect(controller.getLevel()).toBe(0.1);
+  });
+});
+
+describe("collectDownloads()", () => {
+  const download = new Map([["transkript.txt", new Blob(["x"])]]);
+
+  it("is empty while the coordinator holds no sink", async () => {
+    const { controller } = makeController();
+
+    expect((await controller.collectDownloads()).size).toBe(0);
+  });
+
+  it("asks a fallback sink for its downloads", async () => {
+    const { controller, coordinator } = makeController();
+    coordinator.sink = {
+      ...fakeSink("fallback", undefined),
+      collectDownloads: async () => download,
+    } as unknown as FileSink;
+
+    expect(await controller.collectDownloads()).toBe(download);
+  });
+
+  it("asks a degraded live mirror for its fallback downloads, and a healthy one for none", async () => {
+    const { controller, coordinator } = makeController();
+    const mirror = (degraded: boolean) =>
+      ({
+        ...fakeSink("live-mirror", "Folder"),
+        degraded,
+        collectFallbackDownloads: async () => download,
+      }) as unknown as FileSink;
+
+    coordinator.sink = mirror(true);
+    expect(await controller.collectDownloads()).toBe(download);
+    coordinator.sink = mirror(false);
+    expect((await controller.collectDownloads()).size).toBe(0);
   });
 });
