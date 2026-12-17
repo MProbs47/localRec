@@ -2,9 +2,10 @@ import { vi } from "vitest";
 
 // Mocks. App does `new Engine()` / `new LiveCapture()` / `new
 // RecordingCoordinator({...})` / `new SessionStore()` internally — each
-// module below is replaced wholesale with a controllable fake. `vi.mock`
-// factories are hoisted above the imports, so each class is defined ENTIRELY
-// inside its factory (no closing over outer consts).
+// module is replaced wholesale with a controllable fake. The fakes are module
+// exports here, loaded by the test file through
+// `vi.mock(path, () => import("./App.main.fakes.harness"))`, so they do not
+// close over the test file's own consts.
 
 export class Engine {
   static instances: Engine[] = [];
@@ -85,10 +86,9 @@ export class RecordingCoordinator {
   deps: {
     onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
   };
-  // Actually calls `startRecorder` — see the file header's mock-fidelity
-  // note (U1: corrected). `readRecordedAudio` below is what actually
-  // supplies the post-stop audio blob today; this call only mirrors the
-  // real coordinator's shape.
+  // Actually calls `startRecorder`, mirroring the real coordinator's
+  // `this.#recorder = startRecorder(...)` (mock fidelity only).
+  // `readRecordedAudio` below is what supplies the post-stop audio blob.
   start = vi.fn(async (startRecorder: (onChunk: (blob: Blob) => void) => unknown) => {
     startRecorder(() => {});
   });
@@ -141,7 +141,7 @@ export const startOpusRecorder = vi.fn(
   (_stream: unknown, options: { onChunk: (b: Blob) => void }) => {
     // Emits one chunk synchronously for structural fidelity with a real
     // MediaRecorder (chunks arrive during the session, not only at stop).
-    // Goes nowhere in this suite (U1: corrected) — the coordinator mock
+    // Goes nowhere in this suite — the coordinator mock
     // above passes its own no-op `onChunk`, and there is no
     // `recordedChunksRef` left to fill; the post-stop audio blob these
     // scenarios need comes from `readRecordedAudio` instead.

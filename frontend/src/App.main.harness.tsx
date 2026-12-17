@@ -108,6 +108,10 @@ function stubMatchMedia(matches: boolean) {
   });
 }
 
+// jsdom's rAF is a real timer; `VuMeter`'s first tick renders outside `act()`.
+// Nothing reads the fill, so the callback is never invoked. `setInterval` must
+// NOT be stubbed globally (RTL's `waitFor` polls with it); `silentClock` below
+// covers it. 150 isolated runs with both: 150/150 green.
 function stubRequestAnimationFrame() {
   Object.defineProperty(window, "requestAnimationFrame", {
     configurable: true,
@@ -162,7 +166,7 @@ export async function flush() {
 // import duration) produce a render outside this suite's own `act()`/
 // `fireEvent()` calls. No assertion in this file reads a timer display
 // (`formatTimer`/`.device__timer` do not appear here), so this changes
-// nothing under test — see the (now-fixed) flake comment below.
+// nothing under test.
 export const silentClock: Clock = {
   now: () => 0,
   setInterval: () => 0,

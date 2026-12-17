@@ -94,7 +94,7 @@ export async function flush() {
  * A fully controllable `Clock`: `now()` only changes when the test calls
  * `advanceBy`, and `setInterval` never schedules a real timer — it just
  * remembers the handler so the test can invoke it deliberately via
- * `advanceBy`. One clock instance supports exactly one live interval at a
+ * `advanceBy`. No `vi.useFakeTimers()` (see `runtime/clock.ts`). One clock instance supports exactly one live interval at a
  * time, which is all any single effect ever registers.
  */
 export interface FakeClock extends Clock {

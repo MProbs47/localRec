@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
-/** App wiring: the import and annotation clocks (U1). */
+/** App wiring: the import and annotation clocks (U1).
+ *
+ * No `vi.useFakeTimers()` (see `runtime/clock.ts`). A new clock instance
+ * re-runs these effects, and each resets its value to `0` (the recording
+ * clock resumes instead; see `App.clock.test.tsx`). */
 
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";

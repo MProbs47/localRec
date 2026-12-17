@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
-/** App wiring: the recording clock (U1). */
+/** App wiring: the recording clock (U1). No `vi.useFakeTimers()` (`runtime/clock.ts`);
+ * a NEW clock instance re-runs the effect: this one resumes, the others reset. */
 
 import "@testing-library/jest-dom/vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";

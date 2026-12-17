@@ -108,7 +108,7 @@ The convention:
 - Sibling `describe` blocks created by a split keep the **identical title**, so every full test name
   stays byte-identical. (A new group of new tests gets its own title; this rule is about splitting
   existing blocks.)
-- Shared fixtures and harness code live next to the tests they serve as `<subject>.harness.ts`, inside `src`, so every gate sees them. `frontend/test-support/` is a protected gate folder and takes no ticket code.
+- Shared fixtures and harness code live next to the tests they serve as `<subject>.harness.ts(x)`, inside `src` (when one subject needs more than one file, an optional part goes before `.harness`: `<subject>.<part>.harness.ts`, e.g. `.fakes.`, `.pass.`), so every gate sees them. `frontend/test-support/` is a protected gate folder and takes no ticket code.
 - A long `it` may be cut into named helper steps; its assertions and its name stay.
 - A split may change import paths and call syntax in tests — never an assertion, a test name, a datum
   or a mock.
@@ -147,7 +147,12 @@ after it:
 
 3. **Coverage is unchanged.** `npx vitest run --coverage` (the coverage step of `npm run check`) prints
    a four-line summary — Statements, Branches, Functions, Lines, each with its `( covered/total )`
-   counts. Those totals before and after must be equal.
+   counts. Harness files inside `src` count toward coverage (`include: src/**`, only `*.test.*` is
+   excluded), so totals shift when harness code moves into its own file. When no harness file is
+   created or changed, equal totals are the proof. When a split creates harness files, the proof is
+   identical sorted test names, an identical `expect(` count and coverage that stays above the
+   thresholds. Excluding `*.harness.*` from coverage is the owner's decision (the config is a gate
+   file).
 
 ## "Seam" means two different things — do not mix them
 
