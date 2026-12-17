@@ -100,7 +100,13 @@ Diagnostics Journal ADR-0002.
 
 ## Rejected alternatives
 
-None recorded in the code.
+- A bare `onnxruntime-web` import: a second complete runtime with its own `env`, so the WASM path pin misses
+  transformers.js' env (CSP-blocked jsdelivr default) and a 26.1 MB `.wasm` breaks Cloudflare Pages' 25 MiB limit.
+- A full-q4f16 Whisper encoder: measurably too lossy on Swiss-German (hallucinated text, mangled proper nouns).
+- A q8 Whisper decoder on WebGPU: produces garbage (transformers.js #1317, KTD-W4(a)).
+- pyannote's 0.7045 cluster threshold: does not transfer (centroid versus average linkage, different distance scale).
+- Clustering per Range: would corrupt the share floor and the known-count reconciliation, which need the whole population.
+- Merging pyannote regions: they are emitted per local speaker, so merging would blend speakers and starve the clustering of the evidence its thresholds are calibrated on.
 
 ## Enforced by
 
@@ -112,4 +118,9 @@ Whisper load, warm-up and quality are manual hardware milestones.
 
 ## Measure
 
-None recorded in the code.
+- The diarization watchdog budgets (step and finish, R20) are provisional and generous: narrow them once
+  real-hardware measurement exists; do not widen them to silence a real stall.
+- `DEFAULT_CLUSTER_THRESHOLD` (0.5) is one Recording's calibration. The `[diarize]` console sweep log that
+  let the next run re-judge it is gone (the app no longer writes to the console); what remains is the
+  per-run Diagnostics Journal detail `SPEAKER_PASS_STATS` (segment and reliable counts, known speaker
+  count, phase-1 and kept speaker durations), which records no threshold sweep.

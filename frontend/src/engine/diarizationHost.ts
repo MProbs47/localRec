@@ -5,7 +5,7 @@ import type { DiarizationWorkerApi } from "../diarization/diarizationWorkerApi";
 import { isDiagnosticMessage } from "../worker/model/diagnosticMessage";
 import type { WorkerLike } from "./workerLike";
 
-/** R20. Provisional and generous: a watchdog firing during healthy work is worse than none. Do not widen it to silence a real stall. */
+/** R20. Provisional and generous: a watchdog firing during healthy work is worse than none. Narrow once measured; do not widen it to silence a real stall. */
 const DIARIZATION_STEP_WATCHDOG_MS = 900_000;
 
 /** Own, larger budget for the whole-recording clustering (KTD6): O(segments²) or worse. Same posture as above. */

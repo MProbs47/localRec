@@ -12,8 +12,7 @@ export type ProgressListener = (fraction: number) => void;
 export function createProgressAggregator(
   expectedFileCount: number,
   onProgress: ProgressListener,
-  // Whisper's q4f16 weights are plain `*.onnx`, so `whisperEngine.ts` passes its own matcher or the bar
-  // sits at 0. The tiny `.json`/tokenizer files must never match: they would make the fraction jump.
+  // Whisper's weights are plain `*.onnx`: `whisperEngine.ts` passes its own matcher or the bar sits at 0; tiny `.json` files must never match (fraction jump).
   matchesFile: (file: string) => boolean = (file) => file.endsWith(".onnx_data"),
 ): (event: ModelFileProgressEvent) => void {
   const perFileFraction = new Map<string, number>();
@@ -32,6 +31,7 @@ export function createProgressAggregator(
     const summed = Array.from(perFileFraction.values()).reduce((sum, value) => sum + value, 0);
     const overall = Math.min(summed / expectedFileCount, 1);
 
+    // Redundant today (the per-file clamp already makes the sum monotonic); kept so "never decreases" survives a change to that clamp.
     highWaterMark = Math.max(highWaterMark, overall);
     onProgress(highWaterMark);
   };
