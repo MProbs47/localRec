@@ -57,7 +57,7 @@ export function Steps({
   );
 }
 
-/** The checklist once stopped: headline, then «wird gespeichert» / «gespeichert in «Ordner» · fertig». */
+/** The checklist once stopped. */
 function StoppedSteps({
   finalizing,
   output,
