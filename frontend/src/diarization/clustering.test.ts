@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_CLUSTER_THRESHOLD } from "../session/diarizationRun";
 import {
   type ClusterDiagnostics,
   type ClusterOptions,
@@ -8,6 +7,7 @@ import {
   cosineDistance,
   type DurationGuardedClusterOptions,
 } from "./clustering";
+import { DEFAULT_CLUSTER_THRESHOLD } from "./clusterThreshold";
 import { DEFAULT_MIN_RELIABLE_DURATION_MS, DEFAULT_MIN_SPEAKER_SHARE } from "./diarize";
 
 const v = (...xs: number[]) => new Float32Array(xs);
