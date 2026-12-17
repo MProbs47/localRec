@@ -1,0 +1,13 @@
+{
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.config.ts"
+  },
+  "reporters": ["json"],
+  "jsonReporter": {
+    "fileName": "reports/mutation.json"
+  },
+  "mutate": ["src/**/*.ts", "src/**/*.tsx", "!src/**/*.test.*"],
+  "tempDirName": ".stryker-tmp",
+  "cleanTempDir": "always"
+}

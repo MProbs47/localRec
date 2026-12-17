@@ -1,4 +1,4 @@
-import { defineConfig } from 'vitest/config';
+import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
@@ -19,5 +19,14 @@ export default defineConfig({
     // gets to time the `waitFor` out. 10000 ms leaves headroom for a slow
     // `waitFor` plus whatever else the test does around it.
     testTimeout: 10000,
+    // *.int.test.ts need a real service: vitest.integration.config.ts, `just check-slow`
+    exclude: [...configDefaults.exclude, 'src/**/*.int.test.ts', '.stryker-tmp/**'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/**'],
+      exclude: ['src/**/*.test.*'],
+      reporter: ['text-summary'],
+      thresholds: { lines: 80, branches: 80, functions: 80, statements: 80 },
+    },
   },
 });
