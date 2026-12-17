@@ -187,6 +187,7 @@ export class SessionStore {
     return all.filter((session) => session.status === "active");
   }
 
+  // Ascending by `seq` only because the compound key `["sessionId","seq"]` sorts that way; nothing else sorts it and recovery relies on it.
   async listSegments(sessionId: string): Promise<SegmentRecord[]> {
     const db = await this.#open();
     this.#onTransaction?.();

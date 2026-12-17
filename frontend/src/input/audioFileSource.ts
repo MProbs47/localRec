@@ -1,7 +1,8 @@
 /**
  * Picker gesture to `Blob` + name only (no decoding). Audio AND video containers are accepted (R18):
  * a Teams/Zoom export is video and the ranged reader takes its audio track.
- * Cancel and every other picker failure resolve to `null`, never throw (no import error UI yet).
+ * `showOpenFilePicker` cancel (AbortError) and every other picker failure resolve to `null`, never throw (no import error UI yet).
+ * The `<input>` fallback fires `cancel` on dismiss; older browsers fire no event at all, so that promise stays pending.
  */
 
 export interface PickedAudioFile {

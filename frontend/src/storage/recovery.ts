@@ -5,6 +5,7 @@ import type { SegmentRecord, SessionRecord, SessionStore } from "./sessionStore"
 export interface RecoveryOutcome {
   recovered: boolean;
   session: SessionRecord;
+  /** Ascending by `seq`, exactly once each. */
   segments: SegmentRecord[];
 }
 
