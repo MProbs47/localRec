@@ -9,36 +9,32 @@
 
 import { AudioDecodeError } from "../audio/audioDecode";
 import { openProductionRangeSource } from "../audio/fileRangeReader";
-import { LiveCapture, type LiveCaptureStartOptions } from "../audio/liveCapture";
+import { LiveCapture } from "../audio/liveCapture";
 import type { PcmRangeSource } from "../audio/pcmRangeSource";
-import { startOpusRecorder } from "../audio/recorder";
-import { captureSystemAudio, SystemAudioError } from "../audio/systemAudio";
-import { type Problem, type ProblemCode, problemOf } from "../diagnostics/problem";
-import type { TimedTextSegment } from "../diarization/align";
-import type { Diarizer } from "../engine/engine";
+import { captureSystemAudio } from "../audio/systemAudio";
+import { type Problem, problemOf } from "../diagnostics/problem";
 import type { FallbackSink, FileSink, FileSystemAccessSink } from "../output/fileSink";
 import { createFileSink } from "../output/fileSink";
-import type { WakeLockController } from "../runtime/wakeLock";
-import type { SessionStore } from "../storage/sessionStore";
-import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 import type { TranscriptionLanguage } from "../worker/model/transcriptionLanguage";
-import type { TranscriptMessage } from "../worker/model/transcriptionWorkerApi";
 import type { ImportPhase } from "./importPipeline";
 import { type PostHocRunDeps, type PostHocRunResult, postHocRun } from "./postHocRun";
-import {
-  type FinalSegment,
-  type RecorderHandle,
-  type RecorderStarter,
-  RecordingCoordinator,
-  type RecordingCoordinatorDeps,
-} from "./recordingCoordinator";
+import { type FinalSegment, RecordingCoordinator } from "./recordingCoordinator";
+import type { CaptureLike, CoordinatorLike, SessionControllerDeps } from "./sessionPorts";
 import {
   type AnnotationState,
   INITIAL_ANNOTATION,
   type RunToken,
   SpeakerStage,
 } from "./speakerStage";
+import { type StartPathPorts, startMeeting, startRecord } from "./startPaths";
 
+export type {
+  CaptureLike,
+  CoordinatorLike,
+  EngineLike,
+  SessionControllerDeps,
+  TranscriptStoreLike,
+} from "./sessionPorts";
 export type { AnnotationState } from "./speakerStage";
 
 /** Says a pass's coverage gaps out loud once, at the end. Shared by both post-hoc passes; a failed range is reported last, winning the one-message channel. */
@@ -92,78 +88,6 @@ export type StartOutcome =
   | "no-system-audio"
   | "cancelled"
   | "capture-failed";
-
-/** The slice of `Engine` this controller needs — a structural fake in tests, the real `Engine` in production. */
-export interface EngineLike {
-  onSegment(cb: (message: TranscriptMessage) => void): () => void;
-  /** A bound field on the real `Engine`, so it can be handed straight to `LiveCapture`'s `onPcm`. */
-  feedAudio: (pcm: Float32Array) => void;
-  startLive(language?: string): void;
-  stopLive(): Promise<void>;
-  transcribeFile(
-    pcm: Float32Array,
-    onProgress?: (fraction: number) => void,
-    language?: string,
-  ): Promise<TranscriptSegment[]>;
-  /** The lazy diarization handle (the worker is created on the first call) — the speaker half of a run. */
-  diarizer(): Diarizer;
-}
-
-/** The slice of `TranscriptStore` this controller needs. */
-export interface TranscriptStoreLike {
-  /** `TranscriptStore` returns the stored segment; the controller ignores it. */
-  append(segment: FinalSegment): unknown;
-  /** A fresh transcript for a new run — every entry point resets before its first `await`. */
-  reset(): void;
-  /** The transcript currently on screen — what the speaker pass aligns against. Bounded (R14): past `DISPLAY_CAP` the oldest rows are gone, so the speaker export inherits that window. */
-  getSnapshot(): { readonly segments: readonly TimedTextSegment[] } | null;
-}
-
-/** The slice of `RecordingCoordinator` this controller needs. */
-export interface CoordinatorLike {
-  readonly sink: FileSink | null;
-  readonly outputName: string | null;
-  start(startRecorder: RecorderStarter): Promise<void>;
-  stop(): Promise<void>;
-  readRecordedAudio(): Promise<Blob | null>;
-  handleFinal(segment: FinalSegment): Promise<void>;
-}
-
-/** The slice of `LiveCapture` this controller needs. */
-export interface CaptureLike {
-  readonly recordStream: MediaStream | null;
-  getLevel: () => number;
-  start(options: LiveCaptureStartOptions): Promise<void>;
-  stop(): void;
-}
-
-export interface SessionControllerDeps {
-  // Composition root: App owns these; engine readiness is App's own concern, not the session's.
-  engine: EngineLike;
-  transcriptStore: TranscriptStoreLike;
-  sessionStore: SessionStore;
-  wakeLock: WakeLockController | null;
-  /** App's problem channel — everything the controller owns reports through this. */
-  onProblem: (problem: Problem) => void;
-  /** Withdraws every problem carrying `code`. Used once: `DIARIZATION_SKIPPED` belongs to ONE speaker pass, so a fresh session must clear a stale notice rather than leave it standing. */
-  clearProblem: (code: ProblemCode) => void;
-  // Optional module defaults, lazy arrows: they read the imported binding
-  // at CALL time, so `vi.mock` in App.test.tsx still takes effect.
-  createCoordinator?: (deps: RecordingCoordinatorDeps) => CoordinatorLike;
-  createCapture?: () => CaptureLike;
-  createSink?: () => Promise<FileSink>;
-  getUserMedia?: () => Promise<MediaStream>;
-  captureSystemAudio?: () => Promise<MediaStream>;
-  startRecorder?: (
-    stream: MediaStream,
-    options: { onChunk: (chunk: Blob) => void },
-  ) => RecorderHandle | null;
-  runPass?: (blob: Blob, deps: PostHocRunDeps) => Promise<PostHocRunResult>;
-  openSource?: (
-    blob: Blob,
-    hooks: { onScanProgress: (fraction: number) => void },
-  ) => Promise<PcmRangeSource>;
-}
 
 type Listener = () => void;
 
@@ -358,19 +282,6 @@ export class SessionController {
     return (this.#deps.openSource ?? ((b, h) => openProductionRangeSource(b, h)))(blob, hooks);
   }
 
-  /** The parallel `.webm` recorder over the capture's mixed stream. Chunks go to the coordinator's `.webm` writer; the post-hoc pass reads that file back. */
-  #recorderStarter(): RecorderStarter {
-    return (onChunk) => {
-      try {
-        return (
-          this.#deps.startRecorder ?? ((stream, options) => startOpusRecorder(stream, options))
-        )(this.#capture.recordStream!, { onChunk });
-      } catch {
-        return null; // no MediaRecorder → transcript-only recording, still valid
-      }
-    };
-  }
-
   /** The "a sink was created here" path — `RecordingCoordinator`'s `createSink` dep falls through to this when no sink was chosen up front. Deliberately does not assign `#outputSink`. */
   async #createAndRecordSink(): Promise<FileSink> {
     const sink = await this.#createSink();
@@ -444,105 +355,25 @@ export class SessionController {
       this.#deps.transcriptStore.reset(); // fresh transcript + run token, invalidating an in-flight prior-session pass
       this.#beginSession();
 
-      return options.mode === "meeting" ? this.#startMeeting() : this.#startRecord();
+      const ports = this.#startPorts();
+      return options.mode === "meeting" ? startMeeting(ports) : startRecord(ports, this.#language);
     }, "rejected");
   }
 
-  /** Local Recording: mic only, live-transcribed. Ordered so a cancelled folder picker aborts cleanly, which is why `engine.startLive()` is the LAST step. */
-  async #startRecord(): Promise<StartOutcome> {
-    // LiveCapture owns `mic` (the whole capture graph) once `start()` is
-    // called — a failed `start()` tears it back down itself.
-    const liveCapture = this.#capture;
-    let mic: MediaStream;
-    try {
-      mic = await this.#getUserMedia();
-    } catch {
-      return "mic-denied"; // `App` shows `MicDeniedScreen`; nothing acquired, nothing reported — the screen IS the message
-    }
-    try {
-      // A dead mic during a plain recording is reported the same way as during a meeting: the recording keeps running.
-      await liveCapture.start({
-        mic,
-        onPcm: this.#deps.engine.feedAudio,
-        onMicSilence: () => this.#deps.onProblem(problemOf("MIC_SILENT")),
-      });
-    } catch {
-      // `liveCapture.start` already tore the mic + graph down itself. No `detail`: may carry filesystem/permission text.
-      this.#deps.onProblem(problemOf("RECORD_START_FAILED"));
-      liveCapture.stop();
-      return "start-failed";
-    }
-
-    // Open output/persistence/wake-lock + the parallel audio recorder.
-    try {
-      await this.#coordinator.start(this.#recorderStarter());
-    } catch {
-      // Every disk/permission failure lands here identically. LiveCapture owns the teardown now.
-      this.#deps.onProblem(problemOf("RECORD_START_FAILED"));
-      liveCapture.stop();
-      return "start-failed";
-    }
-
-    this.#adoptCoordinatorOutput(); // the sink the coordinator retained is authoritative from here on
-
-    this.#deps.engine.startLive(this.#language);
-    this.#publish({ phase: "recording" });
-    return "started";
-  }
-
-  /**
-   * The "Online Meeting" path, deliberately record-only: mic + system audio
-   * mixed to `.webm`, no live transcription (keeps the GPU free for the
-   * meeting app). `stop()` later hands the recording to `#runImport` for
-   * post-hoc transcription + diarization. Output folder must already be
-   * chosen: `getDisplayMedia`'s picker needs the click's gesture.
-   */
-  async #startMeeting(): Promise<StartOutcome> {
-    // System audio first — its picker needs this click's gesture; a cancel
-    // or missing checkbox aborts cleanly before touching the mic.
-    let system: MediaStream;
-    try {
-      system = await this.#captureSystemAudio();
-    } catch (error) {
-      if (error instanceof SystemAudioError && error.reason === "no-audio-track")
-        return "no-system-audio";
-      if (error instanceof SystemAudioError && error.reason === "aborted") return "cancelled";
-      return "capture-failed";
-    }
-
-    // Mic next; a denied mic tears `system` down here (LiveCapture never saw it).
-    let mic: MediaStream;
-    try {
-      mic = await this.#getUserMedia();
-    } catch {
-      this.#deps.onProblem(problemOf("MEETING_START_FAILED"));
-      system.getTracks().forEach((track) => {
-        track.stop();
-      });
-      return "mic-denied";
-    }
-
-    // LiveCapture owns both streams from here on. No `onPcm`: record-only, RMS still drives the VU meter internally.
-    // `onMicSilence`: the VU meter sums mic + remote, so a dead mic looks healthy while only the other side is
-    // recorded; LiveCapture watches the mic branch alone and reports once, but the recording keeps running.
-    const liveCapture = this.#capture;
-    try {
-      await liveCapture.start({
-        mic,
-        system,
-        onMicSilence: () => this.#deps.onProblem(problemOf("MIC_SILENT")),
-      });
-
-      await this.#coordinator.start(this.#recorderStarter()); // no engine.startLive(): not transcribed live
-      this.#adoptCoordinatorOutput();
-      this.#publish({ phase: "recording" });
-      return "started";
-    } catch {
-      // LiveCapture owns mic/system teardown now.
-      this.#deps.onProblem(problemOf("MEETING_START_FAILED"));
-      liveCapture.stop();
-      return "start-failed";
-    }
+  #startPorts(): StartPathPorts {
+    const deps = this.#deps;
+    return {
+      capture: this.#capture,
+      coordinator: this.#coordinator,
+      getUserMedia: () => this.#getUserMedia(),
+      captureSystemAudio: () => this.#captureSystemAudio(),
+      startRecorder: deps.startRecorder,
+      feedAudio: deps.engine.feedAudio,
+      startLive: (language) => deps.engine.startLive(language),
+      onProblem: deps.onProblem,
+      adoptCoordinatorOutput: () => this.#adoptCoordinatorOutput(),
+      publishRecording: () => this.#publish({ phase: "recording" }),
+    };
   }
 
   /** The "end this run" intent — a no-op unless a recording is actually running (see `#runExclusive`'s comment on the phase precondition). */
