@@ -1,6 +1,6 @@
 # Architecture
 
-- **Status**: draft
+- **Status**: accepted
 - **Date**: 2026-12-17
 
 The technical layout of localRec following [arc42](https://arc42.org), kept lean and describing the system as it is today. It is a draft until the owner has read it. Domain terms (Recording, Run, Range, Seam, Gap, Problem, Speaker Timeline) are defined in `CONTEXT.md`, which is this project's glossary.
