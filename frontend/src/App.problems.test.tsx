@@ -1068,3 +1068,57 @@ describe("Diagnostics Journal: every reported Problem is recorded", () => {
     );
   });
 });
+
+describe("Diagnostics Journal: the copied report is read at the click", () => {
+  function copiedLines(): string[] {
+    const writeText = vi.fn((_text: string) => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    fireEvent.click(screen.getByRole("button", { name: "Copy error details" }));
+    return (writeText.mock.calls[0][0] as string).split("\n");
+  }
+
+  it("carries a Problem the status line dropped and an entry written after the line was drawn", async () => {
+    const journal = createDiagnosticsJournal({ now: () => 0 });
+    await reachReady({ journal });
+    act(() => {
+      latestCoordinator().deps.onPersistenceFailure?.({
+        what: "audio",
+        error: new Error("disk gone"),
+      });
+    });
+    await expectRunStatus(
+      "Achtung: Audio wird gerade nicht mehr gespeichert.",
+      "AUDIO_WRITE_FAILED",
+    );
+    act(() => {
+      window.dispatchEvent(
+        new PromiseRejectionEvent("unhandledrejection", {
+          promise: Promise.reject(new Error("kaboom")).catch(() => undefined) as Promise<never>,
+          reason: new Error("kaboom"),
+        }),
+      );
+    });
+    journal.append("LIVE_WINDOW_SKIPPED", "late");
+
+    const lines = copiedLines();
+
+    expect(runStatusCode()).toBe("AUDIO_WRITE_FAILED");
+    expect(lines.some((line) => /^\+0ms PROBLEM_REPORTED AUDIO_WRITE_FAILED\b/.test(line))).toBe(
+      true,
+    );
+    expect(lines).toContain("+0ms PROBLEM_REPORTED UNEXPECTED_REJECTION");
+    expect(lines.at(-1)).toBe("+0ms LIVE_WINDOW_SKIPPED late");
+  });
+
+  it("carries an entry written after the error screen was drawn", async () => {
+    const journal = createDiagnosticsJournal({ now: () => 0 });
+    renderApp({ journal });
+    await flush();
+    fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
+    act(() => latestEngine().setStatus("failed", { error: "network down" }));
+    await waitFor(() => expect(deviceState()).toBe("error"));
+    journal.append("MODEL_PREFETCH_FAILED", "late");
+
+    expect(copiedLines().at(-1)).toBe("+0ms MODEL_PREFETCH_FAILED late");
+  });
+});

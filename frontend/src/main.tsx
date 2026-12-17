@@ -69,11 +69,12 @@ const isPhone =
   window.matchMedia("(pointer: coarse)").matches &&
   Math.min(window.innerWidth, window.innerHeight) <= PHONE_SHORT_EDGE_PX;
 
+// One journal instance, created above `ErrorBoundary` and `App` so the crash report carries it too.
+const journal = createDiagnosticsJournal();
+
 // Without an error boundary, a throw during render would empty the root into
 // a blank page — indistinguishable from a crashed browser. Wraps BOTH views:
 // a phone can render wrong too, and its whole job is to be readable.
-const journal = createDiagnosticsJournal();
-
 createRoot(rootElement).render(
   <StrictMode>
     <ErrorBoundary journal={journal}>

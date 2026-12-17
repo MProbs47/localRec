@@ -185,7 +185,7 @@ export class Engine {
   #stallTimer: ReturnType<typeof setTimeout> | undefined;
 
   /** `feedAudio` fires once per PCM chunk — journals a rejection at most once per live session, so a wedged/dead worker doesn't flood the journal per-chunk. Reset at the start of each `startLive()`. */
-  #feedAudioErrorLogged = false;
+  #feedAudioErrorJournaled = false;
 
   readonly #journal: DiagnosticsJournal | undefined;
 
@@ -314,7 +314,7 @@ export class Engine {
         if (this.#loadSettled) return;
         this.#finishLoad({
           status: "failed",
-          error: error instanceof Error ? error.message : String(error),
+          error: reasonMessage(error),
         });
       });
   }
@@ -339,11 +339,11 @@ export class Engine {
    * nothing.
    */
   startLive(language?: string): void {
-    this.#feedAudioErrorLogged = false; // fresh session, fresh right to log its first failure
+    this.#feedAudioErrorJournaled = false; // fresh session, fresh right to log its first failure
     this.#transcriptionApi.start(language).catch((error: unknown) => {
       this.#publish({
         status: "failed",
-        error: error instanceof Error ? error.message : String(error),
+        error: reasonMessage(error),
       });
     });
   }
@@ -355,14 +355,14 @@ export class Engine {
    * engine.feedAudio })` never needs a fresh closure per render.
    *
    * This fires once per audio chunk, so journaling every failure would
-   * flood the journal; `#feedAudioErrorLogged` caps it at one entry per session.
+   * flood the journal; `#feedAudioErrorJournaled` caps it at one entry per session.
    */
   feedAudio = (chunk: Float32Array): void => {
     this.#transcriptionApi
       .feedAudio(Comlink.transfer(chunk, [chunk.buffer]))
       .catch((error: unknown) => {
-        if (this.#feedAudioErrorLogged) return;
-        this.#feedAudioErrorLogged = true;
+        if (this.#feedAudioErrorJournaled) return;
+        this.#feedAudioErrorJournaled = true;
         this.#journal?.append("PCM_CHUNK_REJECTED", reasonMessage(error));
       });
   };

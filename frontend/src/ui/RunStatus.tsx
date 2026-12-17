@@ -17,7 +17,7 @@
  */
 
 import { buildStamp } from "../diagnostics/build";
-import type { JournalEntry } from "../diagnostics/journal";
+import type { DiagnosticsJournal } from "../diagnostics/journal";
 import { formatProblemReport } from "../diagnostics/report";
 import { type StringKey, t } from "../i18n";
 import type { Problem } from "../session/problem";
@@ -30,8 +30,8 @@ export function RunStatus({
 }: {
   problem: Problem | null;
   onDismiss: () => void;
-  /** Read at render, so the copied report carries the entries so far. */
-  journal?: { entries: () => readonly JournalEntry[] };
+  /** Read when the copy button is clicked, so the copied report carries the entries so far. */
+  journal?: Pick<DiagnosticsJournal, "entries">;
 }) {
   if (!problem) return null;
   // The template literal's type is checked against `StringKey`'s union at
@@ -49,12 +49,14 @@ export function RunStatus({
       <span className="run-status__code">{problem.code}</span>
       {problem.severity === "degraded" && (
         <CopyReportButton
-          report={formatProblemReport(
-            problem,
-            { build: buildStamp, userAgent: navigator.userAgent },
-            undefined,
-            journal?.entries(),
-          )}
+          report={() =>
+            formatProblemReport(
+              problem,
+              { build: buildStamp, userAgent: navigator.userAgent },
+              undefined,
+              journal?.entries(),
+            )
+          }
         />
       )}
       <button

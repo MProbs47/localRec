@@ -1,4 +1,4 @@
-import type { JournalEntry } from "../diagnostics/journal";
+import type { DiagnosticsJournal } from "../diagnostics/journal";
 import type { EngineSnapshot } from "../engine/engine";
 import { t } from "../i18n";
 import type { PickedAudioFile } from "../input/audioFileSource";
@@ -82,8 +82,8 @@ export interface DeviceScreenProps {
   onRetryMic: () => void;
   /** Opens the folder picker for the record-mode setup screen (App.tsx's `prepareRecording`). */
   onPrepareRecording: () => void;
-  /** The Diagnostics Journal, read at render time by the error screen's problem report. */
-  journal?: { entries: () => readonly JournalEntry[] };
+  /** The Diagnostics Journal, read when the error screen's copy button is clicked. */
+  journal?: Pick<DiagnosticsJournal, "entries">;
 }
 
 /**
