@@ -65,12 +65,12 @@ Fifteen blocks, one per folder of the frontend source, except where noted. Which
 | diarization | Speaker segmentation, embedding, clustering, alignment into the Speaker Timeline |
 | transcription | Whisper engine, engine contract, progress, ORT WASM paths (the model part of the worker folder) |
 | audio | Capture, ring buffer, resampling, PCM Range sources |
-| diagnostics | Diagnostics Journal, copied bug report, build and location facts |
+| diagnostics | Problem vocabulary, Diagnostics Journal, copied bug report, build and location facts |
 | i18n | UI strings in five languages, locale, Speaker label |
 | storage | Session Records, model and shell caches, Recovery |
 | runtime | Injected clock, wake lock |
 | input | The audio file source for File Import |
-| trust | Guards: CSP, dependency integrity, the i18n boundary |
+| trust | Guards: CSP, dependency integrity, the i18n boundary, complete Problem texts |
 
 **Layering.** Main thread: app, then ui, then session, then engine, output, audio and the leaves. Worker threads: entry, then session, diarization, transcription and storage. Leaves (audio, i18n, storage, runtime, input, transcription) import nothing; nothing imports entry, ui or app, except app importing ui.
 

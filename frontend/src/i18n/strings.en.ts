@@ -266,7 +266,7 @@ export const en = {
     "Speaker detection was restarted after a stall — this pass was abandoned. Try again.",
 
   // One `problem.<CODE>` key per `ProblemCode` (`src/diagnostics/problem.ts`), enforced complete
-  // by `src/i18n/problemKeys.test.ts`.
+  // by `src/trust/problemKeys.test.ts`.
   "problem.AUDIO_EMPTY_FILE": "The selected file contains no audio.",
   "problem.AUDIO_DECODE_REJECTED":
     "This file could not be opened, or its audio codec is one this browser cannot decode.",
