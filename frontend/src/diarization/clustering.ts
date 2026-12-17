@@ -22,6 +22,8 @@
  * output is deterministic regardless of internal merge order.
  */
 
+import { findClosestPair, initialLinkageState, mergeClusters } from "./linkage";
+
 export type ClusterOptions =
   | {
       mode: "auto";
@@ -105,6 +107,24 @@ function absorbSmallClusters(
   return large;
 }
 
+// The symmetric pairwise distance matrix, flat: ONE `Float32Array` of n²
+// entries indexed `i * n + j`, not n JS arrays of doubles — half the bytes,
+// no per-row object overhead. Reaches 500 MB around 11 000 segments, the
+// stated ceiling. Also the CLUSTER distance matrix: row/column `i` holds
+// the current cluster represented by `i`, kept up to date by Lance-Williams.
+function buildDistanceMatrix(embeddings: readonly Float32Array[]): Float32Array {
+  const n = embeddings.length;
+  const dist = new Float32Array(n * n);
+  for (let i = 0; i < n; i++) {
+    for (let j = i + 1; j < n; j++) {
+      const d = cosineDistance(embeddings[i], embeddings[j]);
+      dist[i * n + j] = d;
+      dist[j * n + i] = d;
+    }
+  }
+  return dist;
+}
+
 /**
  * Assigns each embedding a 0-based cluster label. Empty input → `[]`; a single
  * embedding → `[0]`. See the file header for the two stopping modes and the
@@ -118,85 +138,22 @@ export function clusterEmbeddings(
   if (n === 0) return [];
   if (n === 1) return [0];
 
-  // The symmetric pairwise distance matrix, flat: ONE `Float32Array` of n²
-  // entries indexed `i * n + j`, not n JS arrays of doubles — half the bytes,
-  // no per-row object overhead. Reaches 500 MB around 11 000 segments, the
-  // stated ceiling. Also the CLUSTER distance matrix: row/column `i` holds
-  // the current cluster represented by `i`, kept up to date by Lance-Williams.
-  const dist = new Float32Array(n * n);
-  for (let i = 0; i < n; i++) {
-    for (let j = i + 1; j < n; j++) {
-      const d = cosineDistance(embeddings[i], embeddings[j]);
-      dist[i * n + j] = d;
-      dist[j * n + i] = d;
-    }
-  }
-
-  // A cluster lives at its representative's original index — always the
-  // SMALLEST member index, because the merge below always folds the higher
-  // representative into the lower. Scanning active representatives in ascending
-  // order therefore enumerates cluster pairs in exactly the order the previous
-  // compacted-array implementation did, which is what keeps the strict-`<`
-  // tie-break (first closest pair found wins) producing identical clusters.
-  const members: number[][] = Array.from({ length: n }, (_, i) => [i]);
-  const active = new Uint8Array(n).fill(1);
-  const size = new Int32Array(n).fill(1);
-  let clusterCount = n;
-
+  const state = initialLinkageState(buildDistanceMatrix(embeddings), n);
   const targetK = options.mode === "fixed" ? Math.max(1, Math.min(options.k, n)) : 1;
 
-  while (clusterCount > targetK) {
-    // Find the closest pair of clusters — now an O(1) matrix read per pair
-    // instead of an O(members) rescan of both clusters, which was the actual
-    // cost win (see the file header). This search still has to look at every
-    // active pair, so it stays O(n²) PER MERGE regardless — that part of the
-    // shape did not change, only what happens per pair.
-    let bestI = -1;
-    let bestJ = -1;
-    let bestDist = Infinity;
-    for (let i = 0; i < n; i++) {
-      if (!active[i]) continue;
-      const row = i * n;
-      for (let j = i + 1; j < n; j++) {
-        if (!active[j]) continue;
-        const d = dist[row + j];
-        if (d < bestDist) {
-          bestDist = d;
-          bestI = i;
-          bestJ = j;
-        }
-      }
-    }
-    if (bestI < 0) break;
+  while (state.clusterCount > targetK) {
+    const pair = findClosestPair(state);
+    if (!pair) break;
 
     // Auto mode stops as soon as even the closest pair is too far apart to be
     // the same speaker.
-    if (options.mode === "auto" && bestDist > options.distanceThreshold) break;
+    if (options.mode === "auto" && pair.distance > options.distanceThreshold) break;
 
-    // Lance-Williams update for average linkage:
-    //   d(i∪j, k) = (nᵢ·d(i,k) + nⱼ·d(j,k)) / (nᵢ + nⱼ)
-    // For average linkage this is EXACT, not an approximation — it produces the
-    // same distances recomputing from members would, which is why this is a
-    // cost fix and not a change to how speakers are grouped.
-    const ni = size[bestI];
-    const nj = size[bestJ];
-    for (let k = 0; k < n; k++) {
-      if (!active[k] || k === bestI || k === bestJ) continue;
-      const merged = (ni * dist[bestI * n + k] + nj * dist[bestJ * n + k]) / (ni + nj);
-      dist[bestI * n + k] = merged;
-      dist[k * n + bestI] = merged;
-    }
-
-    // Merge j into i, retire j.
-    const absorbed = members[bestJ];
-    for (let m = 0; m < absorbed.length; m++) members[bestI].push(absorbed[m]);
-    size[bestI] = ni + nj;
-    active[bestJ] = 0;
-    clusterCount--;
+    mergeClusters(state, pair.i, pair.j);
   }
 
   let clusters: number[][] = [];
-  for (let i = 0; i < n; i++) if (active[i]) clusters.push(members[i]);
+  for (let i = 0; i < n; i++) if (state.active[i]) clusters.push(state.members[i]);
 
   // pyannote min_cluster_size cleanup (auto mode only): fold small clusters
   // into their nearest large one so short/noisy segments don't inflate the
