@@ -831,12 +831,31 @@ describe("RecordingCoordinator.start: rollback after the recorder began", () => 
     expect(h.coordinator.phase).toBe("idle");
     expect(h.recorder.handle.stopped).toBe(true);
     expect(h.coordinator.sessionId).toBeNull();
+    expect(openedFile(h.sink, "transkript.txt").closed).toBe(true);
+    expect(openedFile(h.sink, "transkript.srt").closed).toBe(true);
+  });
+});
+
+describe("RecordingCoordinator.start: rollback order and its own failures", () => {
+  it("stops the recorder before it closes the files", async () => {
+    const h = makeHarness();
+    vi.spyOn(h.store, "createSession").mockRejectedValueOnce(new Error("IndexedDB unavailable"));
+    const names = ["transkript.txt", "transkript.srt", "transkript.webm"];
+    let closedAtStop: boolean[] = [];
+    vi.spyOn(h.recorder.handle, "stop").mockImplementation(() => {
+      closedAtStop = names.map((name) => openedFile(h.sink, name).closed);
+    });
+
+    await expect(h.coordinator.start(h.recorder.start)).rejects.toThrow("IndexedDB unavailable");
+
+    expect(closedAtStop).toEqual([false, false, false]);
+    expect(names.map((name) => openedFile(h.sink, name).closed)).toEqual([true, true, true]);
   });
 
   it("rejects with the start failure, not with a failure of the rollback itself", async () => {
     const h = makeHarness();
     vi.spyOn(h.store, "createSession").mockImplementationOnce(async () => {
-      openedFile(h.sink, "transkript.txt").failCloseWith = new Error("close refused");
+      openedFile(h.sink, "transkript.webm").failCloseWith = new Error("close refused");
       throw new Error("IndexedDB unavailable");
     });
 
@@ -845,6 +864,7 @@ describe("RecordingCoordinator.start: rollback after the recorder began", () => 
     expect(h.coordinator.phase).toBe("idle");
     expect(h.recorder.handle.stopped).toBe(true);
     expect(openedFile(h.sink, "transkript.srt").closed).toBe(true);
+    expect(openedFile(h.sink, "transkript.txt").closed).toBe(true);
   });
 
   it("starts a fresh Recording Session on the retry", async () => {

@@ -246,18 +246,12 @@ export class RecordingCoordinator {
    * Best-effort undo of a failed `start()`, in reverse order of opening. Every
    * step is isolated so one failure neither skips the next step nor replaces
    * the start error. Ends in phase `idle`. Close failures are NOT reported through
-   * `onPersistenceFailure`: nothing was being recorded yet. The sink and its
-   * name stay, as after `stop()`.
+   * `onPersistenceFailure`: R22 (every write failure reaches the Problem channel,
+   * see CONTEXT.md) covers a running Recording, but here none ever ran and the
+   * start error already reaches the caller. The sink and its name stay, as
+   * after `stop()`.
    */
   async #rollbackStart(): Promise<void> {
-    if (this.#heartbeatId !== null) {
-      try {
-        this.#clearInterval(this.#heartbeatId);
-      } catch {
-        // best-effort rollback
-      }
-      this.#heartbeatId = null;
-    }
     try {
       this.#recorder?.stop();
     } catch {
