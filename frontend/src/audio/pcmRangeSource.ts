@@ -157,10 +157,12 @@ class RangeAccumulator {
     const channels = sample.numberOfChannels;
     if (!(frames > 0) || !(channels > 0) || !(sample.sampleRate > 0)) return;
 
-    const mono = this.monoFor(sample.sampleRate);
+    const mono = this.lockRateAndGetMono(sample.sampleRate);
 
     // Where this packet belongs inside the range, from its own timestamp.
     // Negative for the packet that straddles the range start.
+    // `lockRateAndGetMono` has just fixed (or verified) `this.sourceRate`, so it
+    // equals `sample.sampleRate` here — it must stay called before this line.
     const offset = Math.round((sample.timestamp - this.startSec) * this.sourceRate);
     const from = Math.max(0, -offset);
     const to = Math.min(frames, mono.length - offset);
@@ -199,7 +201,11 @@ class RangeAccumulator {
       : resample(filled, sourceRate, TARGET_SAMPLE_RATE);
   }
 
-  private monoFor(sampleRate: number): Float32Array {
+  /**
+   * Fixes the Range's source rate on the first packet (allocating the mono
+   * buffer at that rate) and throws if a later packet's rate differs.
+   */
+  private lockRateAndGetMono(sampleRate: number): Float32Array {
     if (this.mono === null) {
       this.sourceRate = sampleRate;
       this.mono = new Float32Array(
