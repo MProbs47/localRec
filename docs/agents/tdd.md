@@ -97,6 +97,50 @@ Concretely for Plan 009b, where the units differ:
 - **Stop condition, plan-wide:** a red `frontend/src/App.test.tsx` after a slice means stop — never "adjust the
   test". This outranks any instinct the `tdd` skill might suggest.
 
+## Splitting a test file
+
+Owner decision, 2026-12-17: a test file over the file-length limit, and a `describe` callback over the
+function-length limit, get split. A split is a **move** under the behaviour-equality contract, so the
+suite stays the oracle and the loop above does not apply.
+
+The convention:
+
+- Sibling `describe` blocks created by a split keep the **identical title**, so every full test name
+  stays byte-identical. (A new group of new tests gets its own title; this rule is about splitting
+  existing blocks.)
+- Shared fixtures and harness code live in `frontend/test-support/`, outside `src`.
+- A long `it` may be cut into named helper steps; its assertions and its name stay.
+- A split may change import paths and call syntax in tests — never an assertion, a test name, a datum
+  or a mock.
+
+This does not break "never edit a test to make code pass" (`CODING_STANDARDS.md`, Tests), and it is not
+the frozen `frontend/src/App.test.tsx` case above: a split changes where a test lives, not what it
+asserts, and no code is being bent onto it. What replaces the empty-diff gate for a split is the proof
+below.
+
+A split ticket is done only when **all three** hold. Run from `frontend/`, before the split and again
+after it:
+
+1. **The sorted list of full test names is identical.** `npx vitest list` prints one
+   `path > describe > … > it` line per test; the path legitimately changes in a split, the names must not.
+
+   ```bash
+   npx vitest list | sed 's/^[^ ]* > //' | sort > /tmp/names-before.txt   # before
+   npx vitest list | sed 's/^[^ ]* > //' | sort > /tmp/names-after.txt    # after
+   diff /tmp/names-before.txt /tmp/names-after.txt                        # must print nothing
+   ```
+
+2. **The number of `expect(` is unchanged.** Tests only move between the affected files, so sum the
+   count over exactly those files (the original plus the new ones):
+
+   ```bash
+   grep -c "expect(" <affected files> | awk -F: '{s+=$2} END{print s}'
+   ```
+
+3. **Coverage is unchanged.** `npx vitest run --coverage` (the coverage step of `npm run check`) prints
+   a four-line summary — Statements, Branches, Functions, Lines, each with its `( covered/total )`
+   counts. Those totals before and after must be equal; the test count must not shrink either.
+
 ## "Seam" means two different things — do not mix them
 
 This is a live collision, and it will bite an agent that runs `/tdd` here without reading this.
