@@ -30,7 +30,7 @@ input         = ["frontend/src/input"]
 trust         = ["frontend/src/trust"]
 
 [allowed]
-app           = ["ui", "session", "engine", "audio", "output", "diagnostics", "i18n", "input", "runtime", "storage"]
+app           = ["ui", "session", "engine", "audio", "output", "diagnostics", "i18n", "input", "runtime", "storage", "transcription"]
 ui            = ["session", "engine", "diagnostics", "diarization", "i18n", "input", "output", "storage", "transcription"]
 entry         = ["session", "diarization", "transcription", "storage"]
 session       = ["audio", "diagnostics", "diarization", "engine", "i18n", "output", "runtime", "storage", "transcription"]
