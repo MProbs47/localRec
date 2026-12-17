@@ -124,7 +124,7 @@ export function moduleName(path: string): string {
   return base.replace(/\.(mjs|cjs|js)$/, "");
 }
 
-/** Compares the modules whose text matches `pattern` against the expected list, both sorted and de-duplicated by module name. */
+/** Compares the modules whose text matches `pattern` against the expected list, the found modules de-duplicated by module name, both lists sorted. */
 function compareModuleLists(
   files: readonly ScannedFile[],
   pattern: RegExp,
