@@ -87,18 +87,28 @@ export function hammingWindow(n: number): Float64Array {
   return w;
 }
 
+export interface MelFilterbankOptions {
+  numMelBins: number;
+  fftSize: number;
+  sampleRate: number;
+  lowFreqHz: number;
+  highFreqHz: number;
+}
+
+/** Weight of the triangle (`left`, `center`, `right`, in mel) at `mel`. */
+function triangleWeight(mel: number, left: number, center: number, right: number): number {
+  if (mel >= left && mel <= center) return (mel - left) / (center - left);
+  if (mel > center && mel <= right) return (right - mel) / (right - center);
+  return 0;
+}
+
 /**
  * Triangular mel filterbank: `numMelBins` filters over the `fftSize/2 + 1`
  * power-spectrum bins, peaks equally spaced in mel between `lowFreq` and
  * `highFreq`. Returned as `numMelBins` arrays of length `fftSize/2 + 1`.
  */
-export function melFilterbank(
-  numMelBins: number,
-  fftSize: number,
-  sampleRate: number,
-  lowFreqHz: number,
-  highFreqHz: number,
-): Float64Array[] {
+export function melFilterbank(options: MelFilterbankOptions): Float64Array[] {
+  const { numMelBins, fftSize, sampleRate, lowFreqHz, highFreqHz } = options;
   const nyquist = sampleRate / 2;
   const highHz = highFreqHz > 0 ? highFreqHz : nyquist;
   const numSpectrumBins = fftSize / 2 + 1;
@@ -115,16 +125,14 @@ export function melFilterbank(
 
   const filters: Float64Array[] = [];
   for (let m = 1; m <= numMelBins; m++) {
-    const left = melPoints[m - 1];
-    const center = melPoints[m];
-    const right = melPoints[m + 1];
     const filter = new Float64Array(numSpectrumBins);
     for (let k = 0; k < numSpectrumBins; k++) {
-      const mel = hzToMel(binHz(k));
-      let weight = 0;
-      if (mel >= left && mel <= center) weight = (mel - left) / (center - left);
-      else if (mel > center && mel <= right) weight = (right - mel) / (right - center);
-      filter[k] = weight;
+      filter[k] = triangleWeight(
+        hzToMel(binHz(k)),
+        melPoints[m - 1],
+        melPoints[m],
+        melPoints[m + 1],
+      );
     }
     filters.push(filter);
   }
@@ -175,6 +183,64 @@ function fftInPlace(re: Float64Array, im: Float64Array): void {
   }
 }
 
+/** One frame of `pcm` starting at `start`, scaled to the int16 range Kaldi assumes (see file header). */
+function scaledFrame(
+  pcm: Float32Array,
+  start: number,
+  frameLength: number,
+  scale: number,
+): Float64Array {
+  const frame = new Float64Array(frameLength);
+  for (let i = 0; i < frameLength; i++) frame[i] = pcm[start + i] * scale;
+  return frame;
+}
+
+/** Subtract the frame mean (in place). */
+function removeDcOffset(frame: Float64Array): void {
+  const n = frame.length;
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += frame[i];
+  mean /= n;
+  for (let i = 0; i < n; i++) frame[i] -= mean;
+}
+
+/** Pre-emphasis (Kaldi order: highest index first, sample 0 uses itself), in place. */
+function preEmphasize(frame: Float64Array, coefficient: number): void {
+  for (let i = frame.length - 1; i > 0; i--) frame[i] -= coefficient * frame[i - 1];
+  frame[0] -= coefficient * frame[0];
+}
+
+/** Window the frame, zero-pad it into `re`/`im`, FFT, and return the power spectrum. */
+function powerSpectrum(
+  frame: Float64Array,
+  window: Float64Array,
+  re: Float64Array,
+  im: Float64Array,
+): Float64Array {
+  re.fill(0);
+  im.fill(0);
+  for (let i = 0; i < frame.length; i++) re[i] = frame[i] * window[i];
+  fftInPlace(re, im);
+  const power = new Float64Array(re.length / 2 + 1);
+  for (let k = 0; k < power.length; k++) power[k] = re[k] * re[k] + im[k] * im[k];
+  return power;
+}
+
+/** Natural-log (floored) mel energies of one power spectrum, written into `out` from `offset`. */
+function logMelEnergies(
+  power: Float64Array,
+  filters: Float64Array[],
+  out: Float32Array,
+  offset: number,
+): void {
+  for (let m = 0; m < filters.length; m++) {
+    const filter = filters[m];
+    let energy = 0;
+    for (let k = 0; k < power.length; k++) energy += power[k] * filter[k];
+    out[offset + m] = Math.log(Math.max(energy, EPSILON));
+  }
+}
+
 /**
  * Computes the log-mel fbank matrix for one 16 kHz mono PCM buffer. Returns an
  * empty matrix (0 frames) when the audio is shorter than one frame (Kaldi
@@ -193,56 +259,23 @@ export function computeFbank(
   const numFrames = 1 + Math.floor((pcm.length - frameLength) / frameShift);
   const fftSize = nextPow2(frameLength);
   const window = hammingWindow(frameLength);
-  const filters = melFilterbank(
+  const filters = melFilterbank({
     numMelBins,
     fftSize,
-    config.sampleRate,
-    config.lowFreqHz,
-    config.highFreqHz,
-  );
+    sampleRate: config.sampleRate,
+    lowFreqHz: config.lowFreqHz,
+    highFreqHz: config.highFreqHz,
+  });
 
   const out = new Float32Array(numFrames * numMelBins);
   const re = new Float64Array(fftSize);
   const im = new Float64Array(fftSize);
 
   for (let f = 0; f < numFrames; f++) {
-    const start = f * frameShift;
-
-    // Copy frame, scaled to the int16 range Kaldi assumes (see file header).
-    const frame = new Float64Array(frameLength);
-    for (let i = 0; i < frameLength; i++) frame[i] = pcm[start + i] * config.waveformScale;
-
-    // 1. Remove DC offset (subtract frame mean).
-    if (config.removeDcOffset) {
-      let mean = 0;
-      for (let i = 0; i < frameLength; i++) mean += frame[i];
-      mean /= frameLength;
-      for (let i = 0; i < frameLength; i++) frame[i] -= mean;
-    }
-
-    // 2. Pre-emphasis (Kaldi order: highest index first, sample 0 uses itself).
-    if (config.preemphasis !== 0) {
-      for (let i = frameLength - 1; i > 0; i--) frame[i] -= config.preemphasis * frame[i - 1];
-      frame[0] -= config.preemphasis * frame[0];
-    }
-
-    // 3. Povey window, zero-padded into the FFT buffers.
-    re.fill(0);
-    im.fill(0);
-    for (let i = 0; i < frameLength; i++) re[i] = frame[i] * window[i];
-
-    // 4. FFT → power spectrum → mel → natural log (floored).
-    fftInPlace(re, im);
-    const numSpectrumBins = fftSize / 2 + 1;
-    const power = new Float64Array(numSpectrumBins);
-    for (let k = 0; k < numSpectrumBins; k++) power[k] = re[k] * re[k] + im[k] * im[k];
-
-    for (let m = 0; m < numMelBins; m++) {
-      const filter = filters[m];
-      let energy = 0;
-      for (let k = 0; k < numSpectrumBins; k++) energy += power[k] * filter[k];
-      out[f * numMelBins + m] = Math.log(Math.max(energy, EPSILON));
-    }
+    const frame = scaledFrame(pcm, f * frameShift, frameLength, config.waveformScale);
+    if (config.removeDcOffset) removeDcOffset(frame);
+    if (config.preemphasis !== 0) preEmphasize(frame, config.preemphasis);
+    logMelEnergies(powerSpectrum(frame, window, re, im), filters, out, f * numMelBins);
   }
 
   if (config.cmn) applyCmn(out, numFrames, numMelBins);

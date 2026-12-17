@@ -13,7 +13,13 @@ describe("hammingWindow", () => {
 
 describe("melFilterbank", () => {
   it("produces numMelBins triangular filters over fftSize/2+1 spectrum bins", () => {
-    const filters = melFilterbank(80, 512, 16000, 20, 0);
+    const filters = melFilterbank({
+      numMelBins: 80,
+      fftSize: 512,
+      sampleRate: 16000,
+      lowFreqHz: 20,
+      highFreqHz: 0,
+    });
     expect(filters).toHaveLength(80);
     expect(filters[0]).toHaveLength(257);
     // All weights non-negative and <= 1.
@@ -21,7 +27,13 @@ describe("melFilterbank", () => {
   });
 
   it("places higher filters at higher frequency bins than lower filters", () => {
-    const filters = melFilterbank(80, 512, 16000, 20, 0);
+    const filters = melFilterbank({
+      numMelBins: 80,
+      fftSize: 512,
+      sampleRate: 16000,
+      lowFreqHz: 20,
+      highFreqHz: 0,
+    });
     const peakBin = (f: Float64Array) => f.indexOf(Math.max(...f));
     expect(peakBin(filters[70])).toBeGreaterThan(peakBin(filters[10]));
   });
