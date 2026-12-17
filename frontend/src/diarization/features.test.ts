@@ -109,6 +109,93 @@ describe("computeFbank", () => {
   });
 });
 
+const RAW = { ...WESPEAKER_FBANK, cmn: false };
+const tone = (hz: number, amplitude: number, dc = 0, length = 4000) => {
+  const pcm = new Float32Array(length);
+  for (let i = 0; i < length; i++)
+    pcm[i] = dc + amplitude * Math.sin((2 * Math.PI * hz * i) / 16000);
+  return pcm;
+};
+const peakBin = (data: Float32Array, numMelBins: number, frame: number) => {
+  let best = 0;
+  for (let m = 1; m < numMelBins; m++)
+    if (data[frame * numMelBins + m] > data[frame * numMelBins + best]) best = m;
+  return best;
+};
+const maxOf = (data: Float32Array) => data.reduce((a, b) => Math.max(a, b), -Infinity);
+const floor = Math.log(1.1920929e-7);
+
+describe("computeFbank removeDcOffset", () => {
+  it("removeDcOffset on makes a constant offset invisible; off lets it leak into the low bands", () => {
+    const withDc = tone(1000, 0.1, 0.2);
+    const plain = tone(1000, 0.1);
+    const on = computeFbank(withDc, RAW).data;
+    const onPlain = computeFbank(plain, RAW).data;
+    for (let i = 0; i < on.length; i++) expect(on[i]).toBeCloseTo(onPlain[i], 3);
+    const off = computeFbank(withDc, { ...RAW, removeDcOffset: false }).data;
+    const { numMelBins } = computeFbank(withDc, RAW);
+    // The lowest mel band (20 Hz and up) picks up the leaked DC energy.
+    expect(off[numMelBins]).toBeGreaterThan(on[numMelBins] + 1);
+  });
+
+  it("removeDcOffset on turns a constant signal into pure floor; off does not", () => {
+    const constant = new Float32Array(1600).fill(0.25);
+    const on = computeFbank(constant, RAW).data;
+    for (const v of on) expect(v).toBeCloseTo(floor, 5);
+    const off = computeFbank(constant, { ...RAW, removeDcOffset: false });
+    expect(off.numFrames).toBe(on.length / off.numMelBins);
+    expect(maxOf(off.data)).toBeGreaterThan(floor + 5);
+  });
+});
+
+describe("computeFbank preemphasis", () => {
+  it("preemphasis 0 is a pure power scaling: doubling the amplitude adds ln 4 to every log-mel value", () => {
+    const cfg = { ...RAW, preemphasis: 0 };
+    const quiet = computeFbank(tone(700, 0.05), cfg).data;
+    const loud = computeFbank(tone(700, 0.1), cfg).data;
+    for (let i = 0; i < quiet.length; i++) expect(loud[i] - quiet[i]).toBeCloseTo(Math.log(4), 3);
+  });
+
+  it("preemphasis boosts a high tone and attenuates a low tone relative to preemphasis 0", () => {
+    const off = { ...RAW, preemphasis: 0 };
+    const high = tone(6000, 0.1);
+    const low = tone(200, 0.1);
+    // |1 - a·e^{-jw}|^2 = 1 + a^2 - 2a·cos(w): ~3.3 (x ln = +1.2) at 6 kHz, ~0.009 (-4.7) at 200 Hz.
+    const highGain = maxOf(computeFbank(high, RAW).data) - maxOf(computeFbank(high, off).data);
+    const lowGain = maxOf(computeFbank(low, RAW).data) - maxOf(computeFbank(low, off).data);
+    expect(highGain).toBeGreaterThan(1.0);
+    expect(highGain).toBeLessThan(1.4);
+    expect(lowGain).toBeLessThan(-3);
+  });
+});
+
+describe("computeFbank highFreqHz", () => {
+  it("an explicit highFreqHz equal to Nyquist is identical to 0 (meaning Nyquist)", () => {
+    const pcm = tone(3000, 0.1);
+    const implicit = computeFbank(pcm, RAW).data;
+    const explicit = computeFbank(pcm, { ...RAW, highFreqHz: 8000 }).data;
+    expect(Array.from(explicit)).toEqual(Array.from(implicit));
+  });
+
+  it("a lower highFreqHz keeps the output shape but spreads the mel bins over a narrower range", () => {
+    const pcm = tone(3000, 0.1);
+    const wide = computeFbank(pcm, RAW);
+    const narrow = computeFbank(pcm, { ...RAW, highFreqHz: 4000 });
+    expect(narrow.numFrames).toBe(wide.numFrames);
+    expect(narrow.numMelBins).toBe(80);
+    expect(narrow.data).toHaveLength(wide.data.length);
+    // 3 kHz sits near the top of a 20–4000 Hz range but mid-range of 20–8000 Hz.
+    expect(peakBin(narrow.data, 80, 10)).toBeGreaterThan(peakBin(wide.data, 80, 10) + 10);
+  });
+
+  it("a tone above highFreqHz falls outside every filter and stays far below the same tone with the full range", () => {
+    const pcm = tone(6000, 0.1);
+    const full = maxOf(computeFbank(pcm, RAW).data);
+    const cut = maxOf(computeFbank(pcm, { ...RAW, highFreqHz: 4000 }).data);
+    expect(full).toBeGreaterThan(cut + 5);
+  });
+});
+
 describe("applyCmn", () => {
   it("subtracts the per-bin mean over frames", () => {
     // 2 frames, 2 bins: bin0 = [1,3] (mean 2), bin1 = [10,20] (mean 15).
