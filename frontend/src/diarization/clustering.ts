@@ -74,6 +74,19 @@ function centroidOf(members: readonly number[], embeddings: readonly Float32Arra
   return c;
 }
 
+function nearestCentroid(vec: Float32Array, centroids: readonly Float32Array[]): number {
+  let best = 0;
+  let bestDist = Infinity;
+  for (let k = 0; k < centroids.length; k++) {
+    const d = cosineDistance(vec, centroids[k]);
+    if (d < bestDist) {
+      bestDist = d;
+      best = k;
+    }
+  }
+  return best;
+}
+
 /**
  * pyannote's `min_cluster_size` cleanup: reassign every cluster smaller than
  * `minSize` into the nearest LARGE cluster (≥ `minSize`) by centroid cosine
@@ -92,16 +105,7 @@ function absorbSmallClusters(
 
   const largeCentroids = large.map((c) => centroidOf(c, embeddings));
   for (const sc of small) {
-    const scCentroid = centroidOf(sc, embeddings);
-    let best = 0;
-    let bestDist = Infinity;
-    for (let k = 0; k < large.length; k++) {
-      const d = cosineDistance(scCentroid, largeCentroids[k]);
-      if (d < bestDist) {
-        bestDist = d;
-        best = k;
-      }
-    }
+    const best = nearestCentroid(centroidOf(sc, embeddings), largeCentroids);
     large[best] = large[best].concat(sc);
   }
   return large;
@@ -204,16 +208,7 @@ function absorbQuietSpeakers(
 
   const keepCentroids = keep.map((c) => centroidOf(c, embeddings));
   for (const q of quiet) {
-    const qCentroid = centroidOf(q, embeddings);
-    let best = 0;
-    let bestDist = Infinity;
-    for (let k = 0; k < keep.length; k++) {
-      const d = cosineDistance(qCentroid, keepCentroids[k]);
-      if (d < bestDist) {
-        bestDist = d;
-        best = k;
-      }
-    }
+    const best = nearestCentroid(centroidOf(q, embeddings), keepCentroids);
     keep[best] = keep[best].concat(q);
   }
   return keep;
@@ -243,19 +238,30 @@ function foldToCount(
       if (speechMs(out[i]) < speechMs(out[smallest])) smallest = i;
     const folded = out[smallest];
     out = out.filter((_, i) => i !== smallest);
-    const cen = centroidOf(folded, embeddings);
-    let best = 0;
-    let bestDist = Infinity;
-    out.forEach((c, i) => {
-      const d = cosineDistance(cen, centroidOf(c, embeddings));
-      if (d < bestDist) {
-        bestDist = d;
-        best = i;
-      }
-    });
+    const best = nearestCentroid(
+      centroidOf(folded, embeddings),
+      out.map((c) => centroidOf(c, embeddings)),
+    );
     out[best] = out[best].concat(folded);
   }
   return out;
+}
+
+interface KnownCountContext {
+  reliable: readonly number[];
+  embeddings: readonly Float32Array[];
+  durationsMs: readonly number[];
+  clustering: ClusterOptions;
+}
+
+function groupByLabel(labels: readonly number[], members: readonly number[]): number[][] {
+  const groups = new Map<number, number[]>();
+  labels.forEach((label, j) => {
+    const arr = groups.get(label);
+    if (arr) arr.push(members[j]);
+    else groups.set(label, [members[j]]);
+  });
+  return [...groups.values()];
 }
 
 /**
@@ -266,12 +272,10 @@ function foldToCount(
  */
 function reconcileToKnownCount(
   clusters: number[][],
-  reliable: readonly number[],
-  embeddings: readonly Float32Array[],
-  durationsMs: readonly number[],
-  clustering: ClusterOptions,
+  ctx: KnownCountContext,
   k: number,
 ): number[][] {
+  const { reliable, embeddings, durationsMs, clustering } = ctx;
   let out = clusters;
   if (out.length < k && clustering.mode === "auto") {
     for (
@@ -283,13 +287,8 @@ function reconcileToKnownCount(
         reliable.map((i) => embeddings[i]),
         { mode: "auto", distanceThreshold: t },
       );
-      const regrouped = new Map<number, number[]>();
-      labels.forEach((label, j) => {
-        const arr = regrouped.get(label);
-        if (arr) arr.push(reliable[j]);
-        else regrouped.set(label, [reliable[j]]);
-      });
-      if (regrouped.size > out.length) out = [...regrouped.values()];
+      const regrouped = groupByLabel(labels, reliable);
+      if (regrouped.length > out.length) out = regrouped;
     }
   }
   return out.length > k ? foldToCount(out, embeddings, durationsMs, k) : out;
@@ -472,50 +471,24 @@ export function clusterWithDurationGuard(
 
   const reliable: number[] = [];
   for (const i of voiced) if (durationsMs[i] >= options.minReliableDurationMs) reliable.push(i);
-  // Fallback when nothing is reliable enough to define speakers: cluster
-  // everything — honoring a user-stated count directly (degenerate input, so
-  // plain agglomerative-to-k is fine here; there is no artifact/voice split to
-  // protect, see `knownSpeakerCount`).
-  if (reliable.length < 2) {
-    const voicedLabels = clusterEmbeddings(
-      voiced.map((i) => embeddings[i]),
-      options.knownSpeakerCount && options.knownSpeakerCount >= 1
-        ? { mode: "fixed", k: options.knownSpeakerCount }
-        : options.clustering,
-    );
-    const raw = new Array<number | undefined>(n).fill(undefined);
-    voiced.forEach((i, j) => {
-      raw[i] = voicedLabels[j];
-    });
-    return relabelByFirstAppearance(inheritFromNearestLabelled(raw));
-  }
+  if (reliable.length < 2) return clusterAllVoiced(embeddings, voiced, options);
 
   // Phase 1: cluster the reliable segments → one centroid per speaker.
   const reliableLabels = clusterEmbeddings(
     reliable.map((i) => embeddings[i]),
     options.clustering,
   );
-  const members = new Map<number, number[]>();
-  reliableLabels.forEach((label, j) => {
-    const arr = members.get(label);
-    if (arr) arr.push(reliable[j]);
-    else members.set(label, [reliable[j]]);
-  });
-  const phase1 = [...members.values()];
+  const phase1 = groupByLabel(reliableLabels, reliable);
   // User-stated count wins over both automatic count decisions; otherwise the
   // share floor guards against artifact clusters (see the option docs).
   const clusters =
     options.knownSpeakerCount && options.knownSpeakerCount >= 1
       ? reconcileToKnownCount(
           phase1,
-          reliable,
-          embeddings,
-          durationsMs,
-          options.clustering,
+          { reliable, embeddings, durationsMs, clustering: options.clustering },
           options.knownSpeakerCount,
         )
       : absorbQuietSpeakers(phase1, embeddings, durationsMs, options.minSpeakerShare);
-  const centroids = clusters.map((m) => centroidOf(m, embeddings));
 
   if (options.onDiagnostics) {
     const totalMs = (group: readonly number[][]) =>
@@ -530,18 +503,40 @@ export function clusterWithDurationGuard(
 
   // Phase 2: assign every segment that has signal to its nearest speaker
   // centroid; the rest inherit their temporal neighbour's speaker (R10).
-  const raw = new Array<number | undefined>(n).fill(undefined);
-  for (const i of voiced) {
-    let best = 0;
-    let bestDist = Infinity;
-    for (let k = 0; k < centroids.length; k++) {
-      const d = cosineDistance(embeddings[i], centroids[k]);
-      if (d < bestDist) {
-        bestDist = d;
-        best = k;
-      }
-    }
-    raw[i] = best;
-  }
+  const centroids = clusters.map((m) => centroidOf(m, embeddings));
+  return relabelByFirstAppearance(
+    inheritFromNearestLabelled(nearestCentroidLabels(embeddings, voiced, centroids)),
+  );
+}
+
+// Fallback when nothing is reliable enough to define speakers: cluster
+// everything — honoring a user-stated count directly (degenerate input, so
+// plain agglomerative-to-k is fine here; there is no artifact/voice split to
+// protect, see `knownSpeakerCount`).
+function clusterAllVoiced(
+  embeddings: readonly Float32Array[],
+  voiced: readonly number[],
+  options: DurationGuardedClusterOptions,
+): number[] {
+  const voicedLabels = clusterEmbeddings(
+    voiced.map((i) => embeddings[i]),
+    options.knownSpeakerCount && options.knownSpeakerCount >= 1
+      ? { mode: "fixed", k: options.knownSpeakerCount }
+      : options.clustering,
+  );
+  const raw = new Array<number | undefined>(embeddings.length).fill(undefined);
+  voiced.forEach((i, j) => {
+    raw[i] = voicedLabels[j];
+  });
   return relabelByFirstAppearance(inheritFromNearestLabelled(raw));
+}
+
+function nearestCentroidLabels(
+  embeddings: readonly Float32Array[],
+  voiced: readonly number[],
+  centroids: readonly Float32Array[],
+): (number | undefined)[] {
+  const raw = new Array<number | undefined>(embeddings.length).fill(undefined);
+  for (const i of voiced) raw[i] = nearestCentroid(embeddings[i], centroids);
+  return raw;
 }
