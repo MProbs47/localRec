@@ -15,6 +15,7 @@ import * as Comlink from "comlink";
 import type { DiagnosticsJournal } from "../diagnostics/journal";
 import type { DiarizationWorkerApi } from "../diarization/diarizationWorkerApi";
 import { t } from "../i18n";
+import { isDiagnosticMessage } from "../worker/model/diagnosticMessage";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
 import type { TranscriptMessage, WorkerApi } from "../worker/model/transcriptionWorkerApi";
 import { DiarizationHost, type Diarizer, reasonMessage } from "./diarizationHost";
@@ -148,7 +149,12 @@ export class Engine {
     // why this safely coexists with Comlink on the same worker endpoint).
     // Attached once, here, so it's live before the first `load()`/`start()`.
     this.#onMessage = (event) => {
-      const message = (event as MessageEvent<TranscriptMessage>).data;
+      const data = (event as MessageEvent<unknown>).data;
+      if (isDiagnosticMessage(data)) {
+        this.#journal?.append(data.code, data.detail);
+        return;
+      }
+      const message = data as TranscriptMessage | undefined;
       if (message?.type !== "final") return;
       for (const listener of this.#segmentListeners) listener(message);
     };

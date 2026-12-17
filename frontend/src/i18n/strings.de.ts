@@ -138,7 +138,7 @@ export const de: Record<StringKey, string> = {
   "stopped.speakerCountLabel": "Anzahl Sprecher:",
   "stopped.autoChip": "Auto",
   "stopped.detectionUnavailable":
-    "Sprecher-Erkennung nicht möglich: {error} — das Transkript ist vollständig gespeichert. Details in der Browser-Konsole.",
+    "Sprecher-Erkennung nicht möglich: {error} — das Transkript ist vollständig gespeichert.",
 
   "clear.withRefresh": "Löschen & neu laden",
   "clear.withRefreshHint":

@@ -46,6 +46,7 @@ import * as Comlink from "comlink";
 import * as ort from "onnxruntime-web/webgpu";
 import { buildHfResolveUrl } from "../storage/modelCache";
 import { fetchOrtModelCached } from "../storage/ortModelCache";
+import { diagnosticMessage } from "../worker/model/diagnosticMessage";
 import { pinOrtWasmToLocalAssets, resolveOrtNumThreads } from "../worker/model/ortWasmPaths";
 import type { DiarizationWorkerApi } from "./diarizationWorkerApi";
 import { createRangedDiarizer } from "./diarize";
@@ -149,7 +150,10 @@ const engine = new PyannoteWeSpeakerEngine({
     // BYTES, not the URL: handing ORT a URL makes it fetch the file itself,
     // past transformers.js' Cache-Storage layer, breaking the Offline Promise
     // for this one model. See `ortModelCache.ts`.
-    const modelBytes = await fetchOrtModelCached(url);
+    const modelBytes = await fetchOrtModelCached(url, {
+      // The code and the error only — the warning's message holds the model URL.
+      warn: (_message, error, code) => self.postMessage(diagnosticMessage(code, error)),
+    });
     const session = await ort.InferenceSession.create(modelBytes, { executionProviders: ["wasm"] });
     // ort's `InferenceSession.create` exposes no download-progress hook, so this
     // step is coarse: report complete once the session is ready.
@@ -179,7 +183,9 @@ function stageError(stage: string, error: unknown): Error {
  * outlives a run; replaced wholesale by `beginRangedDiarization`, never reused
  * across runs.
  */
-let rangedRun = createRangedDiarizer(engine);
+const postSpeakerPassStats = (detail: string) =>
+  self.postMessage(diagnosticMessage("SPEAKER_PASS_STATS", detail));
+let rangedRun = createRangedDiarizer(engine, {}, postSpeakerPassStats);
 
 /** Which run `rangedRun` belongs to — see `runToken.ts` for the confusion this prevents. */
 const runs = createRunTokenGate();
@@ -193,7 +199,7 @@ const api: DiarizationWorkerApi = {
     }
   },
   async beginRangedDiarization(options) {
-    rangedRun = createRangedDiarizer(engine, options);
+    rangedRun = createRangedDiarizer(engine, options, postSpeakerPassStats);
     return runs.next();
   },
   async segmentAndEmbedRange(token, pcm, rangeStartMs) {
@@ -218,12 +224,10 @@ const api: DiarizationWorkerApi = {
 // of a silent stall — each API method already wraps its own failures into a
 // rejected RPC via stageError; these catch anything outside that path.
 self.addEventListener("error", (event) => {
-  // eslint-disable-next-line no-console
-  console.error("[diarization.worker] uncaught error:", event.message ?? event);
+  self.postMessage(diagnosticMessage("DIARIZATION_WORKER_ERROR", event.message ?? event));
 });
 self.addEventListener("unhandledrejection", (event) => {
-  // eslint-disable-next-line no-console
-  console.error("[diarization.worker] unhandled promise rejection:", event.reason);
+  self.postMessage(diagnosticMessage("DIARIZATION_WORKER_REJECTION", event.reason));
 });
 
 Comlink.expose(api, self as unknown as Comlink.Endpoint);

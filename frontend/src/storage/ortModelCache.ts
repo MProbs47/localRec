@@ -14,7 +14,7 @@
  *
  * A caching failure must never fail the load: every cache interaction is
  * best-effort and falls through to a plain fetch. Only a failed download
- * propagates. A refused `put` is logged, not swallowed — silent
+ * propagates. A refused `put` is reported through the warning port, not swallowed — silent
  * non-persistence would quietly break the offline guarantee.
  */
 
@@ -50,14 +50,20 @@ export interface ModelCacheStorageLike {
 
 export type ModelFetchLike = (url: string) => Promise<ModelResponseLike>;
 
-type Warn = (message: string, error: unknown) => void;
+/** The Diagnostics Journal code each warning path carries, so a port can journal the code without the message (which holds the URL). */
+type ModelCacheWarningCode =
+  | "MODEL_CACHE_UNAVAILABLE"
+  | "MODEL_CACHE_ENTRY_UNREADABLE"
+  | "MODEL_CACHE_STORE_REFUSED";
+
+type Warn = (message: string, error: unknown, code: ModelCacheWarningCode) => void;
 
 export interface OrtModelCacheDeps {
   /** Defaults to `globalThis.caches` (absent in Node/Vitest → plain fetch, no caching). */
   caches?: ModelCacheStorageLike;
   /** Defaults to `globalThis.fetch`. */
   fetchImpl?: ModelFetchLike;
-  /** Defaults to `console.warn` — where a refused `put` is reported. */
+  /** Defaults to a no-op; the diarization worker injects a port that posts the code and error to the journal. */
   warn?: Warn;
 }
 
@@ -79,7 +85,11 @@ async function openCache(
   try {
     return await cacheStorage.open(ORT_MODEL_CACHE_NAME);
   } catch (error) {
-    warn(`[ortModelCache] cache unavailable, falling back to network for ${url}:`, error);
+    warn(
+      `[ortModelCache] cache unavailable, falling back to network for ${url}:`,
+      error,
+      "MODEL_CACHE_UNAVAILABLE",
+    );
     return undefined;
   }
 }
@@ -95,7 +105,11 @@ async function readCached(
     if (hit) return await hit.arrayBuffer();
   } catch (error) {
     // A corrupt/unreadable entry must not strand the load — the caller re-downloads.
-    warn(`[ortModelCache] cached entry unreadable, re-downloading ${url}:`, error);
+    warn(
+      `[ortModelCache] cached entry unreadable, re-downloading ${url}:`,
+      error,
+      "MODEL_CACHE_ENTRY_UNREADABLE",
+    );
   }
   return undefined;
 }
@@ -111,7 +125,11 @@ async function storeInCache(
   } catch (error) {
     // The model works this run; only the offline guarantee is lost. Loud on
     // purpose — this is the exact silent failure this module was written for.
-    warn(`[ortModelCache] could not store ${url} — it will be downloaded again next time:`, error);
+    warn(
+      `[ortModelCache] could not store ${url} — it will be downloaded again next time:`,
+      error,
+      "MODEL_CACHE_STORE_REFUSED",
+    );
   }
 }
 
@@ -127,7 +145,7 @@ export async function fetchOrtModelCached(
   const scope = globalThis as unknown as GlobalWithCaches;
   const cacheStorage = deps.caches ?? scope.caches;
   const fetchImpl = deps.fetchImpl ?? scope.fetch?.bind(globalThis);
-  const warn = deps.warn ?? ((message: string, error: unknown) => console.warn(message, error));
+  const warn = deps.warn ?? (() => {});
 
   if (!fetchImpl) throw new Error("ortModelCache: no fetch available");
 

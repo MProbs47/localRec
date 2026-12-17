@@ -152,7 +152,7 @@ export const fr: Record<StringKey, string> = {
   // Kept as "Auto" — a shared root with the German original, not a forgotten translation.
   "stopped.autoChip": "Auto",
   "stopped.detectionUnavailable":
-    "Détection des locuteurs impossible : {error} — la transcription est entièrement enregistrée. Détails dans la console du navigateur.",
+    "Détection des locuteurs impossible : {error} — la transcription est entièrement enregistrée.",
 
   "clear.withRefresh": "Effacer et recharger",
   "clear.withRefreshHint":

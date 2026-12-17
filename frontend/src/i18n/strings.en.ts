@@ -165,7 +165,7 @@ export const en = {
   "stopped.speakerCountLabel": "Number of speakers:",
   "stopped.autoChip": "Auto",
   "stopped.detectionUnavailable":
-    "Speaker detection not possible: {error} — the transcript is fully saved. Details in the browser console.",
+    "Speaker detection not possible: {error} — the transcript is fully saved.",
 
   // One click: wipes the locally cached recordings AND the cached app shell, then reloads. The
   // hint spells out what survives — the exported files in the chosen folder and the downloaded models.

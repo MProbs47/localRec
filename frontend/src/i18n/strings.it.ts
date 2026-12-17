@@ -148,7 +148,7 @@ export const it: Record<StringKey, string> = {
   // Kept as "Auto" — a shared root with the German original, not a forgotten translation.
   "stopped.autoChip": "Auto",
   "stopped.detectionUnavailable":
-    "Rilevamento parlanti non possibile: {error} — la trascrizione è salvata per intero. Dettagli nella console del browser.",
+    "Rilevamento parlanti non possibile: {error} — la trascrizione è salvata per intero.",
 
   "clear.withRefresh": "Cancella e ricarica",
   "clear.withRefreshHint":

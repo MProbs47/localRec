@@ -200,6 +200,7 @@ async function embedRange(
 function clusterRecording(
   accumulated: readonly AccumulatedSegment[],
   finishOptions: FinishDiarizationOptions,
+  onSpeakerPassStats?: (detail: string) => void,
 ): SpeakerTimeline {
   if (accumulated.length === 0) return [];
 
@@ -222,7 +223,7 @@ function clusterRecording(
         finishOptions.minReliableDurationMs ?? DEFAULT_MIN_RELIABLE_DURATION_MS,
       minSpeakerShare: finishOptions.minSpeakerShare ?? DEFAULT_MIN_SPEAKER_SHARE,
       knownSpeakerCount: finishOptions.knownSpeakerCount,
-      // One line in the worker console per run. A wrong speaker count is only
+      // One journal detail per run. A wrong speaker count is only
       // diagnosable ON HARDWARE (no model, no GPU in CI or the dev container), and
       // the numbers below say immediately whether phase 1 failed to separate the
       // voices or the share floor folded a real one away. Counts and durations
@@ -232,8 +233,8 @@ function clusterRecording(
       onDiagnostics: (info) => {
         const secs = (list: readonly number[]) =>
           list.map((ms) => (ms / 1000).toFixed(1)).join(", ");
-        console.info(
-          `[diarize] segments=${info.segments} reliable=${info.reliable} known=${finishOptions.knownSpeakerCount ?? "auto"} ` +
+        onSpeakerPassStats?.(
+          `segments=${info.segments} reliable=${info.reliable} known=${finishOptions.knownSpeakerCount ?? "auto"} ` +
             `phase1=[${secs(info.phase1DurationsMs)}]s → speakers=[${secs(info.keptDurationsMs)}]s`,
         );
       },
@@ -255,6 +256,7 @@ function clusterRecording(
 export function createRangedDiarizer(
   engine: DiarizationEngine,
   options: RangedDiarizerOptions = {},
+  onSpeakerPassStats?: (detail: string) => void,
 ): RangedDiarizer {
   const settings: EmbedSettings = {
     sampleRate: options.sampleRate ?? DIARIZATION_SAMPLE_RATE,
@@ -277,7 +279,7 @@ export function createRangedDiarizer(
     },
 
     finish(finishOptions: FinishDiarizationOptions): SpeakerTimeline {
-      return clusterRecording(accumulated, finishOptions);
+      return clusterRecording(accumulated, finishOptions, onSpeakerPassStats);
     },
   };
 }

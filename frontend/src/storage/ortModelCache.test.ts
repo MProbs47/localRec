@@ -218,6 +218,47 @@ describe("fetchOrtModelCached", () => {
   });
 });
 
+// Each warning path names its Diagnostics Journal code, so the worker's port
+// can journal the code and the error without the warning text (which holds the URL).
+describe("fetchOrtModelCached (journal code per warning)", () => {
+  async function codesFor(caches: ModelCacheStorageLike): Promise<string[]> {
+    const codes: string[] = [];
+    await fetchOrtModelCached(URL, {
+      caches,
+      fetchImpl: countingFetch(),
+      warn: (_message, _error, code) => codes.push(code),
+    });
+    return codes;
+  }
+
+  it("names MODEL_CACHE_UNAVAILABLE when the cache cannot be opened", async () => {
+    const caches: ModelCacheStorageLike = {
+      open: async () => {
+        throw new Error("storage disabled");
+      },
+    };
+    expect(await codesFor(caches)).toEqual(["MODEL_CACHE_UNAVAILABLE"]);
+  });
+
+  it("names MODEL_CACHE_ENTRY_UNREADABLE when a cached entry cannot be read", async () => {
+    const cache = fakeCache({
+      match: async () => {
+        throw new Error("corrupt entry");
+      },
+    });
+    expect(await codesFor(fakeCaches(cache))).toEqual(["MODEL_CACHE_ENTRY_UNREADABLE"]);
+  });
+
+  it("names MODEL_CACHE_STORE_REFUSED when storing is refused", async () => {
+    const cache = fakeCache({
+      put: async () => {
+        throw new Error("Unexpected internal error.");
+      },
+    });
+    expect(await codesFor(fakeCaches(cache))).toEqual(["MODEL_CACHE_STORE_REFUSED"]);
+  });
+});
+
 // The default environment: no injected ports, so the module reads the globals.
 // Stubbed per test and restored afterwards — Node has no Cache Storage.
 describe("fetchOrtModelCached (default fetch)", () => {

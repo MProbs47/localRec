@@ -6,6 +6,7 @@
 import * as Comlink from "comlink";
 import type { DiagnosticsJournal } from "../diagnostics/journal";
 import type { DiarizationWorkerApi } from "../diarization/diarizationWorkerApi";
+import { isDiagnosticMessage } from "../worker/model/diagnosticMessage";
 import type { WorkerLike } from "./workerLike";
 
 /**
@@ -151,6 +152,7 @@ export class DiarizationHost {
       // the pending Comlink promise never settles and the speaker step spins
       // forever (R20). The rejection below turns that into a message.
       worker.addEventListener("error", this.#onError);
+      worker.addEventListener("message", this.#onMessage);
       const remote = this.#wrapApi(worker);
       this.#diarizer = {
         initialize: (onProgress) =>
@@ -195,6 +197,12 @@ export class DiarizationHost {
     this.#failAllInFlight(new Error(message));
   };
 
+  /** A diagnostic posted beside Comlink on the raw channel; anything else is Comlink's and ignored. */
+  readonly #onMessage = (event: MessageEvent | Event): void => {
+    const data = (event as MessageEvent<unknown>).data;
+    if (isDiagnosticMessage(data)) this.#journal?.append(data.code, data.detail);
+  };
+
   #failAllInFlight(error: unknown): void {
     for (const fail of [...this.#inFlight]) fail(error);
     this.#inFlight.clear();
@@ -223,6 +231,7 @@ export class DiarizationHost {
     const worker = this.#worker;
     if (worker) {
       worker.removeEventListener("error", this.#onError);
+      worker.removeEventListener("message", this.#onMessage);
       worker.terminate();
     }
     this.#worker = null;
@@ -273,6 +282,7 @@ export class DiarizationHost {
   /** Terminates the diarization worker, if `handle()` ever created it, and fails every in-flight step. */
   dispose(): void {
     this.#worker?.removeEventListener("error", this.#onError);
+    this.#worker?.removeEventListener("message", this.#onMessage);
     this.#worker?.terminate();
     this.#worker = null;
     this.#diarizer = null;

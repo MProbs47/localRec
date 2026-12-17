@@ -148,7 +148,7 @@ export const es: Record<StringKey, string> = {
   // Kept as "Auto" — a shared root with the German original, not a forgotten translation.
   "stopped.autoChip": "Auto",
   "stopped.detectionUnavailable":
-    "Detección de hablantes no disponible: {error} — la transcripción está guardada por completo. Detalles en la consola del navegador.",
+    "Detección de hablantes no disponible: {error} — la transcripción está guardada por completo.",
 
   "clear.withRefresh": "Borrar y recargar",
   "clear.withRefreshHint":
