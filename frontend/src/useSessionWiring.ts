@@ -109,7 +109,6 @@ export function useSessionWiring(journal: DiagnosticsJournal | undefined) {
     sessionStore,
     recoveryConsumedRef,
     problems,
-    reportProblem,
     dismissLineProblem,
     recoveryCandidate,
     resolveRecovery,

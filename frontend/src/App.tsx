@@ -1,8 +1,8 @@
 /**
- * The composition root. Builds the Engine, the TranscriptStore/SessionStore/
- * WakeLock and the SessionController once, projects device state from the
- * engine and session snapshots, holds only view state (mode, hints, the info
- * window, the timers, the recovery offer) and renders the device chrome.
+ * The composition root. Composes `useSessionWiring` (Engine, stores and
+ * SessionController built once, session effects), `useRecordingActions` (mode,
+ * language, hints, handlers) and `useRunClocks`, holds the info-window state
+ * and renders the device frame around `StageView`.
  */
 import { useEffect, useMemo, useState } from "react";
 import { canCaptureSystemAudio } from "./audio/systemAudio";
