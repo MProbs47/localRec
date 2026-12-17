@@ -21,9 +21,9 @@ Edit the right-hand column to match whatever vocabulary you actually use.
 
 ## Label state in the tracker
 
-Of the five labels only `wontfix` exists on `MProbs47/localRec` (checked 2026-12-17). Create each
-missing label once with `gh label create "<name>" --repo MProbs47/localRec` before applying it;
-afterwards `gh issue edit --add-label` works directly.
+All five labels exist on `MProbs47/localRec` (verified 2026-12-17), so `gh issue edit --add-label`
+works directly with `--repo MProbs47/localRec`. Should a label ever go missing, recreate it once
+with `gh label create "<name>" --repo MProbs47/localRec`.
 
 ## What `ready-for-agent` means in this repo
 

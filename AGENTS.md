@@ -12,7 +12,7 @@ GitHub Issues on `MProbs47/localRec` (the `origin` remote). The repository is pu
 
 ### Triage labels
 
-The five canonical roles, each label string equal to its name (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), so the mapping is an identity table. Only `wontfix` exists in the tracker so far (checked 2026-12-17); the other four are created once with `gh label create`. `ready-for-agent` is narrowed by the Reality boundary and by "pushing is the owner's act". See `docs/agents/triage-labels.md`.
+The five canonical roles, each label string equal to its name (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), so the mapping is an identity table. All five exist in the tracker (verified 2026-12-17), so `gh issue edit --add-label` works directly with `--repo MProbs47/localRec`; should a label ever go missing, recreate it once with `gh label create "<name>" --repo MProbs47/localRec`. `ready-for-agent` is narrowed by the Reality boundary and by "pushing is the owner's act". See `docs/agents/triage-labels.md`.
 
 ### Coding standards
 
