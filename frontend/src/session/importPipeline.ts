@@ -129,6 +129,73 @@ function seamGeometry(
   return { nextTail, nextTailEndMs, cutMs, leadInStartMs };
 }
 
+/** Routes one finished segment to `onSegment` and `coordinator.handleFinal` — shared by the per-range path and `flush()`/pending resolution. */
+async function emitSegment(deps: RangeTranscriberDeps, segment: FinalSegment): Promise<void> {
+  deps.onSegment?.(segment);
+  // Awaited: serializes the writes and lets `stop()`'s drain pick up
+  // every segment before the writers close. Not rethrown, though: a
+  // rejection here is a refused write (e.g. IndexedDB quota), already
+  // reported through `onPersistenceFailure` inside `handleFinal` itself
+  // — the caller's job is only to keep the writes in order, not to
+  // decide a single refused write ends an otherwise-fine run. The live
+  // path makes the same call at the same rejection (`App.tsx`'s
+  // `coordinatorRef.current?.handleFinal(segment).catch(() => {})`).
+  await deps.coordinator.handleFinal(segment).catch(() => {});
+}
+
+/** What a seam carries from one range to the next. */
+interface TranscriberState {
+  /** The previous range's trailing audio, prepended to the next range's buffer. */
+  tail: Float32Array;
+  /** Global ms up to which content has already been emitted — the dedup boundary. */
+  committedUntilMs: number;
+  /** Where `tail` ends on the recording's clock, so a non-contiguous range can discard it. */
+  tailEndMs: number;
+  /**
+   * C1(b): the previous range's segment(s) withheld by `commitSegments`'s
+   * defer window — reached that range's buffer end, so potentially
+   * truncated, but started within the tail this transcriber kept, so
+   * potentially recoverable. Resolved one range later, once it is known
+   * whether THIS range's lead-in let the engine hear it whole.
+   */
+  pending: FinalSegment[];
+}
+
+/**
+ * C1(b)/(c): emits whatever is in `state.pending` and clears it. Called whenever
+ * nobody is left to re-hear that audio — a non-contiguous or empty next
+ * range, or the run's very end (`flush()`) — because at that point the
+ * truncated version is strictly better than losing the sentence outright.
+ * `committedUntilMs` is advanced to cover it too, same as an ordinary
+ * commit, so a stray later segment over the same span still dedups against
+ * it.
+ */
+async function emitPending(deps: RangeTranscriberDeps, state: TranscriberState): Promise<void> {
+  for (const segment of state.pending) {
+    await emitSegment(deps, segment);
+    if (segment.endMs > state.committedUntilMs) state.committedUntilMs = segment.endMs;
+  }
+  state.pending = [];
+}
+
+/**
+ * The lead-in `range` gets from the previous range's tail (empty unless the two
+ * are contiguous). With a lead-in the withheld segments are discarded here;
+ * without one the caller must emit them (see `transcribeRange`).
+ */
+function takeLeadIn(state: TranscriberState, range: PcmRange): Float32Array {
+  const leadIn: Float32Array =
+    Math.abs(range.startMs - state.tailEndMs) < CONTIGUOUS_TOLERANCE_MS
+      ? state.tail
+      : new Float32Array(0);
+  // Contiguous WITH lead-in: the lead-in IS the withheld segment's
+  // audio, so this range's own transcription hears it again — whole
+  // this time — and emits it itself via the ordinary commit below.
+  // Discard the withheld copy rather than emit it twice.
+  if (leadIn.length > 0) state.pending = [];
+  return leadIn;
+}
+
 /**
  * Builds the per-range transcription step. The returned object carries the two
  * pieces of state a seam needs — the previous range's overlap tail and the
@@ -138,50 +205,11 @@ export function createRangeTranscriber(deps: RangeTranscriberDeps): RangeTranscr
   const overlapMs = deps.overlapMs ?? DEFAULT_OVERLAP_MS;
   const sampleRate = deps.sampleRate ?? DEFAULT_SAMPLE_RATE;
 
-  /** The previous range's trailing audio, prepended to the next range's buffer. */
-  let tail: Float32Array = new Float32Array(0);
-  /** Global ms up to which content has already been emitted — the dedup boundary. */
-  let committedUntilMs = 0;
-  /** Where `tail` ends on the recording's clock, so a non-contiguous range can discard it. */
-  let tailEndMs = 0;
-  /**
-   * C1(b): the previous range's segment(s) withheld by `commitSegments`'s
-   * defer window — reached that range's buffer end, so potentially
-   * truncated, but started within the tail this transcriber kept, so
-   * potentially recoverable. Resolved one range later, once it is known
-   * whether THIS range's lead-in let the engine hear it whole.
-   */
-  let pending: FinalSegment[] = [];
-
-  /** Routes one finished segment to `onSegment` and `coordinator.handleFinal` — shared by the per-range path and `flush()`/pending resolution below. */
-  const emit = async (segment: FinalSegment): Promise<void> => {
-    deps.onSegment?.(segment);
-    // Awaited: serializes the writes and lets `stop()`'s drain pick up
-    // every segment before the writers close. Not rethrown, though: a
-    // rejection here is a refused write (e.g. IndexedDB quota), already
-    // reported through `onPersistenceFailure` inside `handleFinal` itself
-    // — the caller's job is only to keep the writes in order, not to
-    // decide a single refused write ends an otherwise-fine run. The live
-    // path makes the same call at the same rejection (`App.tsx`'s
-    // `coordinatorRef.current?.handleFinal(segment).catch(() => {})`).
-    await deps.coordinator.handleFinal(segment).catch(() => {});
-  };
-
-  /**
-   * C1(b)/(c): emits whatever is in `pending` and clears it. Called whenever
-   * nobody is left to re-hear that audio — a non-contiguous or empty next
-   * range, or the run's very end (`flush()`) — because at that point the
-   * truncated version is strictly better than losing the sentence outright.
-   * `committedUntilMs` is advanced to cover it too, same as an ordinary
-   * commit, so a stray later segment over the same span still dedups against
-   * it.
-   */
-  const emitPending = async (): Promise<void> => {
-    for (const segment of pending) {
-      await emit(segment);
-      if (segment.endMs > committedUntilMs) committedUntilMs = segment.endMs;
-    }
-    pending = [];
+  const state: TranscriberState = {
+    tail: new Float32Array(0),
+    committedUntilMs: 0,
+    tailEndMs: 0,
+    pending: [],
   };
 
   return {
@@ -191,28 +219,15 @@ export function createRangeTranscriber(deps: RangeTranscriberDeps): RangeTranscr
         // adjacent, so the lead-in would splice unrelated audio together —
         // and for the same reason, nobody will ever re-hear the audio a
         // withheld segment from before the gap was waiting on.
-        await emitPending();
-        tail = new Float32Array(0);
+        await emitPending(deps, state);
+        state.tail = new Float32Array(0);
         onProgress?.(1);
         return;
       }
 
-      const leadIn: Float32Array =
-        Math.abs(range.startMs - tailEndMs) < CONTIGUOUS_TOLERANCE_MS ? tail : new Float32Array(0);
-
-      if (leadIn.length > 0) {
-        // Contiguous WITH lead-in: the lead-in IS the withheld segment's
-        // audio, so this range's own transcription hears it again — whole
-        // this time — and emits it itself via the ordinary commit below.
-        // Discard the withheld copy rather than emit it twice.
-        pending = [];
-      } else {
-        // Non-contiguous, or contiguous with nothing kept as lead-in: no
-        // range is about to re-hear that audio, so the withheld segment is
-        // as complete as it will ever get. Emit it now, before this range's
-        // own segments, to keep output in time order.
-        await emitPending();
-      }
+      const leadIn = takeLeadIn(state, range);
+      // No range will re-hear the withheld audio: emit it now, in time order.
+      if (leadIn.length === 0) await emitPending(deps, state);
 
       const buffer = withLeadIn(leadIn, range.pcm);
       const bufferStartMs = range.startMs - (leadIn.length / sampleRate) * 1000;
@@ -221,28 +236,24 @@ export function createRangeTranscriber(deps: RangeTranscriberDeps): RangeTranscr
       // buffer's ownership to the worker, and with no lead-in that buffer IS
       // `range.pcm`. Reading the tail afterwards would read a detached array and
       // hand the next range a silently empty lead-in.
-      const { nextTail, nextTailEndMs, cutMs, leadInStartMs } = seamGeometry(
-        range,
-        overlapMs,
-        sampleRate,
-      );
+      const seam = seamGeometry(range, overlapMs, sampleRate);
 
       const local = await deps.transcribeFile(buffer, { onProgress, signal: deps.signal });
       const global = offsetSegments(local, bufferStartMs);
-      const committed = commitSegments(global, committedUntilMs, { cutMs, leadInStartMs });
-      committedUntilMs = committed.committedUntilMs;
+      const committed = commitSegments(global, state.committedUntilMs, seam);
+      state.committedUntilMs = committed.committedUntilMs;
 
       for (const block of committed.blocks) {
-        await emit(block);
+        await emitSegment(deps, block);
       }
 
-      pending = committed.deferred;
-      tail = nextTail;
-      tailEndMs = nextTailEndMs;
+      state.pending = committed.deferred;
+      state.tail = seam.nextTail;
+      state.tailEndMs = seam.nextTailEndMs;
     },
 
     async flush(): Promise<void> {
-      await emitPending();
+      await emitPending(deps, state);
     },
   };
 }
