@@ -27,7 +27,8 @@ export interface SpeakerViewProps {
 
 interface Turn {
   speaker: number | null;
-  startMs: number;
+  /** Index of the turn's first segment: unique per turn, unlike a start time. */
+  firstSegment: number;
   text: string;
 }
 
@@ -40,13 +41,13 @@ function groupTurns(segments: readonly AlignedSegment[]): Turn[] {
   const turns: Turn[] = [];
   let current: Turn | null = null;
 
-  for (const segment of segments) {
+  for (const [index, segment] of segments.entries()) {
     const text = segment.text.trim();
     if (text.length === 0) continue;
     if (current && segment.speaker === current.speaker) {
       current.text += ` ${text}`;
     } else {
-      current = { speaker: segment.speaker, startMs: segment.startMs, text };
+      current = { speaker: segment.speaker, firstSegment: index, text };
       turns.push(current);
     }
   }
@@ -107,7 +108,7 @@ export function SpeakerView({ segments, onRenameSpeaker, className }: SpeakerVie
 
       <div className="speaker-view__turns">
         {turns.map((turn) => (
-          <p key={turn.startMs} className="speaker-view__turn">
+          <p key={turn.firstSegment} className="speaker-view__turn">
             {turn.speaker !== null && (
               <strong className="speaker-view__turn-name">{displayName(turn.speaker)}</strong>
             )}

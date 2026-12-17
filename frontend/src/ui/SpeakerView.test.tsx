@@ -87,3 +87,25 @@ describe("SpeakerView", () => {
     expect(container.querySelectorAll(".speaker-view__turn")).toHaveLength(0);
   });
 });
+
+describe("SpeakerView", () => {
+  it("renders two turns that start at the same time without a duplicate-key error", () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const segments: AlignedSegment[] = [
+        { text: "Erster", startMs: 500, endMs: 500, speaker: 0 },
+        { text: "Zweiter", startMs: 500, endMs: 1500, speaker: 1 },
+      ];
+
+      const { container, getByText } = render(<SpeakerView segments={segments} />);
+
+      expect(container.querySelectorAll(".speaker-view__turn")).toHaveLength(2);
+      expect(getByText("Erster")).not.toBeNull();
+      expect(getByText("Zweiter")).not.toBeNull();
+      const logged = errorSpy.mock.calls.map((call) => String(call[0]));
+      expect(logged.some((message) => message.includes("same key"))).toBe(false);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+});

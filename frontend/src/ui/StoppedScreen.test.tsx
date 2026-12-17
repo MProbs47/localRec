@@ -373,14 +373,14 @@ describe("StoppedScreen — the speaker step is legible over a long run (R20)", 
 
 /** Grouped controls are native `<fieldset>`s, so the group role needs no ARIA override. */
 describe("StoppedScreen — grouped controls are native fieldsets", () => {
-  it("the speaker-count choice is a fieldset named by its label", () => {
+  it("the speaker-count choice is a fieldset with an accessible name", () => {
     const { getByRole } = render(
       <StoppedScreen {...baseProps({ annotation: { status: "idle", canRun: true } })} />,
     );
     expect(getByRole("group", { name: "Anzahl Sprecher" }).tagName).toBe("FIELDSET");
   });
 
-  it("the download section is a fieldset named by its heading", async () => {
+  it("the download section is a fieldset with an accessible name", async () => {
     const collectDownloads = vi.fn(async () => new Map([["transkript.txt", new Blob(["x"])]]));
     const { findByRole } = render(<StoppedScreen {...baseProps({ collectDownloads })} />);
     const section = await findByRole("group", { name: "Dateien herunterladen" });

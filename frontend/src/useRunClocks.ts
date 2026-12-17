@@ -25,8 +25,9 @@ export function useRunClocks({
   elapsedRef.current = elapsedMs;
 
   // Must happen the instant `phase` flips to `'recording'`: the
-  // recording-clock effect below computes `startedAt` from `elapsedMs` at
-  // that same flip, so resetting any later would carry over a stale value.
+  // recording-clock effect below reads `elapsedRef.current` at that same flip
+  // (a ref, so the effect does not re-run on every `elapsedMs` tick), so
+  // resetting any later would carry over a stale value.
   useEffect(() => {
     if (phase === "recording") {
       setElapsedMs(0);
