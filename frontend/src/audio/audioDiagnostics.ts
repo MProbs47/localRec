@@ -218,59 +218,60 @@ function parseStsd(view: DataView, start: number, end: number, info: ContainerIn
  * corruption in that case is a false claim the copy-paste support report
  * should never make; `sliced` is what tells the two apart.
  */
-function walkMp4Boxes(
-  view: DataView,
-  start: number,
-  end: number,
-  depth: number,
-  info: ContainerInfo,
-  sliced: boolean,
-): void {
+function walkMp4Boxes(ctx: Mp4Walk, start: number, end: number, depth: number): void {
   let offset = start;
   while (offset + 8 <= end) {
-    let size = view.getUint32(offset);
-    const type = fourcc(view, offset + 4);
-    let headerSize = 8;
-    if (size === 1) {
-      // 64-bit largesize — a >4 GiB `mdat` uses this, so it must be handled
-      // or the walk would misread every following box.
-      if (offset + 16 > end) {
-        info.notes.push(`64-bit header of box '${type}' is truncated`);
-        return;
-      }
-      size = view.getUint32(offset + 8) * 2 ** 32 + view.getUint32(offset + 12);
-      headerSize = 16;
-    } else if (size === 0) {
-      size = end - offset; // "extends to end of file"
+    const box = readBoxHeader(ctx, offset, end);
+    if (!box) return;
+    const payloadStart = offset + box.headerSize;
+    const boxEnd = offset + box.size;
+    if (box.type === "stsd") parseStsd(ctx.view, payloadStart, boxEnd, ctx.info);
+    else if (box.type === "mvhd") parseMvhd(ctx.view, payloadStart, boxEnd, ctx.info);
+    else if (MP4_CONTAINER_BOXES.has(box.type) && depth < 8) {
+      walkMp4Boxes(ctx, payloadStart, boxEnd, depth + 1);
     }
-    if (size < headerSize) {
-      // An invalid declared size, regardless of whether `end` is sliced —
-      // this is never explained by "we only read the head".
-      info.notes.push(`box '${type}' declares an invalid size (${size} bytes)`);
-      return;
-    }
-    if (offset + size > end) {
-      if (sliced) {
-        info.notes.push(
-          `box '${type}' (declared ${size} bytes) extends past the sniffed head slice — not read, not necessarily truncated`,
-        );
-      } else {
-        // The load-bearing note for an interrupted recording: a box claiming
-        // more bytes than the file holds is exactly what an aborted mp4
-        // writer leaves behind, and exactly what a browser demuxer rejects.
-        info.notes.push(
-          `box '${type}' claims ${size} bytes, ${end - offset} left (truncated or misdeclared)`,
-        );
-      }
-      return;
-    }
-    if (type === "stsd") parseStsd(view, offset + headerSize, offset + size, info);
-    else if (type === "mvhd") parseMvhd(view, offset + headerSize, offset + size, info);
-    else if (MP4_CONTAINER_BOXES.has(type) && depth < 8) {
-      walkMp4Boxes(view, offset + headerSize, offset + size, depth + 1, info, sliced);
-    }
-    offset += size;
+    offset = boxEnd;
   }
+}
+
+/** What every level of the box walk shares: the bytes, the findings being collected, and whether `end` is a head slice. */
+type Mp4Walk = { view: DataView; info: ContainerInfo; sliced: boolean };
+type Mp4Box = { type: string; size: number; headerSize: number };
+
+/** Reads one box header at `offset`; `undefined` (after noting why) when the walk cannot continue past this box. */
+function readBoxHeader(ctx: Mp4Walk, offset: number, end: number): Mp4Box | undefined {
+  const { view, info } = ctx;
+  let size = view.getUint32(offset);
+  const type = fourcc(view, offset + 4);
+  let headerSize = 8;
+  if (size === 1) {
+    // 64-bit largesize — a >4 GiB `mdat` uses this, so it must be handled
+    // or the walk would misread every following box.
+    if (offset + 16 > end) {
+      info.notes.push(`64-bit header of box '${type}' is truncated`);
+      return undefined;
+    }
+    size = view.getUint32(offset + 8) * 2 ** 32 + view.getUint32(offset + 12);
+    headerSize = 16;
+  } else if (size === 0) size = end - offset; // "extends to end of file"
+  if (size < headerSize) {
+    // An invalid declared size, regardless of whether `end` is sliced —
+    // this is never explained by "we only read the head".
+    info.notes.push(`box '${type}' declares an invalid size (${size} bytes)`);
+    return undefined;
+  }
+  if (offset + size > end) {
+    // Sliced: the head slice ends mid-box, which is not corruption. Otherwise a
+    // box claiming more bytes than the file holds is exactly what an aborted
+    // mp4 writer leaves behind, and exactly what a browser demuxer rejects.
+    info.notes.push(
+      ctx.sliced
+        ? `box '${type}' (declared ${size} bytes) extends past the sniffed head slice — not read, not necessarily truncated`
+        : `box '${type}' claims ${size} bytes, ${end - offset} left (truncated or misdeclared)`,
+    );
+    return undefined;
+  }
+  return { type, size, headerSize };
 }
 
 /**
@@ -297,7 +298,7 @@ export function sniffContainer(bytes: Uint8Array, sliced = false): ContainerInfo
       info.container = "mp4";
       info.brand = fourcc(view, 8);
       info.sampleFormats = [];
-      walkMp4Boxes(view, 0, bytes.byteLength, 0, info, sliced);
+      walkMp4Boxes({ view, info, sliced }, 0, bytes.byteLength, 0);
       if (info.sampleFormats.length === 0) {
         info.notes.push("no stsd sample entry found — moov missing or unreadable");
       }
@@ -416,50 +417,47 @@ export interface DiagnosticsInput {
  * it. Pure, same discipline as `formatDiagnosticsReport` below.
  */
 export function formatAudioFacts(input: DiagnosticsInput): string[] {
-  const lines: string[] = [];
+  return [
+    ...fileLines(input),
+    ...(input.container ? containerLines(input.container) : []),
+    ...(input.audioContext ? [`audio context: ${input.audioContext}`] : []),
+    ...codecLines(input.codecSupport),
+  ];
+}
 
+function fileLines(input: DiagnosticsInput): string[] {
   const fileParts = [input.fileExtension ?? "(no extension)"];
   if (input.fileSize !== undefined) fileParts.push(formatBytes(input.fileSize));
   fileParts.push(input.fileType ? input.fileType : "(no MIME type)");
-  lines.push(`file: ${fileParts.join(" | ")}`);
+  return [`file: ${fileParts.join(" | ")}`];
+}
 
-  const container = input.container;
-  if (container) {
-    const parts = [container.container];
-    if (container.brand) parts.push(`brand ${container.brand.trim()}`);
-    if (container.sampleFormats?.length) parts.push(`tracks ${container.sampleFormats.join(",")}`);
-    if (container.audioChannels !== undefined) {
-      parts.push(`${container.audioChannels} ch @ ${container.audioSampleRate} Hz`);
-    }
-    if (container.objectTypeIndication !== undefined) {
-      parts.push(`oti 0x${container.objectTypeIndication.toString(16)}`);
-    }
-    if (container.audioObjectType !== undefined) {
-      const name = AUDIO_OBJECT_TYPE_NAMES[container.audioObjectType];
-      parts.push(`aot ${container.audioObjectType}${name ? ` (${name})` : ""}`);
-    }
-    lines.push(`container: ${parts.join(" | ")}`);
+function containerLines(container: ContainerInfo): string[] {
+  return [
+    `container: ${containerParts(container).join(" | ")}`,
+    `duration: ${container.durationSeconds !== undefined ? formatDuration(container.durationSeconds) : "unknown"}`,
+    ...container.notes.map((note) => `note: ${note}`),
+  ];
+}
 
-    if (container.durationSeconds !== undefined) {
-      lines.push(`duration: ${formatDuration(container.durationSeconds)}`);
-    } else {
-      lines.push("duration: unknown");
-    }
-
-    for (const note of container.notes) lines.push(`note: ${note}`);
+function containerParts(container: ContainerInfo): string[] {
+  const parts = [container.container];
+  if (container.brand) parts.push(`brand ${container.brand.trim()}`);
+  if (container.sampleFormats?.length) parts.push(`tracks ${container.sampleFormats.join(",")}`);
+  const { audioChannels, audioSampleRate, objectTypeIndication: oti } = container;
+  if (audioChannels !== undefined) parts.push(`${audioChannels} ch @ ${audioSampleRate} Hz`);
+  if (oti !== undefined) parts.push(`oti 0x${oti.toString(16)}`);
+  if (container.audioObjectType !== undefined) {
+    const name = AUDIO_OBJECT_TYPE_NAMES[container.audioObjectType];
+    parts.push(`aot ${container.audioObjectType}${name ? ` (${name})` : ""}`);
   }
+  return parts;
+}
 
-  if (input.audioContext) lines.push(`audio context: ${input.audioContext}`);
-
-  if (input.codecSupport === null) lines.push("codecs: no MediaSource to probe");
-  else if (input.codecSupport) {
-    const flags = Object.entries(input.codecSupport).map(
-      ([label, ok]) => `${label}=${ok ? "yes" : "no"}`,
-    );
-    lines.push(`codecs: ${flags.join(" ")}`);
-  }
-
-  return lines;
+function codecLines(codecSupport: DiagnosticsInput["codecSupport"]): string[] {
+  if (!codecSupport) return codecSupport === null ? ["codecs: no MediaSource to probe"] : [];
+  const flags = Object.entries(codecSupport).map(([label, ok]) => `${label}=${ok ? "yes" : "no"}`);
+  return [`codecs: ${flags.join(" ")}`];
 }
 
 /**
