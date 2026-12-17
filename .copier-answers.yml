@@ -1,0 +1,15 @@
+# Managed by Copier. Do not edit by hand.
+_commit: v1.13.1
+_src_path: gh:MProbs47/project-template
+commit_email: ''
+commit_name: ''
+description: On-device transcription and speaker identification PWA
+docker_cli: false
+extra_domains: ''
+git_host: github.com
+namespace: MProbs47
+packages:
+- frontend
+platform: github
+project_name: localrec
+stack: frontend

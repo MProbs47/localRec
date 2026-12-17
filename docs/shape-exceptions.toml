@@ -1,0 +1,11 @@
+# Files allowed past a shape limit of `just check` (scripts/check-shape.py).
+# Who may add an entry, and when: the implement-ticket skill. A commit that
+# changes this file needs a trailer `Shape-Exception: <path> - <reason>`.
+#
+#   [[exception]]
+#   path = "src/shop/tariffs.py"   # relative to the repo root
+#   max_lines = 480                # and/or max_comment_share = 0.3
+#   reason = "One tariff table; split, it would no longer read as one"
+#   ticket = 42
+#
+# An entry the file no longer needs fails the check, so it gets removed.

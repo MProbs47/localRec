@@ -1,0 +1,17 @@
+# The building blocks of docs/architecture.md, section 5, and which may import
+# which. `just check` enforces it (scripts/check-architecture.py). Written by
+# /sandbox:plan together with the architecture; a ticket does not change it.
+#
+#   [blocks]                      name = folders or files that belong to it
+#   pricing = ["src/shop/pricing"]
+#   api = ["src/shop/api"]
+#
+#   [allowed]                     block = the blocks it may import
+#   api = ["pricing"]
+#
+# Everything not listed under [allowed] is forbidden. Imports inside a block
+# are free, and so are files that belong to no block, such as tests.
+
+[blocks]
+
+[allowed]

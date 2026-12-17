@@ -1,0 +1,2 @@
+# Shell scripts run inside the Linux container; CRLF would break them on Windows
+* text=auto eol=lf

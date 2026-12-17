@@ -1,0 +1,10 @@
+# The parts of this repo; every check, recipe and CI job reads them
+# (scripts/layout.py, which also lists the keys). Copier wrote the default
+# parts of the stack once; from here on the file belongs to the project and
+# changes through /sandbox:plan, like docs/architecture.toml.
+
+[[part]]
+name = "app"
+lang = "typescript"
+root = "."
+src = ["src"]
