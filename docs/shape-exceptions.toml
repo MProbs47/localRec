@@ -21,3 +21,9 @@ path = "frontend/src/diarization/clustering.ts"
 max_lines = 408
 reason = "The pure, model-free core of speaker grouping; stable, and its steps share one distance matrix"
 ticket = 8
+
+[[exception]]
+path = "frontend/src/session/sessionController.ts"
+max_lines = 452
+reason = "One state machine for the Recording Session; start paths, ports and speaker stage are already split off, and a further cut would separate transitions that share the publish and run-token guards"
+ticket = 61
