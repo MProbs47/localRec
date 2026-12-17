@@ -1,130 +1,68 @@
-/**
- * The one seam every recording enters the pipeline through: a whole file
- * becomes consecutive 16 kHz mono ranges, so a recording read a range at a
- * time has a peak bounded by one range, whatever the recording's length
- * (R1). This file is the pure half; `fileRangeReader.ts` is the adapter —
- * everything that decides anything lives here behind two injected
- * structural types, since there is no WebCodecs under Vitest.
- *
- * A packet's frames are placed by the packet's OWN timestamp, never by
- * concatenation order: a range isn't guaranteed to begin exactly where the
- * previous one ended, so anchoring on the timestamp and clipping to the
- * range's own frame count means every frame lands at its true global
- * position exactly once — nothing duplicated at a seam, nothing dropped.
- *
- * The accumulator is at the SOURCE rate and is the largest live object —
- * that, not the 16 kHz output rate, is what bounds the range-length choice.
- * Resampling happens once per range, not per packet, so interpolation never
- * puts a seam at a packet boundary.
- */
+// Pure half of the Range pipeline (R1, ADR-0004); `fileRangeReader.ts` is the adapter. Injected structural types: no WebCodecs under Vitest.
 import { TARGET_SAMPLE_RATE } from "./audioDecode";
 import { resampleLinear } from "./resample";
 
 export { TARGET_SAMPLE_RATE };
 
-/** pyannote/segmentation-3.0's designed input length — it ingests 10 s of 16 kHz mono (model card). */
+/** pyannote/segmentation-3.0 ingests 10 s of 16 kHz mono. */
 export const SEGMENTATION_WINDOW_SEC = 10;
 
-/**
- * The starting range length in seconds. Deliberately a starting value, not a
- * calibrated one: the real figure comes from measuring the source-rate
- * accumulator on the owner's device (see the file header for why that term,
- * not the 16 kHz one, is what bounds it). Rounded up to a whole multiple of the
- * segmentation window before use.
- */
+/** A starting value, not a calibrated one; it is bounded by the source-rate accumulator (ADR-0004). */
 export const DEFAULT_RANGE_LENGTH_SEC = 600;
 
-/**
- * Rounds a range length up to a whole multiple of the segmentation window
- * (KTD5). `PyannoteSegmenter.segment()` windows internally at
- * `SEGMENTATION_WINDOW_SEC` and zero-pads a partial final window, so a range
- * boundary off that grid adds a padded partial window at every seam — the
- * degradation `segmentation.ts`'s own header warns about. Never returns less
- * than one window.
- */
+/** KTD5: an off-grid boundary makes the segmenter zero-pad a partial window at every Seam. Never below one window. */
 export function roundToSegmentationWindow(seconds: number): number {
   if (!(seconds > 0)) return SEGMENTATION_WINDOW_SEC;
   return Math.ceil(seconds / SEGMENTATION_WINDOW_SEC) * SEGMENTATION_WINDOW_SEC;
 }
 
-/** How many ranges of `rangeLengthSec` a recording of `durationMs` yields. A zero-length recording yields none. */
 export function rangeCountFor(durationMs: number, rangeLengthSec: number): number {
   if (!(durationMs > 0)) return 0;
   return Math.max(1, Math.ceil(durationMs / 1000 / rangeLengthSec));
 }
 
-/**
- * The exact structural slice of a decoded audio packet this module needs —
- * deliberately not the reader library's `AudioSample` type, so a plain object
- * is a fully valid packet in Vitest. A real `AudioSample` satisfies it
- * structurally at runtime without being named here.
- */
+/** The structural slice of a decoded packet used here, so a plain object is a valid packet in Vitest. */
 export interface DecodedSampleLike {
-  /** Presentation timestamp in SECONDS, on the recording's own global clock. */
+  /** In SECONDS, on the recording's global clock. */
   readonly timestamp: number;
   readonly sampleRate: number;
-  /** Frames per channel in this packet. */
   readonly numberOfFrames: number;
   readonly numberOfChannels: number;
-  /** Bytes needed to hold one plane — the destination below must be at least this large. */
   allocationSize(options: { planeIndex: number; format: "f32-planar" }): number;
   copyTo(destination: Float32Array, options: { planeIndex: number; format: "f32-planar" }): void;
-  /** Releases the underlying WebCodecs handle. Leaking these starves the decoder. */
+  /** Must always run: leaked WebCodecs handles starve the decoder. */
   close(): void;
 }
 
-/**
- * Yields the decoded packets overlapping `[startSec, endSec)` — including the
- * one that straddles `startSec`, which is why placement below is by timestamp.
- * The real implementation is `AudioSampleSink.samples()`; a fake generator
- * satisfies it in tests.
- */
+/** Includes the packet straddling `startSec`, which is why placement is by timestamp. */
 export type RangeSampleReader = (
   startSec: number,
   endSec: number,
 ) => AsyncIterable<DecodedSampleLike>;
 
-/** One range of the recording, already at 16 kHz mono. `pcm` is empty when the range covered no decodable audio. */
 export interface PcmRange {
-  /** 0-based position in the run — what a failure or a progress line names. */
   readonly index: number;
-  /** Global start of this range on the recording's clock. */
   readonly startMs: number;
-  /** Global end of this range on the recording's clock — the other half of the span a gap marker covers. */
   readonly endMs: number;
   readonly pcm: Float32Array;
-  /**
-   * Set when this range is empty because reading it FAILED, rather than because
-   * it held no decodable audio. The run continues either way (R19); the two
-   * cases are told apart here so the transcript can carry a gap marker for the
-   * first and stay quiet about the second.
-   */
+  /** Set when the range is empty because reading FAILED, so the transcript gets a Gap marker (R19). */
   readonly error?: PcmRangeReadError;
 }
 
-/**
- * A whole recording, readable a range at a time. `dispose()` releases the
- * reader's stream handles and must run even when a run fails — undisposed
- * inputs accumulate across an import, an on-demand re-run and repeated
- * sessions in one page lifetime.
- */
+/** `dispose()` must run even when a run fails; undisposed inputs accumulate. */
 export interface PcmRangeSource {
   readonly durationMs: number;
-  /** How many ranges `ranges()` will yield — the denominator of "range 3 of 24". */
   readonly rangeCount: number;
   ranges(): AsyncIterable<PcmRange>;
   dispose(): Promise<void>;
 }
 
 export interface ReadPcmRangesOptions {
-  /** The recording's total length, from the reader's precise duration. */
   durationMs: number;
   read: RangeSampleReader;
-  /** Defaults to `DEFAULT_RANGE_LENGTH_SEC`; rounded up to the segmentation window either way. */
   rangeLengthSec?: number;
-  /** 0..1, reported once per produced range and reaching 1 with the last one. */
   onProgress?: (fraction: number) => void;
-  /** Injected only so "once per range, not once per packet" is directly assertable; defaults to `resampleLinear`. */
+  /** Injected so "once per range, not per packet" is assertable. */
   resample?: (
     input: Float32Array,
     inputSampleRate: number,
@@ -134,17 +72,11 @@ export interface ReadPcmRangesOptions {
 
 const BYTES_PER_FLOAT32 = 4;
 
-/**
- * The accumulator for ONE range: places packets by their own timestamp at the
- * source rate, then trims and resamples once. Dropped when the range is yielded.
- */
 class RangeAccumulator {
-  /** Mono at the SOURCE rate — allocated once, at its expected size, on the first packet that arrives. */
+  /** At the SOURCE rate, which bounds the range length (ADR-0004). */
   private mono: Float32Array | null = null;
-  /** Reused across packets and channels; only ever grows. */
   private scratch: Float32Array | null = null;
   private sourceRate = 0;
-  /** One past the highest frame index written, so a short final range is trimmed rather than zero-padded. */
   private written = 0;
 
   constructor(
@@ -159,10 +91,7 @@ class RangeAccumulator {
 
     const mono = this.lockRateAndGetMono(sample.sampleRate);
 
-    // Where this packet belongs inside the range, from its own timestamp.
-    // Negative for the packet that straddles the range start.
-    // `lockRateAndGetMono` has just fixed (or verified) `this.sourceRate`, so it
-    // equals `sample.sampleRate` here — it must stay called before this line.
+    // Negative for the packet straddling the range start. Must stay after `lockRateAndGetMono`, which fixes `sourceRate`.
     const offset = Math.round((sample.timestamp - this.startSec) * this.sourceRate);
     const from = Math.max(0, -offset);
     const to = Math.min(frames, mono.length - offset);
@@ -170,9 +99,7 @@ class RangeAccumulator {
 
     const scratch = this.scratchFor(sample);
 
-    // Arithmetic mean of ALL channels, matching `downmixToMono` and the live
-    // capture worklet: a stereo recording hot on one side must not be
-    // silently half-dropped.
+    // Mean of ALL channels, as `downmixToMono` and the worklet do.
     for (let channel = 0; channel < channels; channel++) {
       sample.copyTo(scratch, { planeIndex: channel, format: "f32-planar" });
       for (let i = from; i < to; i++) mono[offset + i] += scratch[i] / channels;
@@ -180,31 +107,19 @@ class RangeAccumulator {
     if (offset + to > this.written) this.written = offset + to;
   }
 
-  /** The range at 16 kHz mono, trimmed to what was written; empty when nothing was. */
   toPcm(resample: NonNullable<ReadPcmRangesOptions["resample"]>): Float32Array {
     const { mono, written, sourceRate } = this;
     if (mono === null || written === 0) {
-      // A FRESH empty array per range, never a shared module-level singleton.
-      // Every consumer here transfers buffer ownership, and a transfer detaches
-      // the buffer for the whole process — so one empty range handed to the
-      // worker would have detached the singleton that every LATER empty range
-      // was still going to be yielded as. The bug that hides behind that is
-      // silent: a detached `Float32Array` reads as length 0, exactly like a
-      // legitimately empty range.
+      // Always a FRESH array: transfers detach buffers, and a shared empty one would silently read as length 0 for every later range.
       return new Float32Array(0);
     }
-    // `subarray` would keep the whole accumulator alive behind a short view,
-    // so a trimmed tail is copied out instead.
+    // Copy, not `subarray`, which would keep the whole accumulator alive.
     const filled = written === mono.length ? mono : mono.slice(0, written);
     return sourceRate === TARGET_SAMPLE_RATE
       ? filled
       : resample(filled, sourceRate, TARGET_SAMPLE_RATE);
   }
 
-  /**
-   * Fixes the Range's source rate on the first packet (allocating the mono
-   * buffer at that rate) and throws if a later packet's rate differs.
-   */
   private lockRateAndGetMono(sampleRate: number): Float32Array {
     if (this.mono === null) {
       this.sourceRate = sampleRate;
@@ -212,8 +127,7 @@ class RangeAccumulator {
         Math.max(0, Math.round((this.endSec - this.startSec) * sampleRate)),
       );
     } else if (sampleRate !== this.sourceRate) {
-      // Placement is arithmetic on one rate; a mid-track rate change would
-      // silently misplace every frame after it.
+      // Placement assumes one rate; a change would misplace every later frame.
       throw new Error(`sample rate changed mid-range: ${this.sourceRate} Hz → ${sampleRate} Hz`);
     }
     return this.mono;
@@ -230,20 +144,7 @@ class RangeAccumulator {
   }
 }
 
-/**
- * Reads `durationMs` of audio as consecutive 16 kHz mono ranges. Never holds
- * more than one range: the accumulator is rebuilt per range and dropped when
- * the range is yielded.
- *
- * A read failure inside ONE range does not end the run (R19): it is attached
- * to that range as `error`, the range is yielded empty, and the loop moves
- * on. The containment has to live here, not in the caller — a generator
- * cannot be resumed after it throws, so catching one range's failure at the
- * top of the loop body is the only place continuation is possible at all.
- *
- * A file whose container is broken outright fails at `open` time, in
- * `fileRangeReader.ts`, and stays fatal there.
- */
+/** R19: a range failure is contained inside the loop, since a generator cannot resume after it throws (ADR-0004). */
 export async function* readPcmRanges(
   options: ReadPcmRangesOptions,
 ): AsyncGenerator<PcmRange, void, undefined> {
@@ -258,16 +159,13 @@ export async function* readPcmRanges(
 
     const acc = new RangeAccumulator(startSec, endSec);
 
-    /** Set instead of thrown — see this function's header for why continuation has to happen here. */
     let failure: PcmRangeReadError | undefined;
     try {
       for await (const sample of options.read(startSec, endSec)) {
         try {
           acc.place(sample);
         } finally {
-          // These wrap WebCodecs `AudioData`. Leaking handles starves the
-          // decoder, so the close runs whether placement succeeded, threw, or
-          // the consumer abandoned the run mid-range.
+          // Runs on success, throw and consumer abandonment alike.
           sample.close();
         }
       }
@@ -278,11 +176,7 @@ export async function* readPcmRanges(
     const span = { index, startMs: Math.round(startSec * 1000), endMs: Math.round(endSec * 1000) };
 
     if (failure) {
-      // Whatever was placed before the failure is dropped rather than yielded
-      // as a partial range. A half-decoded range would be transcribed as if it
-      // covered the whole span, so the transcript would carry the first half of
-      // the audio under the timestamps of both halves — worse than an honest
-      // gap, because nothing about it looks wrong.
+      // A partial range is dropped, never yielded: it would be transcribed as if it covered the whole span.
       options.onProgress?.((index + 1) / rangeCount);
       yield { ...span, pcm: new Float32Array(0), error: failure };
       continue;
@@ -295,21 +189,12 @@ export async function* readPcmRanges(
   }
 }
 
-/**
- * A range that could not be read. Names the range so a failure three hours into
- * a run says WHERE — the alternative is a transcript that is quietly short.
- * Mapped to the user-facing coded taxonomy by `fileRangeReader.ts`, which is
- * the only place that owns the diagnostic report.
- */
+/** Names the range so a failure hours into a run says WHERE. */
 export class PcmRangeReadError extends Error {
   readonly rangeIndex: number;
   readonly startSec: number;
   readonly endSec: number;
-  /**
-   * The pasteable diagnostic report, attached by `fileRangeReader.ts` to the
-   * FIRST failed range of a file only. Free of file names (it is pasted into
-   * public issues); absent when no report could be built.
-   */
+  /** Attached to the FIRST failed range only; free of file names (public issues). */
   details?: string;
 
   constructor(rangeIndex: number, startSec: number, endSec: number, cause: unknown) {

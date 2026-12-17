@@ -44,6 +44,20 @@
   surname (`notes.Meier`) through as an extension, and `lastIndexOf('.')` alone returned a dotfile's whole
   name; hence the allowlist and `dotIndex > 0`.
 
+`audio/audioDecode.ts` holds the coded failure taxonomy the report is attached to:
+
+- **One code per distinct cause**, so a report can say whether the codec was missing, the container broken
+  or the file too long: `AUDIO_EMPTY_FILE` (zero bytes, or a duration at or below zero),
+  `AUDIO_DECODE_REJECTED` (container not opened, or no decoder for its codec, e.g. AC-3 or xHE-AAC),
+  `AUDIO_NO_AUDIO_TRACK` (no audio track the demuxer surfaces) and `AUDIO_RANGE_READ_FAILED` (a Range
+  failed part-way through, naming the Range). The set was pruned deliberately: the `AudioContext` codes
+  cannot occur now that no context is opened.
+- **Descriptions are English and not translated (owner's decision).** They are support text; a report that
+  reads the same in every locale can be compared across users and pasted into an issue as-is. Only the
+  headline above it is localised.
+- **`details` is attached only when a `diagnose` collector was supplied**, so tests and callers that do not
+  want the extra read get none.
+
 ## Rejected alternatives
 
 - **`AudioDecoder.isConfigSupported()` (WebCodecs) as the codec probe**: it needs a full config that a

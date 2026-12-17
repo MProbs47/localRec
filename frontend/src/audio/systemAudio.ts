@@ -1,22 +1,4 @@
-/**
- * System-/meeting-audio capture via `getDisplayMedia` (KTD-M1/KTD-M3), and
- * the feature-detection gating the "Online Meeting" mode. Chromium only
- * hands out audio alongside a chosen video surface, so `captureSystemAudio`
- * always requests `{audio:true, video:true}`, then immediately `stop()`s and
- * `removeTrack()`s every video track before returning — only the audio track
- * survives, joining the mic in `mixStreams.ts`.
- *
- * Two user-facing failure modes are told apart from a generic throw: the
- * user cancelling the picker (`NotAllowedError`/`AbortError`) is a normal
- * "changed their mind", while forgetting the "share audio" checkbox yields a
- * stream with zero audio tracks, worth a clear retry hint. `SystemAudioError
- * #reason` discriminates the two so callers can branch without matching
- * message strings.
- *
- * Narrow structural types stand in for the real DOM types so this file is
- * unit-testable under Node/Vitest; the default dependency reaches
- * `navigator.mediaDevices` through an injectable env.
- */
+/** Structural types so the module runs under Node/Vitest; `SystemAudioError#reason` separates user cancel from a missing audio checkbox (ADR-0007). */
 
 export interface MediaStreamTrackLike {
   stop(): void;
@@ -28,12 +10,7 @@ export interface MediaStreamLike {
   removeTrack(track: MediaStreamTrackLike): void;
 }
 
-/**
- * What `captureSystemAudio` asks the picker for. Only `audio`/`video` are
- * load-bearing (KTD-M1: Chromium hands out audio only alongside a video
- * surface); the rest are **hints** that shorten the dialog — the browser may
- * ignore any of them, which is why nothing downstream depends on them.
- */
+/** Only `audio`/`video` are load-bearing (KTD-M1); the rest are hints the browser may ignore. */
 export interface DisplayMediaConstraintsLike {
   audio: boolean;
   video: boolean | { displaySurface?: "monitor" | "window" | "browser" };
@@ -47,11 +24,9 @@ interface MediaDevicesLike {
 }
 
 export interface SystemAudioDeps {
-  /** Defaults to the real `navigator.mediaDevices`, reached via `getGlobalMediaDevices()`. */
   mediaDevices?: MediaDevicesLike;
 }
 
-/** Why `captureSystemAudio` failed, distinct enough for callers to branch on without matching message strings. */
 export type SystemAudioErrorReason = "no-audio-track" | "aborted" | "failed";
 
 export class SystemAudioError extends Error {
@@ -64,27 +39,7 @@ export class SystemAudioError extends Error {
   }
 }
 
-/**
- * The one request this module makes — a named constant so the test can nail
- * it down.
- *
- * `audio: true` + a video surface is the load-bearing part (KTD-M1). The
- * other three only pre-sort the dialog and the browser may ignore any of
- * them:
- * - `video: { displaySurface: 'monitor' }` opens the picker on the
- *   whole-screen pane instead of Chrome's default tab — a Teams/Zoom
- *   desktop app is only audible via system audio, so sharing a browser tab
- *   would capture the wrong thing.
- * - `systemAudio: 'include'` asks for the system-audio option to be offered
- *   at all.
- * - `selfBrowserSurface: 'exclude'` drops this app's own tab from the list.
- * - `surfaceSwitching: 'exclude'` hides "share a different surface" mid-run.
- *
- * The site cannot pre-tick the "share audio" checkbox — there is no such
- * API, and the picker is unskippable, so a forgotten checkbox is a
- * permanent failure mode, which is why `'no-audio-track'` stays a
- * first-class, explained outcome instead of a generic error.
- */
+/** Audio plus a video surface is required by Chromium (KTD-M1); the other fields only pre-sort the picker (ADR-0007). */
 const DISPLAY_MEDIA_CONSTRAINTS: DisplayMediaConstraintsLike = {
   audio: true,
   video: { displaySurface: "monitor" },
@@ -93,7 +48,7 @@ const DISPLAY_MEDIA_CONSTRAINTS: DisplayMediaConstraintsLike = {
   surfaceSwitching: "exclude",
 };
 
-/** `getDisplayMedia` error names that mean "the user cancelled the picker" — not a real failure (KTD-M1). */
+/** The user cancelling the picker, not a failure (KTD-M1). */
 const ABORT_ERROR_NAMES = new Set(["NotAllowedError", "AbortError"]);
 
 function errorName(error: unknown): string | undefined {
@@ -107,17 +62,7 @@ function getGlobalMediaDevices(): MediaDevicesLike | undefined {
     ?.mediaDevices;
 }
 
-/**
- * Requests system-/meeting-audio (Teams/Zoom desktop share) and returns an
- * audio-only `MediaStream`. Always asks with `DISPLAY_MEDIA_CONSTRAINTS`
- * (audio + a video surface is the Chromium requirement, KTD-M1; the rest
- * only pre-sorts the picker), then discards the video side immediately.
- *
- * Throws `SystemAudioError('aborted', …)` if the user cancels the picker,
- * `SystemAudioError('no-audio-track', …)` if they forgot the system-audio
- * checkbox, or re-throws (wrapped as `SystemAudioError('failed', …)`) any
- * other `getDisplayMedia` failure — always distinguishable from the first two.
- */
+/** Discards the video side at once; throws `SystemAudioError` with reason `aborted`, `no-audio-track` or `failed`. */
 export async function captureSystemAudio(deps: SystemAudioDeps = {}): Promise<MediaStream> {
   const mediaDevices = deps.mediaDevices ?? getGlobalMediaDevices();
   if (!mediaDevices) {
@@ -159,12 +104,7 @@ export interface SystemAudioEnvLike {
   };
 }
 
-/**
- * Feature-detection gate for offering the "Online Meeting" mode at all
- * (KTD-M3). Presence of `getDisplayMedia` is the load-bearing check — a
- * coarse-enough proxy for "Chromium desktop" without over-engineering UA
- * sniffing (Firefox/Safari simply don't implement it).
- */
+/** Gate for "Online Meeting" (KTD-M3): `getDisplayMedia` is a coarse proxy for Chromium desktop, no UA sniffing. */
 export function canCaptureSystemAudio(
   env: SystemAudioEnvLike = globalThis as unknown as SystemAudioEnvLike,
 ): boolean {

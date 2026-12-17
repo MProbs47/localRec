@@ -37,6 +37,28 @@ right sees only 16 kHz mono Ranges. What its comments state:
 - **Reality boundary.** `openInput` and `createSampleReader` are injected, because there is no WebCodecs
   under Vitest; only `openMediabunnyInput` and `createMediabunnySampleReader` are untested.
 
+`audio/pcmRangeSource.ts` is the pure half behind the reader (R1), with the packet reader injected. What
+its comments state:
+
+- **Peak memory is bounded by one Range.** The accumulator at the SOURCE rate is the largest live object,
+  and it, not the 16 kHz output rate, bounds the range length. `DEFAULT_RANGE_LENGTH_SEC` (600) is a
+  starting value, not a calibrated one; the real figure comes from measuring on the owner's device.
+- **Rounded up to the segmentation window (KTD5).** `PyannoteSegmenter.segment()` windows at 10 s and
+  zero-pads a partial final window, so an off-grid boundary adds a padded window at every Seam.
+- **Packets are placed by their own timestamp**, never by concatenation order, and clipped to the Range's
+  frame count: every frame lands at its true position exactly once, nothing duplicated or dropped at a
+  Seam. Channels are averaged, as `downmixToMono` and the capture worklet do.
+- **Resampling once per Range, not per packet**, so interpolation never puts a seam at a packet boundary.
+- **A failing Range is contained inside the loop (R19).** A generator cannot be resumed after it throws,
+  so catching at the top of the loop body is the only place continuation is possible. The failed Range
+  is yielded empty with its `error`; whatever was placed before the failure is dropped, because a
+  half-decoded Range would be transcribed as if it covered the whole span, under the timestamps of both
+  halves, which is worse than an honest Gap.
+- **Empty Ranges are fresh arrays.** Consumers transfer buffer ownership and a transfer detaches the
+  buffer, so a shared empty array would turn into length 0 for every later empty Range, indistinguishable
+  from a legitimately empty one.
+- **A rate change mid-Range throws**, since placement is arithmetic on one rate.
+
 ## Rejected alternatives
 
 None recorded in the code.
