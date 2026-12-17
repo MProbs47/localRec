@@ -207,17 +207,6 @@ function parseStsd(view: DataView, start: number, end: number, info: ContainerIn
   }
 }
 
-/**
- * `sliced` says whether `end` is the real end of the file or just the end of
- * a bounded head slice the caller sniffed. A box whose declared
- * size runs past `end` is genuinely ambiguous when sliced: it might be an
- * interrupted recording's misdeclared/truncated box, or it might just be the
- * `mdat` (routinely the largest box, and last) extending past a >1 MiB-style
- * sniff limit on an otherwise perfectly fine file — `sniffContainerHead` only
- * ever reads the first `DIAGNOSTIC_HEAD_BYTES`. Wording the note as file
- * corruption in that case is a false claim the copy-paste support report
- * should never make; `sliced` is what tells the two apart.
- */
 function walkMp4Boxes(ctx: Mp4Walk, start: number, end: number, depth: number): void {
   let offset = start;
   while (offset + 8 <= end) {
@@ -234,7 +223,16 @@ function walkMp4Boxes(ctx: Mp4Walk, start: number, end: number, depth: number): 
   }
 }
 
-/** What every level of the box walk shares: the bytes, the findings being collected, and whether `end` is a head slice. */
+/**
+ * What every level of the box walk shares: the bytes, the findings being
+ * collected, and `sliced` — whether `end` is the real end of the file or just
+ * the end of a bounded head slice the caller sniffed. A box whose declared
+ * size runs past `end` is genuinely ambiguous when sliced: it might be an
+ * interrupted recording's truncated box, or just the `mdat` (routinely the
+ * largest and last box) extending past the sniff limit of a fine file — `sniffContainerHead` only reads the
+ * first `DIAGNOSTIC_HEAD_BYTES`. Calling that corruption would be a false
+ * claim in the support report; `sliced` tells the two apart.
+ */
 type Mp4Walk = { view: DataView; info: ContainerInfo; sliced: boolean };
 type Mp4Box = { type: string; size: number; headerSize: number };
 
@@ -282,7 +280,7 @@ function readBoxHeader(ctx: Mp4Walk, offset: number, end: number): Mp4Box | unde
  * `sliced`: true when `bytes` is a bounded head slice, not the
  * whole file — the caller (`sniffContainerHead`) already knows this from
  * comparing the slice length against the real file size, and passing it
- * through is what keeps `walkMp4Boxes`'s "box extends past `end`" note from
+ * through is what keeps `readBoxHeader`'s "box extends past `end`" note from
  * reading as file corruption when it is really just "past the sniffed head".
  */
 export function sniffContainer(bytes: Uint8Array, sliced = false): ContainerInfo {
@@ -444,9 +442,12 @@ function containerParts(container: ContainerInfo): string[] {
   const parts = [container.container];
   if (container.brand) parts.push(`brand ${container.brand.trim()}`);
   if (container.sampleFormats?.length) parts.push(`tracks ${container.sampleFormats.join(",")}`);
-  const { audioChannels, audioSampleRate, objectTypeIndication: oti } = container;
-  if (audioChannels !== undefined) parts.push(`${audioChannels} ch @ ${audioSampleRate} Hz`);
-  if (oti !== undefined) parts.push(`oti 0x${oti.toString(16)}`);
+  if (container.audioChannels !== undefined) {
+    parts.push(`${container.audioChannels} ch @ ${container.audioSampleRate} Hz`);
+  }
+  if (container.objectTypeIndication !== undefined) {
+    parts.push(`oti 0x${container.objectTypeIndication.toString(16)}`);
+  }
   if (container.audioObjectType !== undefined) {
     const name = AUDIO_OBJECT_TYPE_NAMES[container.audioObjectType];
     parts.push(`aot ${container.audioObjectType}${name ? ` (${name})` : ""}`);
@@ -455,7 +456,8 @@ function containerParts(container: ContainerInfo): string[] {
 }
 
 function codecLines(codecSupport: DiagnosticsInput["codecSupport"]): string[] {
-  if (!codecSupport) return codecSupport === null ? ["codecs: no MediaSource to probe"] : [];
+  if (codecSupport === null) return ["codecs: no MediaSource to probe"];
+  if (codecSupport === undefined) return [];
   const flags = Object.entries(codecSupport).map(([label, ok]) => `${label}=${ok ? "yes" : "no"}`);
   return [`codecs: ${flags.join(" ")}`];
 }
