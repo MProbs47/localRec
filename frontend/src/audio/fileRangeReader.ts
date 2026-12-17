@@ -216,7 +216,6 @@ function buildRangeSource({
   );
   const durationMs = durationSec * 1000;
   const read = createSampleReader(track);
-  const openedInput = input;
 
   return {
     durationMs,
@@ -232,7 +231,7 @@ function buildRangeSource({
         onProgress: options.onProgress,
       }),
     async dispose() {
-      await disposeQuietly(openedInput);
+      await disposeQuietly(input);
     },
   };
 }

@@ -141,8 +141,8 @@ export function DeviceScreen(props: DeviceScreenProps) {
 /**
  * The `ready` screen: import screen, meeting screen, or the looping demo, per the
  * active `mode`. The one shared language dropdown all three landings mount once
- * the folder is set. A plain function, not a component: the element tree stays
- * exactly what `DeviceScreen` returned before.
+ * the folder is set. A plain render function, not a component, so it adds no
+ * component level to the element tree.
  */
 function renderReadyLanding(props: DeviceScreenProps) {
   const {
@@ -188,25 +188,36 @@ function renderReadyLanding(props: DeviceScreenProps) {
 }
 
 function renderRecording(props: DeviceScreenProps) {
+  const { mode, store } = props;
   // Record-only meeting: no live transcript (see MeetingRecordingView.tsx).
   // Both mic-silence paths report through the unified error channel
   // (`RunStatus`) instead of a dedicated prop.
-  if (props.mode === "meeting") return <MeetingRecordingView />;
+  if (mode === "meeting") return <MeetingRecordingView />;
   // Whisper has no interim tier (KTD-W2); only the finalized log is ever shown.
-  return <LiveTranscript store={props.store} />;
+  return <LiveTranscript store={store} />;
 }
 
 function renderStopped(props: DeviceScreenProps) {
+  const {
+    store,
+    session,
+    annotationProblem,
+    onAnnotate,
+    onSpeakerCountChange,
+    collectDownloads,
+    annotationElapsedMs,
+    onRenameSpeaker,
+  } = props;
   return (
     <StoppedScreen
-      store={props.store}
-      session={props.session}
-      annotationProblem={props.annotationProblem}
-      onAnnotate={props.onAnnotate}
-      onSpeakerCountChange={props.onSpeakerCountChange}
-      collectDownloads={props.collectDownloads}
-      annotationElapsedMs={props.annotationElapsedMs}
-      onRenameSpeaker={props.onRenameSpeaker}
+      store={store}
+      session={session}
+      annotationProblem={annotationProblem}
+      onAnnotate={onAnnotate}
+      onSpeakerCountChange={onSpeakerCountChange}
+      collectDownloads={collectDownloads}
+      annotationElapsedMs={annotationElapsedMs}
+      onRenameSpeaker={onRenameSpeaker}
     />
   );
 }
