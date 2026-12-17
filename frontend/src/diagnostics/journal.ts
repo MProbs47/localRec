@@ -3,9 +3,9 @@
  * in-memory list of faults that are not Problems. An instance is created and
  * injected, never a module-level singleton.
  */
-import { fileAndPosition, showsDirectory } from "./location";
+import { fileAndPosition, isBareFileName, showsPathOrUrl } from "./location";
 
-export const JOURNAL_LIMIT = 200;
+const JOURNAL_LIMIT = 200;
 const DETAIL_LIMIT = 200;
 
 const JOURNAL_CODES = [
@@ -41,15 +41,20 @@ function isJournalCode(code: string): code is JournalCode {
   return (JOURNAL_CODES as readonly string[]).includes(code);
 }
 
-/** One line, locations shortened, tokens that still show a directory or URL dropped (criteria 13-15). */
-function normalise(detail: string): string {
-  return detail
-    .split(/\s+/)
-    .filter((token) => token !== "")
-    .map(fileAndPosition)
-    .filter((token) => !showsDirectory(token))
-    .join(" ")
-    .slice(0, DETAIL_LIMIT);
+/**
+ * One line of at most 200 characters (criteria 13-15). Per token: a location is shortened to
+ * `file:line:column`; a token that still shows a directory or URL cuts the detail there; a bare
+ * file name is dropped.
+ */
+function normalize(detail: string): string {
+  const kept: string[] = [];
+  for (const token of detail.split(/\s+/)) {
+    if (token === "") continue;
+    const shortened = fileAndPosition(token);
+    if (showsPathOrUrl(shortened)) break;
+    if (!isBareFileName(shortened)) kept.push(shortened);
+  }
+  return kept.join(" ").slice(0, DETAIL_LIMIT);
 }
 
 export function createDiagnosticsJournal(options: { now?: () => number } = {}): DiagnosticsJournal {
@@ -61,7 +66,7 @@ export function createDiagnosticsJournal(options: { now?: () => number } = {}): 
     append(code, detail = "") {
       if (!isJournalCode(code)) return;
       const offsetMs = Math.max(0, Math.floor(now() - start));
-      kept.push({ code, detail: normalise(detail), offsetMs });
+      kept.push({ code, detail: normalize(detail), offsetMs });
       if (kept.length > JOURNAL_LIMIT) kept.shift();
     },
     entries: () => kept.slice(),

@@ -4,7 +4,7 @@
  * computed the way the journal computes them.
  */
 import { describe, expect, it } from "vitest";
-import { createDiagnosticsJournal, JOURNAL_LIMIT } from "./journal";
+import { createDiagnosticsJournal } from "./journal";
 
 /** A clock the test moves by hand; the journal reads it at creation and at every append. */
 function handClock(start: number) {
@@ -57,10 +57,6 @@ describe("Diagnostics Journal: entry and clock", () => {
 });
 
 describe("Diagnostics Journal: bound", () => {
-  it("holds 200 entries", () => {
-    expect(JOURNAL_LIMIT).toBe(200);
-  });
-
   it("drops the oldest entries past the limit and keeps the newest in order", () => {
     const journal = createDiagnosticsJournal({ now: () => 0 });
 
@@ -73,29 +69,42 @@ describe("Diagnostics Journal: bound", () => {
   });
 });
 
-describe("Diagnostics Journal: privacy of the stored detail", () => {
-  function stored(detail: string): string {
-    const journal = createDiagnosticsJournal({ now: () => 0 });
-    journal.append("MODEL_CACHE_STORE_REFUSED", detail);
-    return journal.entries()[0].detail;
-  }
+/** What the journal stores for one detail. */
+function stored(detail: string): string {
+  const journal = createDiagnosticsJournal({ now: () => 0 });
+  journal.append("MODEL_CACHE_STORE_REFUSED", detail);
+  return journal.entries()[0].detail;
+}
 
+describe("Diagnostics Journal: a detail is cut where a directory or URL shows", () => {
   it.each([
-    ["a POSIX path", "cannot read /home/someone/recordings/talk.webm now", "cannot read now"],
-    ["a Windows path", "cannot read C:\\Users\\someone\\talk.webm now", "cannot read now"],
+    ["a POSIX path", "cannot read /home/someone/recordings/talk.webm now", "cannot read"],
+    ["a Windows path", "cannot read C:\\Users\\someone\\talk.webm now", "cannot read"],
     ["an https URL", "Failed to fetch https://h/a.onnx", "Failed to fetch"],
-    ["a localhost URL", "GET http://localhost:5173/models/a.onnx refused", "GET refused"],
-    ["a blob URL", "revoked blob:https://h/0f1e-22 early", "revoked early"],
-    ["a file URL", "denied file:///C:/Users/someone/talk.webm here", "denied here"],
-  ])("drops the token that shows %s and keeps the words", (_name, detail, expected) => {
+    ["a localhost URL", "GET http://localhost:5173/models/a.onnx refused", "GET"],
+    ["a blob URL", "revoked blob:https://h/0f1e-22 early", "revoked"],
+    ["a file URL", "denied file:///C:/Users/someone/talk.webm here", "denied"],
+    ["a path with spaces", "cannot read /home/someone/My Talk Final.webm", "cannot read"],
+  ])("keeps only the words before %s", (_name, detail, expected) => {
     expect(stored(detail)).toBe(expected);
   });
 
-  it("shortens a source location to file, line and column", () => {
-    expect(stored("threw at Name.tsx?v=1:19:17")).toBe("threw at Name.tsx:19:17");
-    expect(stored("threw at https://h/assets/worker-abc.js:1:2")).toBe(
-      "threw at worker-abc.js:1:2",
+  it("keeps a source location shortened to file, line and column, and the words after it", () => {
+    expect(stored("threw at Name.tsx?v=1:19:17 twice")).toBe("threw at Name.tsx:19:17 twice");
+    expect(stored("threw at https://h/assets/worker-abc.js:1:2 twice")).toBe(
+      "threw at worker-abc.js:1:2 twice",
     );
+  });
+});
+
+describe("Diagnostics Journal: a detail holds no file name and stays short", () => {
+  it("drops a bare file name and keeps the words around it", () => {
+    expect(stored("could not open talk.webm twice")).toBe("could not open twice");
+    expect(stored("model a.onnx missing")).toBe("model missing");
+  });
+
+  it("keeps numbers with a decimal point", () => {
+    expect(stored("kept 12.5 of 30.25 s")).toBe("kept 12.5 of 30.25 s");
   });
 
   it("stores one line of at most 200 characters", () => {

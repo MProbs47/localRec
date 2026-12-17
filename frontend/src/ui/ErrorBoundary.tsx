@@ -9,7 +9,7 @@
  */
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { buildStamp } from "../diagnostics/build";
-import { fileAndPosition, showsDirectory } from "../diagnostics/location";
+import { fileAndPosition, showsPathOrUrl } from "../diagnostics/location";
 import { formatProblemReport } from "../diagnostics/report";
 import { t } from "../i18n";
 import { problemOf } from "../session/problem";
@@ -56,7 +56,7 @@ function withoutPaths(componentStack: string): string {
         safe = line;
         kept = "";
       }
-      return showsDirectory(safe) ? kept : safe;
+      return showsPathOrUrl(safe) ? kept : safe;
     })
     .join("\n");
 }

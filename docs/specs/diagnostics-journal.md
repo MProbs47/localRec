@@ -71,23 +71,36 @@ functions are left to the implementing ticket.
 ### Privacy
 
 13. An entry never holds transcript text, audio, a file name or a path. Enforced at the single `append`
-    (not at each caller, not trusted from a worker): `detail` is normalised before it is stored.
-14. Normalisation is applied per whitespace-separated token of `detail`. Each token goes through
-    `fileAndPosition` (`ErrorBoundary.tsx`), so a location keeps at most `file:line:column`; a token that
-    still shows a directory or URL after that (contains `/` or `\`) is dropped, and every other token stays.
-    Fail closed, but never wholesale: a detail is not emptied because one token was dropped. Library error
-    messages (cache, fetch, ONNX, Whisper) pass this rule too. What is shared with the crash report is
-    `fileAndPosition` plus the directory/URL check, extracted to one implementation. `withoutPaths` stays
-    as it is: it works on whole stack-frame lines (`at Name (loc)`, `Name@loc`) and returns an empty string
-    for free text, so it is not applied to `detail`. The crash report's output and its tests stay unchanged.
+    (not at each caller, not trusted from a worker): `detail` is normalized before it is stored.
+14. Normalization is applied per whitespace-separated token of `detail`, after whitespace is collapsed.
+    Each token goes through `fileAndPosition` (`ErrorBoundary.tsx`), so a location keeps at most
+    `file:line:column`. If the token then still shows a directory or URL (contains `/` or `\`), the detail
+    is CUT there: this token and everything after it is dropped (a path with spaces would otherwise leave
+    part of a file name behind). Otherwise, if the token is a bare file name (it ends in a dot plus an
+    extension of 1-5 alphanumerics containing at least one letter, and is not a `file:line:column` source
+    location), that token alone is dropped and the scan continues. Decimal numbers such as `12.5` stay, and
+    so does a shortened source location such as `cache.js:4:2`. The remaining tokens are joined with single
+    spaces and cut to 200 characters. Fail closed, but never wholesale: a detail is not emptied because one
+    token was dropped. Library error messages (cache, fetch, ONNX, Whisper) pass this rule too. What is
+    shared with the crash report is `fileAndPosition` plus the path/URL check (`showsPathOrUrl`), extracted
+    to one implementation. `withoutPaths` stays as it is: it works on whole stack-frame lines
+    (`at Name (loc)`, `Name@loc`) and returns an empty string for free text, so it is not applied to
+    `detail`. The crash report's output and its tests stay unchanged.
 15. `detail` is a single line (line breaks collapsed) and at most 200 characters; longer text is cut.
     (The number is a recommendation; #44 may adjust it with a reason. It is a bound, not a quality filter.)
 16. Tests (at `append` and in the report), each with its own input: a `detail` containing a POSIX path, a
-    Windows path, an `https://` URL, an `http://localhost` URL, a `blob:` URL and `file:` URL leaves none of
-    `/`, `\`, `://` in the stored `detail` or in the report; `Name.tsx?v=1:19:17` becomes `Name.tsx:19:17`; the free text
-    `Failed to fetch https://h/a.onnx` is stored as `Failed to fetch` (the URL token is dropped, the words
-    stay); a `detail` consisting of words plus one path token keeps the words and is not stored as an empty
-    string; a string with a line break and more than 200 characters is stored as one line of at most 200 characters.
+    Windows path, an `https://` URL, an `http://localhost` URL, a `blob:` URL and a `file:` URL is cut at that
+    token and leaves none of `/`, `\`, `://` in the stored `detail` or in the report. Stored values:
+    `cannot read /home/someone/recordings/talk.webm now` is `cannot read`; `Failed to fetch https://h/a.onnx`
+    is `Failed to fetch`; `GET http://localhost:5173/models/a.onnx refused` is `GET`;
+    `revoked blob:https://h/0f1e-22 early` is `revoked`; the path with spaces
+    `cannot read /home/someone/My Talk Final.webm` is `cannot read`. A location is kept shortened, with the
+    words after it: `threw at Name.tsx?v=1:19:17 twice` is `threw at Name.tsx:19:17 twice`, and in the
+    report `failed in /opt/app/cache.js:4:2 during put https://h/models/a.onnx` ends in
+    `failed in cache.js:4:2 during put`. A bare file name is dropped and the words around it stay:
+    `could not open talk.webm twice` is `could not open twice`. Decimal numbers stay:
+    `kept 12.5 of 30.25 s` is unchanged. A string with a line break and more than 200 characters is stored
+    as one line of exactly 200 characters.
 17. Producers pass only what the table below allows. In particular no producer passes the PCM chunk, a
     segment's `text`, a `File` name, or the model URL: the model-cache warnings carry a URL today, so their
     entries carry the code (which names the path) and the shortened error, never the warning's text.
@@ -108,7 +121,7 @@ files excluded): exactly ten production call sites, as in the analysis. Line num
 stands for three warning paths, so ten rows give twelve codes. The two `console` words left in
 `ortModelCache.ts:58` and `strings.en.ts:168` are a comment and a user-facing string, not calls.
 
-| Row | Site (today) | What it reports today | Code | Detail (after normalisation) |
+| Row | Site (today) | What it reports today | Code | Detail (after normalization) |
 |---|---|---|---|---|
 | 1 | `App.tsx:109`, `reportProblem`, `console.warn` | every Problem handed to the UI, including one the single-slot line drops | `PROBLEM_REPORTED` | the Problem's code, then its `detail` if any |
 | 4 | `diarization/diarization.worker.ts:244`, `console.error` | uncaught error in the diarization worker | `DIARIZATION_WORKER_ERROR` | the event message |
@@ -129,7 +142,7 @@ spec change. Codes live next to the journal and are not `ProblemCode`s; there is
 
 ## Which ticket implements what
 
-- **#44**: the journal (entry, bound, drop rule, normalisation including the shared shortening, the closed
+- **#44**: the journal (entry, bound, drop rule, normalization including the shared shortening, the closed
   code type, the clock), the report section and its optional input to `formatProblemReport`. No consumer.
 - **#45**: rows 1, 8, 9 on the main thread, with the two tests that assert on console output restated
   against the journal. Row 6: see the open points.
@@ -176,12 +189,16 @@ spec change. Codes live next to the journal and are not `ProblemCode`s; there is
    entries out of the 200. Recommendation: accept in this series (the bound is the owner's fixed rule);
    revisit only if a real report shows the loss.
 7. **Detail length.** 200 characters is a recommendation (criterion 15).
+8. **Known limit of the privacy rule.** A relative path whose first segment contains a space
+   (`My Docs/talk.webm`) leaves the words before the first separator (`My`), because the cut happens at the
+   token that shows `/`. A file name without an extension is not recognized as a file name. Producers
+   therefore still must not pass user paths or names (criterion 17).
 
 ## Affected ADRs and risks
 
 - New: `docs/adr/0002-diagnostics-journal.md`. The number 0001 is skipped on purpose: `ADR-0001` is still
   cited in the code with another meaning (`docs/agents/domain.md`).
-- Risk, privacy: library error messages carry paths and URLs. Mitigation: normalisation at the single
+- Risk, privacy: library error messages carry paths and URLs. Mitigation: normalization at the single
   `append` plus criteria 13-17.
 - Risk, not verifiable in the container: whether a real worker delivers its messages and what an unhandled
   rejection looks like per browser. Goes to the owner's browser check (#46).
