@@ -5,9 +5,9 @@ A local-first PWA that captures meeting audio and turns it into a speaker-labell
 ## Principles
 
 Code comments cite short decision codes (`SD-`, `KTD`, `R…`) from internal planning
-documents that are not part of the published tree (see `.gitignore`). The handful that recur
+documents that are not part of this repository. The handful that recur
 across the codebase are defined here so an outside reader can resolve them without
-access to those private docs. One-off codes are instead spelled out in place, at
+access to those documents. One-off codes are instead spelled out in place, at
 their single comment site.
 
 These codes are numbered per planning document, not globally, so the same code

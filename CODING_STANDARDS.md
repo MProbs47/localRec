@@ -18,9 +18,7 @@ applies here.
   `docs/agents/issue-tracker.md`.
 - **Issues are German.** The tracker is the owner's conversation with the agents, and the owner writes
   German; agents answer in kind. Nothing from the tracker is quoted into code without translating it.
-- German also belongs in the plan documents under `docs/plans/`, which are versioned in the private
-  `recordz` repo but never mirrored to the public `localRec`, and in the user-facing strings in
-  `src/i18n/strings.de.ts`.
+- German also belongs in the user-facing strings in `src/i18n/strings.de.ts`.
 
 ## Tests
 
@@ -73,5 +71,4 @@ the owner's hand test rather than faking coverage.
 ## Committing
 
 A commit on the current branch is expected once `typecheck`, `vitest` and `build` are all green — not
-on green tests alone. **Pushing is the owner's act**, never an agent's: what lands on `origin` is
-mirrored by hand to the public `localRec`, and the mirror must never receive the planning material.
+on green tests alone. **Pushing is the owner's act**, never an agent's.

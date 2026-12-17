@@ -8,11 +8,11 @@ CONTEXT.md — the ubiquitous language (Recording, Run, Range, Seam, Gap, Speake
 
 ### Issue tracker
 
-GitHub Issues on `MProbs47/recordz` (the `origin` remote). The owner's clone carries the public mirror `MProbs47/localRec` as a second remote, a fresh clone only `origin`, so `gh` must always be called with an explicit `--repo`; the mirror is not the tracker. Issues never contain transcripts, audio, file names or paths. See `docs/agents/issue-tracker.md`.
+GitHub Issues on `MProbs47/localRec` (the `origin` remote). The repository is public, and `gh` must always be called with an explicit `--repo MProbs47/localRec`. Issues never contain transcripts, audio, file names or paths. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
-The five canonical roles, each label string equal to its name (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). All five exist in the tracker (verified 2026-08-11), so the mapping is an identity table. `ready-for-agent` is narrowed by the Reality boundary and by "pushing is the owner's act". See `docs/agents/triage-labels.md`.
+The five canonical roles, each label string equal to its name (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), so the mapping is an identity table. Only `wontfix` exists in the tracker so far (checked 2026-12-17); the other four are created once with `gh label create`. `ready-for-agent` is narrowed by the Reality boundary and by "pushing is the owner's act". See `docs/agents/triage-labels.md`.
 
 ### Coding standards
 
@@ -24,4 +24,4 @@ The chain is `to-tickets → /implement → /code-review`, **one ticket per fres
 
 ### Domain docs
 
-Single-context: `CONTEXT.md` at the root is the glossary and the decision record. There is deliberately no `docs/adr/` — cited codes (`ADR-`, `SD-`, `KTD`, `R…`) resolve to planning documents under `docs/plans/`, versioned in the private `recordz` repo and absent from the public mirror, and `CONTEXT.md` explains the recurring ones. See `docs/agents/domain.md`.
+Single-context: `CONTEXT.md` at the root is the glossary and the decision record. Cited codes (`ADR-`, `SD-`, `KTD`, `R…`) come from planning documents that are not part of this repository, and `CONTEXT.md` explains the recurring ones. `docs/adr/` is an empty skeleton (`docs/adr/template.md`); ADRs will be written there later and the codes migrated then. See `docs/agents/domain.md`.

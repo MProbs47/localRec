@@ -8,21 +8,22 @@ codebase. **Layout: single-context.**
 - **`CONTEXT.md`** at the repo root — present, and the primary source. It is the ubiquitous language
   (Recording, Run, Range, Seam, Gap, Speaker Timeline, Annotation, Export …) plus the decision codes
   the code comments cite.
-- **`docs/adr/`** — **does not exist in this repo.** See "ADRs" below before concluding anything from
-  that.
+- **`docs/adr/`** — an empty skeleton (`docs/adr/template.md` only). See "ADRs" below before
+  concluding anything from that.
 
 There is no `CONTEXT-MAP.md` and no per-context `CONTEXT.md`; this is a single-package repo
 (`package.json`, no workspaces).
 
-## ADRs: cited in the code, but not stored in the repo
+## ADRs: cited in the code, not yet written
 
 **Read this before searching for `docs/adr/`.** `ADR-0001` ("App projiziert Zustand") is still cited in
-`src/` — `session/recordingCoordinator.ts` and `App.test.tsx` as of 2026-09-02. There is no `docs/adr/` directory, and its absence is **not** an oversight to
-be silently worked around:
+`src/` — `session/recordingCoordinator.ts` and `App.test.tsx`. `docs/adr/` holds
+only `template.md`; ADRs will be written there later and the codes migrated then. Until that
+happens the absence of ADR content is **not** an oversight to be silently worked around:
 
-- Architectural decisions for this project live in **planning documents outside the published repo**.
+- The cited decisions come from planning documents that are not part of this repository.
   `CONTEXT.md` states this explicitly in its "Principles" section: the short codes (`SD-`, `KTD`,
-  `R…`, and by extension `ADR-`) come from internal documents that never reach the public mirror.
+  `R…`, and by extension `ADR-`) come from those documents.
 - `CONTEXT.md` resolves the handful of codes that **recur across the codebase** (`SD-2`, `SD-3`,
   `KTD4`, `KTD5`, `KTD7`, `KTD12`, `R14`, `R17`, `R19`) precisely so an outside reader can follow the
   comments without those documents. One-off codes are spelled out at their single comment site.
@@ -32,24 +33,18 @@ be silently worked around:
 
 **What this means for a skill:**
 
-- Do **not** report "no ADRs found" as a finding, and do **not** propose creating `docs/adr/`
-  unprompted. The absence is a recorded decision, not a gap.
+- Do **not** report "no ADRs found" as a finding.
 - Do **not** invent the content of a cited code. If a comment cites `ADR-0001` and you need to know
   what it says, either infer it from the citing comments (they are unusually explicit here) or ask.
-- If work genuinely produces a new decision worth recording, `CONTEXT.md` is the in-repo home for it,
-  in the existing English glossary/principle format — not a new `docs/adr/` tree.
+- Do **not** write ADR content or migrate cited codes unprompted; that is the owner's call.
 
-## Most of `docs/` never reaches the public mirror
+## What is versioned under `docs/`
 
-`.gitignore` excludes `docs/*` and re-includes what the private `recordz` repo versions: `docs/solutions/`
-(captured learnings, checked against the tree), `docs/debug/` (diagnostic protocols from real device
-runs, with no audio, transcript or user paths), `docs/VENDORED.md`, `docs/agents/` (this directory),
-and the working material — `docs/plans/`, `docs/ui/`, `docs/test/`, loose `docs/*.md` reports.
-
-Of these, only `solutions/`, `debug/`, `VENDORED.md` and `agents/` are released to the public mirror
-`localRec`; the working material is versioned so a machine change carries it, but it is stripped
-before every mirror push. A reader of the mirror cannot open it: do not cite it there, and do not
-copy its content into anything published (issues, README, commit messages).
+Everything under `docs/` is versioned except `docs/debug/screenshots/` (a captured frame can hold
+transcript text or user paths) and the personal `docs/repo-erklaert.html`. The planning documents
+(`docs/plans/`, `docs/ui/`, `docs/test/`) and loose reports are not part of this repository; they
+live in the archived `MProbs47/recordz` repository. Do not copy their content into anything
+published (issues, README, commit messages).
 
 ## Use the glossary's vocabulary
 

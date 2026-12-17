@@ -1,7 +1,7 @@
 # Triage Labels
 
 The skills speak in terms of five canonical triage roles. This file maps those roles to the actual
-label strings used in this repo's issue tracker (`MProbs47/recordz` — see `issue-tracker.md`).
+label strings used in this repo's issue tracker (`MProbs47/localRec` — see `issue-tracker.md`).
 
 **Defaults kept as-is:** the tracker has no pre-existing label vocabulary to align with, so each
 label string equals its role name. Nothing to translate.
@@ -19,11 +19,11 @@ string from this table.
 
 Edit the right-hand column to match whatever vocabulary you actually use.
 
-## The labels exist in the tracker
+## Label state in the tracker
 
-All five labels were created and verified against the tracker on 2026-08-11 (see `CLAUDE.md`).
-`gh issue edit --add-label` works directly; no bootstrap step is needed. Should a label ever go
-missing, recreate it once with `gh label create "<name>" --repo MProbs47/recordz`.
+Of the five labels only `wontfix` exists on `MProbs47/localRec` (checked 2026-12-17). Create each
+missing label once with `gh label create "<name>" --repo MProbs47/localRec` before applying it;
+afterwards `gh issue edit --add-label` works directly.
 
 ## What `ready-for-agent` means in this repo
 
@@ -38,8 +38,7 @@ as agent-ready that no agent can finish:
   device — otherwise it is `ready-for-human`.
 - **Pushing is the owner's act** (`CODING_STANDARDS.md`). `/implement` commits to the current branch
   once `typecheck`, `vitest` and `build` are green — but nothing leaves the machine on its own: the
-  owner pushes, and mirrors to the public `localRec` by hand. "Ready for agent" therefore never implies "ready to
-  merge".
+  owner pushes. "Ready for agent" therefore never implies "ready to merge".
 
 ## `.out-of-scope/` does not exist here
 
@@ -47,13 +46,13 @@ as agent-ready that no agent can finish:
 used in this repo. The equivalent prior art lives in two places, neither of which is a drop-in
 substitute — read them rather than reporting the directory as missing:
 
-- **`docs/review-flaggen.md`** — carries an explicit *anti-flags* section: findings that were
+- **`review-flaggen.md`** — a report with an explicit *anti-flags* section: findings that were
   examined and deliberately **not** actioned (resampler duplication in the worklet, the
   `DEFAULT_BASE_NAME` duplicate, the unbounded `maximumFileSizeToCacheInBytes`, the threefold CSP).
-  A request that matches one of these has already been rejected.
+  A request that matches one of these has already been rejected. It lives in the archived
+  `MProbs47/recordz` repository and is not part of this repository.
 - **`CONTEXT.md`** — the `_Avoid_` lines and the `SD-`/`KTD` principles record decisions that a
   request may be re-litigating (e.g. `KTD4` explains why `require-corp` stays rejected).
 
-`review-flaggen.md` is versioned in the private `recordz` repo but not in the public mirror. Where
-it is missing, that check simply cannot run; say so rather than reporting "no prior rejections
-found".
+Where `review-flaggen.md` is not at hand, that check simply cannot run; say so rather than reporting
+"no prior rejections found".
