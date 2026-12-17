@@ -12,12 +12,12 @@
 
 [[exception]]
 path = "frontend/src/audio/audioDiagnostics.ts"
-max_lines = 610
+max_lines = 476
 reason = "One self-contained diagnostic report for a failed decode; stable, and split it would no longer read as one report"
 ticket = 8
 
 [[exception]]
 path = "frontend/src/diarization/clustering.ts"
-max_lines = 545
+max_lines = 408
 reason = "The pure, model-free core of speaker grouping; stable, and its steps share one distance matrix"
 ticket = 8

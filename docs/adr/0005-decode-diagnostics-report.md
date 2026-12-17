@@ -1,0 +1,62 @@
+# ADR-0005: A failed decode attaches a plain-text report built from sniffed bytes, which never throws and never carries a file name
+
+- **Status**: accepted
+- **Date**: 2026-12-17
+
+## Context and decision
+
+`audio/audioDiagnostics.ts` builds the copy-paste report that a failed decode attaches to its
+`AudioDecodeError`. What its comments state:
+
+- **Best-effort, never throws.** The report runs inside an error path, where a diagnostics bug masking the
+  real failure would be worse than no diagnostics. `sniffContainer` is total and reports every giving-up
+  point as a note.
+- **Facts arrive as parameters.** `MediaSource` does not exist in Node or Vitest, so the builder takes every
+  fact as an argument; the real `globalThis` lookup happens only in `collectAudioDecodeDiagnostics()`. The
+  `audio context:` line is built by the reader (`fileRangeReader.ts`), because only it knows the context
+  that actually decodes, and is passed in as `failure.audioContext`. It is not looked up here again: a line
+  describing a context nothing uses is worse than none.
+- **Sniff the bytes, not `File.type`.** A remuxed track keeps its original codec: an `.m4a` whose `stsd`
+  says `ac-3` still reports `audio/mp4`. `moov` may sit at the end of the file (ffmpeg without
+  `+faststart`), so a whole-buffer walk is used when the blob is re-read. The caller prefers the container
+  it already sniffed from a bounded head slice, so the whole file is not re-read in the very case where the
+  whole-file allocation failed.
+- **A sliced walk is not corruption.** `sliced` marks that `end` is only the end of the head slice. A box
+  running past it may just be the `mdat` of a fine file, so it is noted as "not read, not necessarily
+  truncated"; calling it corruption would be a false claim in the support report. An invalid declared size
+  is reported in both cases. A 64-bit `largesize` (a >4 GiB `mdat`) is handled, or every following box
+  would be misread.
+- **Duration is the most load-bearing number.** A whole-file `decodeAudioData` costs memory proportional to
+  the duration, and file size says nothing about it (bitrate varies tenfold). Without it the report cannot
+  tell "codec unsupported" from "too long to fit in memory", which cost one support case several rounds.
+  `mvhd` version 1 widens both times and the duration to 64 bits; a wrong offset yields a garbage
+  duration, worse than none. The all-ones "unknown" sentinel of a fragmented or still-written mp4 reads as
+  about 49 days and is left absent instead.
+- **Channels and sample rate by plausibility, not allow-list.** A `VisualSampleEntry` overlaps the audio
+  fields; a plausibility window (video reads 0 channels) tells them apart, so audio codecs nobody listed
+  still work. The first plausible track wins, since `decodeAudioData` decodes only the first.
+- **Codec truth from `esds`.** The object type separates "`mp4a`, looks fine" from xHE-AAC (AOT 42), which
+  Chromium does not decode.
+- **`MediaSource.isTypeSupported` is the codec probe, not WebCodecs.** `AudioDecoder.isConfigSupported()`
+  needs a full config that a failed decode never produced. A throwing probe counts as "no".
+- **Plain lines, not JSON.** The report is pasted into an e-mail or chat by someone who cannot open a
+  console.
+- **No file name, ever (C-3).** The report is pasted into a public issue. Only a dot-prefixed extension
+  from a closed allowlist (`KNOWN_AUDIO_EXTENSIONS`) is reported, lowercased; an unknown real extension
+  falls to "(no extension)", since size and duration still identify the file. An earlier shape check let a
+  surname (`notes.Meier`) through as an extension, and `lastIndexOf('.')` alone returned a dotfile's whole
+  name; hence the allowlist and `dotIndex > 0`.
+
+## Rejected alternatives
+
+None named in the comments.
+
+## Enforced by
+
+`audioDiagnostics.test.ts`. The real `MediaSource` and browser decode errors cannot run under Node and are a
+manual milestone.
+
+## Measure
+
+A support report for a failed import shows container, codec tracks and duration without a follow-up
+question, and contains no file name.
