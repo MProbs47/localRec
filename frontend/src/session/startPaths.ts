@@ -5,26 +5,19 @@
  * changes is the contract the controller's tests pin.
  */
 
-import type { LiveCaptureStartOptions } from "../audio/liveCapture";
 import { startOpusRecorder } from "../audio/recorder";
 import { SystemAudioError } from "../audio/systemAudio";
 import { type Problem, problemOf } from "../diagnostics/problem";
 import type { TranscriptionLanguage } from "../worker/model/transcriptionLanguage";
-import type { RecorderHandle, RecorderStarter } from "./recordingCoordinator";
+import type { RecorderStarter } from "./recordingCoordinator";
+import type { CaptureLike, SessionControllerDeps } from "./sessionPorts";
 
 export interface StartPathPorts {
-  readonly capture: {
-    readonly recordStream: MediaStream | null;
-    start(options: LiveCaptureStartOptions): Promise<void>;
-    stop(): void;
-  };
+  readonly capture: Pick<CaptureLike, "recordStream" | "start" | "stop">;
   readonly coordinator: { start(startRecorder: RecorderStarter): Promise<void> };
   getUserMedia(): Promise<MediaStream>;
   captureSystemAudio(): Promise<MediaStream>;
-  startRecorder?: (
-    stream: MediaStream,
-    options: { onChunk: (chunk: Blob) => void },
-  ) => RecorderHandle | null;
+  startRecorder?: SessionControllerDeps["startRecorder"];
   feedAudio: (pcm: Float32Array) => void;
   startLive(language?: string): void;
   onProblem: (problem: Problem) => void;
@@ -47,7 +40,7 @@ function recorderStarter(ports: StartPathPorts): RecorderStarter {
   };
 }
 
-/** Local Recording: mic only, live-transcribed. Ordered so a cancelled folder picker aborts cleanly, which is why `engine.startLive()` is the LAST step. */
+/** Local Recording: mic only, live-transcribed. Ordered so a cancelled folder picker aborts cleanly, which is why `ports.startLive` is the last step before the recording phase is published. */
 export async function startRecord(
   ports: StartPathPorts,
   language: TranscriptionLanguage | undefined,
@@ -139,7 +132,7 @@ export async function startMeeting(
       onMicSilence: () => ports.onProblem(problemOf("MIC_SILENT")),
     });
 
-    await ports.coordinator.start(recorderStarter(ports)); // no engine.startLive(): not transcribed live
+    await ports.coordinator.start(recorderStarter(ports)); // no ports.startLive: not transcribed live
     ports.adoptCoordinatorOutput();
     ports.publishRecording();
     return "started";
