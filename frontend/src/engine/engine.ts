@@ -331,8 +331,6 @@ export class Engine {
   startLive(language?: string): void {
     this.#feedAudioErrorLogged = false; // fresh session, fresh right to log its first failure
     this.#transcriptionApi.start(language).catch((error: unknown) => {
-      // eslint-disable-next-line no-console
-      console.error("[engine] startLive failed:", error);
       this.#publish({
         status: "failed",
         error: error instanceof Error ? error.message : String(error),

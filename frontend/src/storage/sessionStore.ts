@@ -354,12 +354,8 @@ export class SessionStore {
         request.onerror = () =>
           reject(request.error ?? new Error("legacy output-handle db delete failed"));
       });
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.warn(
-        "[storage] legacy output-handle db delete failed (best-effort, wipe still succeeds):",
-        error,
-      );
+    } catch {
+      // Best-effort by design: the wipe still succeeds (see the doc comment above).
     }
   }
 

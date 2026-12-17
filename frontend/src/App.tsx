@@ -248,8 +248,6 @@ export default function App({ clock = systemClock }: AppProps = {}) {
         setRecoveryCandidate(candidates[0]);
       })
       .catch((error: unknown) => {
-        // eslint-disable-next-line no-console
-        console.error("[recovery] crash-candidate lookup failed:", error);
         reportProblem(
           problemOf("RECOVERY_SCAN_FAILED", {
             context: { error: error instanceof Error ? error.message : String(error) },
