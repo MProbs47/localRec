@@ -138,12 +138,128 @@ export interface RangedDiarizer {
   accumulated(): readonly AccumulatedSegment[];
 }
 
+/** The per-range knobs `embedRange` needs, resolved from `RangedDiarizerOptions`. */
+interface EmbedSettings {
+  sampleRate: number;
+  batchSize: number;
+}
+
+/**
+ * Segments and embeds one range, returning its segments on the recording's
+ * clock (offset by `rangeStartMs`). An empty range, or one with no detected
+ * speech, yields nothing.
+ */
+async function embedRange(
+  engine: DiarizationEngine,
+  pcm: Float32Array,
+  rangeStartMs: number,
+  settings: EmbedSettings,
+): Promise<AccumulatedSegment[]> {
+  if (pcm.length === 0) return [];
+  const segments = await engine.segment(pcm);
+  if (segments.length === 0) return [];
+
+  // Embed in length-bucketed batches (roadmap 1a): order segments by
+  // duration so each `embedBatch` groups near-equal-length regions (minimal
+  // padding — see `embedding.ts`), run the model once per batch, and
+  // scatter the results back to each segment's original index.
+  //
+  // The bucketing pool is now one RANGE's segments rather than the whole
+  // recording's, so a batch's members are a little less uniform in length
+  // and the padding-to-longest inside `embedBatch` differs slightly from a
+  // whole-file run. Embeddings therefore differ from a whole-file run by a
+  // small amount — deliberately not chased to bit-identity, because there is
+  // no length mask in the pooling and never was. What must not change is the
+  // speaker COUNT and the timeline SHAPE, which is what the acceptance
+  // signal gates on.
+  const order = segments
+    .map((_, i) => i)
+    .sort(
+      (a, b) => segments[a].endMs - segments[a].startMs - (segments[b].endMs - segments[b].startMs),
+    );
+  const embeddings = new Array<Float32Array>(segments.length);
+  for (let start = 0; start < order.length; start += settings.batchSize) {
+    const chunk = order.slice(start, start + settings.batchSize);
+    const slices = chunk.map((i) =>
+      sliceByMs(pcm, segments[i].startMs, segments[i].endMs, settings.sampleRate),
+    );
+    const embs = await engine.embedBatch(slices);
+    chunk.forEach((i, k) => {
+      embeddings[i] = embs[k];
+    });
+  }
+
+  return segments.map((segment, i) => ({
+    startMs: segment.startMs + rangeStartMs,
+    endMs: segment.endMs + rangeStartMs,
+    embedding: embeddings[i],
+  }));
+}
+
+/** Clusters every accumulated segment once and returns the merged speaker timeline. */
+function clusterRecording(
+  accumulated: readonly AccumulatedSegment[],
+  finishOptions: FinishDiarizationOptions,
+): SpeakerTimeline {
+  if (accumulated.length === 0) return [];
+
+  // Time order is a precondition of the clustering, not a presentation
+  // choice: a segment with no embedding signal inherits its TEMPORAL
+  // neighbour's speaker (R10), which only works if the array is ordered.
+  // Ranges arrive in order and each range's segments are already in order,
+  // so this is a guarantee rather than a repair.
+  const inTimeOrder = [...accumulated].sort((a, b) => a.startMs - b.startMs);
+
+  // Duration-guarded: only reliable (long-enough) segments define the
+  // speaker count; every segment is then labelled by its nearest speaker
+  // centroid. One call, over every range's segments (KTD6).
+  const labels = clusterWithDurationGuard(
+    inTimeOrder.map((s) => s.embedding),
+    inTimeOrder.map((s) => s.endMs - s.startMs),
+    {
+      clustering: finishOptions.clustering,
+      minReliableDurationMs:
+        finishOptions.minReliableDurationMs ?? DEFAULT_MIN_RELIABLE_DURATION_MS,
+      minSpeakerShare: finishOptions.minSpeakerShare ?? DEFAULT_MIN_SPEAKER_SHARE,
+      knownSpeakerCount: finishOptions.knownSpeakerCount,
+      // One line in the worker console per run. A wrong speaker count is only
+      // diagnosable ON HARDWARE (no model, no GPU in CI or the dev container), and
+      // the numbers below say immediately whether phase 1 failed to separate the
+      // voices or the share floor folded a real one away. Counts and durations
+      // only — no audio, nothing that leaves the device. The segment count is
+      // also the number R21's headroom is judged against, so it is recorded
+      // here rather than estimated afterwards.
+      onDiagnostics: (info) => {
+        const secs = (list: readonly number[]) =>
+          list.map((ms) => (ms / 1000).toFixed(1)).join(", ");
+        console.info(
+          `[diarize] segments=${info.segments} reliable=${info.reliable} known=${finishOptions.knownSpeakerCount ?? "auto"} ` +
+            `phase1=[${secs(info.phase1DurationsMs)}]s → speakers=[${secs(info.keptDurationsMs)}]s`,
+        );
+      },
+    },
+  );
+
+  // Attach speakers, then merge runs of the same speaker into single turns
+  // (KTD14). That merge is also what lets a turn split by a RANGE boundary
+  // come back as one turn, when both halves cluster to the same speaker (R9).
+  const turns: SpeakerTurn[] = inTimeOrder.map((segment, i) => ({
+    startMs: segment.startMs,
+    endMs: segment.endMs,
+    speaker: labels[i],
+  }));
+
+  return mergeAdjacentSameSpeaker(turns);
+}
+
 export function createRangedDiarizer(
   engine: DiarizationEngine,
   options: RangedDiarizerOptions = {},
 ): RangedDiarizer {
-  const sampleRate = options.sampleRate ?? DIARIZATION_SAMPLE_RATE;
-  const batchSize = Math.max(1, options.embedBatchSize ?? DEFAULT_EMBED_BATCH_SIZE);
+  const settings: EmbedSettings = {
+    sampleRate: options.sampleRate ?? DIARIZATION_SAMPLE_RATE,
+    batchSize: Math.max(1, options.embedBatchSize ?? DEFAULT_EMBED_BATCH_SIZE),
+  };
   let accumulated: AccumulatedSegment[] = [];
 
   return {
@@ -156,100 +272,11 @@ export function createRangedDiarizer(
     },
 
     async segmentAndEmbedRange(pcm: Float32Array, rangeStartMs: number): Promise<void> {
-      if (pcm.length === 0) return;
-      const segments = await engine.segment(pcm);
-      if (segments.length === 0) return;
-
-      // Embed in length-bucketed batches (roadmap 1a): order segments by
-      // duration so each `embedBatch` groups near-equal-length regions (minimal
-      // padding — see `embedding.ts`), run the model once per batch, and
-      // scatter the results back to each segment's original index.
-      //
-      // The bucketing pool is now one RANGE's segments rather than the whole
-      // recording's, so a batch's members are a little less uniform in length
-      // and the padding-to-longest inside `embedBatch` differs slightly from a
-      // whole-file run. Embeddings therefore differ from a whole-file run by a
-      // small amount — deliberately not chased to bit-identity, because there is
-      // no length mask in the pooling and never was. What must not change is the
-      // speaker COUNT and the timeline SHAPE, which is what the acceptance
-      // signal gates on.
-      const order = segments
-        .map((_, i) => i)
-        .sort(
-          (a, b) =>
-            segments[a].endMs - segments[a].startMs - (segments[b].endMs - segments[b].startMs),
-        );
-      const embeddings = new Array<Float32Array>(segments.length);
-      for (let start = 0; start < order.length; start += batchSize) {
-        const chunk = order.slice(start, start + batchSize);
-        const slices = chunk.map((i) =>
-          sliceByMs(pcm, segments[i].startMs, segments[i].endMs, sampleRate),
-        );
-        const embs = await engine.embedBatch(slices);
-        chunk.forEach((i, k) => {
-          embeddings[i] = embs[k];
-        });
-      }
-
-      for (let i = 0; i < segments.length; i++) {
-        accumulated.push({
-          startMs: segments[i].startMs + rangeStartMs,
-          endMs: segments[i].endMs + rangeStartMs,
-          embedding: embeddings[i],
-        });
-      }
+      accumulated.push(...(await embedRange(engine, pcm, rangeStartMs, settings)));
     },
 
     finish(finishOptions: FinishDiarizationOptions): SpeakerTimeline {
-      if (accumulated.length === 0) return [];
-
-      // Time order is a precondition of the clustering, not a presentation
-      // choice: a segment with no embedding signal inherits its TEMPORAL
-      // neighbour's speaker (R10), which only works if the array is ordered.
-      // Ranges arrive in order and each range's segments are already in order,
-      // so this is a guarantee rather than a repair.
-      const inTimeOrder = [...accumulated].sort((a, b) => a.startMs - b.startMs);
-
-      // Duration-guarded: only reliable (long-enough) segments define the
-      // speaker count; every segment is then labelled by its nearest speaker
-      // centroid. One call, over every range's segments (KTD6).
-      const labels = clusterWithDurationGuard(
-        inTimeOrder.map((s) => s.embedding),
-        inTimeOrder.map((s) => s.endMs - s.startMs),
-        {
-          clustering: finishOptions.clustering,
-          minReliableDurationMs:
-            finishOptions.minReliableDurationMs ?? DEFAULT_MIN_RELIABLE_DURATION_MS,
-          minSpeakerShare: finishOptions.minSpeakerShare ?? DEFAULT_MIN_SPEAKER_SHARE,
-          knownSpeakerCount: finishOptions.knownSpeakerCount,
-          // One line in the worker console per run. A wrong speaker count is only
-          // diagnosable ON HARDWARE (no model, no GPU in CI or the dev container), and
-          // the numbers below say immediately whether phase 1 failed to separate the
-          // voices or the share floor folded a real one away. Counts and durations
-          // only — no audio, nothing that leaves the device. The segment count is
-          // also the number R21's headroom is judged against, so it is recorded
-          // here rather than estimated afterwards.
-          onDiagnostics: (info) => {
-            const secs = (list: readonly number[]) =>
-              list.map((ms) => (ms / 1000).toFixed(1)).join(", ");
-            console.info(
-              `[diarize] segments=${info.segments} reliable=${info.reliable} known=${finishOptions.knownSpeakerCount ?? "auto"} ` +
-                `phase1=[${secs(info.phase1DurationsMs)}]s → speakers=[${secs(info.keptDurationsMs)}]s`,
-            );
-          },
-        },
-      );
-
-      // Attach speakers, then merge runs of the same speaker into single turns
-      // (KTD14). That merge is also what lets a turn split by a RANGE boundary
-      // come back as one turn, when both halves cluster to the same speaker (R9).
-      const turns: SpeakerTurn[] = inTimeOrder.map((segment, i) => ({
-        startMs: segment.startMs,
-        endMs: segment.endMs,
-        speaker: labels[i],
-      }));
-
-      return mergeAdjacentSameSpeaker(turns);
+      return clusterRecording(accumulated, finishOptions);
     },
   };
 }
