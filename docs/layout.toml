@@ -4,7 +4,7 @@
 # changes through /sandbox:plan, like docs/architecture.toml.
 
 [[part]]
-name = "app"
+name = "frontend"
 lang = "typescript"
-root = "."
+root = "frontend"
 src = ["src"]
