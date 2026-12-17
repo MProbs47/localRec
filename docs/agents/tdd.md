@@ -108,7 +108,7 @@ The convention:
 - Sibling `describe` blocks created by a split keep the **identical title**, so every full test name
   stays byte-identical. (A new group of new tests gets its own title; this rule is about splitting
   existing blocks.)
-- Shared fixtures and harness code live in `frontend/test-support/`, outside `src`.
+- Shared fixtures and harness code live next to the tests they serve as `<subject>.harness.ts`, inside `src`, so every gate sees them. `frontend/test-support/` is a protected gate folder and takes no ticket code.
 - A long `it` may be cut into named helper steps; its assertions and its name stay.
 - A split may change import paths and call syntax in tests — never an assertion, a test name, a datum
   or a mock.
