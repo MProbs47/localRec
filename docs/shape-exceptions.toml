@@ -18,6 +18,6 @@ ticket = 8
 
 [[exception]]
 path = "frontend/src/diarization/clustering.ts"
-max_lines = 590
+max_lines = 545
 reason = "The pure, model-free core of speaker grouping; stable, and its steps share one distance matrix"
 ticket = 8

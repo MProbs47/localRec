@@ -248,10 +248,16 @@ function foldToCount(
 }
 
 interface KnownCountContext {
+  /** Maps phase-1 positions to original segment indices. */
   reliable: readonly number[];
   embeddings: readonly Float32Array[];
   durationsMs: readonly number[];
   clustering: ClusterOptions;
+}
+
+function knownCount(options: DurationGuardedClusterOptions): number | undefined {
+  const k = options.knownSpeakerCount;
+  return k && k >= 1 ? k : undefined;
 }
 
 function groupByLabel(labels: readonly number[], members: readonly number[]): number[][] {
@@ -267,8 +273,7 @@ function groupByLabel(labels: readonly number[], members: readonly number[]): nu
 /**
  * Reconciles the phase-1 clusters with the user-stated speaker count (see
  * `knownSpeakerCount` doc): fold down when too many; re-cut lower (then fold
- * back down) when too few. `reliable` maps phase-1 positions to original
- * segment indices.
+ * back down) when too few.
  */
 function reconcileToKnownCount(
   clusters: number[][],
@@ -481,13 +486,11 @@ export function clusterWithDurationGuard(
   const phase1 = groupByLabel(reliableLabels, reliable);
   // User-stated count wins over both automatic count decisions; otherwise the
   // share floor guards against artifact clusters (see the option docs).
+  const { clustering } = options;
+  const k = knownCount(options);
   const clusters =
-    options.knownSpeakerCount && options.knownSpeakerCount >= 1
-      ? reconcileToKnownCount(
-          phase1,
-          { reliable, embeddings, durationsMs, clustering: options.clustering },
-          options.knownSpeakerCount,
-        )
+    k !== undefined
+      ? reconcileToKnownCount(phase1, { reliable, embeddings, durationsMs, clustering }, k)
       : absorbQuietSpeakers(phase1, embeddings, durationsMs, options.minSpeakerShare);
 
   if (options.onDiagnostics) {
@@ -518,11 +521,10 @@ function clusterAllVoiced(
   voiced: readonly number[],
   options: DurationGuardedClusterOptions,
 ): number[] {
+  const k = knownCount(options);
   const voicedLabels = clusterEmbeddings(
     voiced.map((i) => embeddings[i]),
-    options.knownSpeakerCount && options.knownSpeakerCount >= 1
-      ? { mode: "fixed", k: options.knownSpeakerCount }
-      : options.clustering,
+    k !== undefined ? { mode: "fixed", k } : options.clustering,
   );
   const raw = new Array<number | undefined>(embeddings.length).fill(undefined);
   voiced.forEach((i, j) => {
