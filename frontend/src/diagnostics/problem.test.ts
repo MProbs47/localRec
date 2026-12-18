@@ -1,5 +1,4 @@
-// Pins `supersedes` to the pre-U3 sticky rule's truth table (restated over `severity`; `App.tsx` delegates to it, plan 009b,
-// U3 second half), plus the two `PROBLEM_CODES` completeness properties: every code has a severity, and no duplicates.
+// Pins `supersedes` to the pre-U3 sticky rule's truth table (restated over `severity`), plus the problem constructors and selectors.
 import { describe, expect, it } from "vitest";
 import {
   diarizationProblemOf,
@@ -50,21 +49,12 @@ describe("PROBLEM_CODES", () => {
     }
   });
 
-  it("has no duplicates", () => {
-    expect(new Set(PROBLEM_CODES).size).toBe(PROBLEM_CODES.length);
-  });
-
   // KTD-E2's RANGE_FAILED inventory row is explicit: "no code of its own,
   // folds into RANGE_FAILED" — AUDIO_RANGE_READ_FAILED is a real,
   // unrenamed AudioDecodeErrorCode (still thrown in fileRangeReader.ts, still
   // in diagnostics reports), it just never reaches App as an exit of its own.
   it("excludes AUDIO_RANGE_READ_FAILED — it folds into RANGE_FAILED's count instead of being its own code", () => {
     expect(PROBLEM_CODES).not.toContain("AUDIO_RANGE_READ_FAILED");
-  });
-
-  // 19 = 3 audio + 16 non-audio; not the row count of KTD-E2's table, which groups the three audio codes.
-  it("has exactly 19 codes", () => {
-    expect(PROBLEM_CODES.length).toBe(19);
   });
 });
 

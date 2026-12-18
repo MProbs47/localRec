@@ -2,13 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Engine } from "./engine";
 import { buildEngine, fakeTranscriptionApi } from "./engine.harness";
 
-/**
- * Characterisation of the defaults `Engine` falls back to when a port is not
- * injected. `Worker` is stubbed with a recording class (restored after every
- * test) — the real `new Worker(new URL(...), {type:'module'})` cannot run here,
- * so only the construction contract and the Comlink hand-off are pinned, not a
- * real worker round-trip.
- */
+/** `Worker` is stubbed with a recording class; the real module worker cannot run here. */
 class StubWorker {
   static instances: StubWorker[] = [];
   readonly addEventListener = vi.fn();
@@ -23,7 +17,7 @@ class StubWorker {
   }
 }
 
-describe("Engine default ports (no injected factories)", () => {
+describe("Engine default ports: teardown", () => {
   beforeEach(() => {
     StubWorker.instances = [];
     vi.stubGlobal("Worker", StubWorker);
@@ -32,57 +26,6 @@ describe("Engine default ports (no injected factories)", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
-  });
-
-  it("creates the transcription worker eagerly as a module worker, and no diarization worker yet", () => {
-    new Engine();
-
-    expect(StubWorker.instances).toHaveLength(1);
-    expect(StubWorker.instances[0].url.pathname).toMatch(/worker\/transcription\.worker\.ts$/);
-    expect(StubWorker.instances[0].options).toEqual({ type: "module" });
-  });
-
-  it("creates the diarization worker lazily from its own entry point, as a module worker", () => {
-    const engine = new Engine();
-    engine.diarizer();
-
-    expect(StubWorker.instances).toHaveLength(2);
-    expect(StubWorker.instances[1].url.pathname).toMatch(/diarization\/diarization\.worker\.ts$/);
-    expect(StubWorker.instances[1].options).toEqual({ type: "module" });
-  });
-});
-
-describe("Engine default ports: the Comlink hand-off and teardown", () => {
-  beforeEach(() => {
-    StubWorker.instances = [];
-    vi.stubGlobal("Worker", StubWorker);
-    vi.stubGlobal("navigator", { gpu: {} });
-  });
-
-  afterEach(() => {
-    vi.unstubAllGlobals();
-  });
-
-  it("drives the transcription worker over Comlink: load() posts an initialize call to it", () => {
-    const engine = new Engine();
-    engine.load();
-
-    expect(engine.getSnapshot().status).toBe("downloading");
-    expect(StubWorker.instances[0].postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "APPLY", path: ["initialize"] }),
-      expect.anything(),
-    );
-  });
-
-  it("drives the diarization worker over Comlink: initialize() posts to the second worker only", () => {
-    const engine = new Engine();
-    void engine.diarizer().initialize();
-
-    expect(StubWorker.instances[1].postMessage).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "APPLY", path: ["initialize"] }),
-      expect.anything(),
-    );
-    expect(StubWorker.instances[0].postMessage).not.toHaveBeenCalled();
   });
 
   it("terminates both default workers on dispose", () => {

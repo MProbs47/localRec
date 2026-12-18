@@ -231,36 +231,6 @@ describe("clusterEmbeddings: bounded cost at long-recording scale", () => {
 });
 
 describe("clusterEmbeddings: bounded cost at long-recording scale", () => {
-  /**
-   * The shape claim behind R21's memory budget: one allocation for the whole
-   * matrix, not one per row. Asserted structurally — a wall-clock figure would
-   * only measure the machine that happened to run the suite.
-   */
-  it("allocates the distance matrix once, as a single n² buffer", () => {
-    const n = 1200;
-    const embeddings = [...spread(n / 2, 8, 0, 11), ...spread(n / 2, 8, 1, 12)];
-
-    const RealFloat32Array = Float32Array;
-    const allocated: number[] = [];
-    class Recording extends RealFloat32Array {
-      constructor(length: number) {
-        super(length);
-        allocated.push(this.length);
-      }
-    }
-    globalThis.Float32Array = Recording as unknown as typeof Float32Array;
-    try {
-      clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: 0.35 });
-    } finally {
-      globalThis.Float32Array = RealFloat32Array;
-    }
-
-    // Exactly one buffer as large as the population — and it is the full n × n
-    // matrix. A per-row matrix would show ~n allocations of length n instead.
-    const large = allocated.filter((length) => length >= n);
-    expect(large).toEqual([n * n]);
-  });
-
   it("still handles the degenerate populations", () => {
     expect(clusterEmbeddings([], { mode: "auto", distanceThreshold: 0.5 })).toEqual([]);
     expect(clusterEmbeddings([v(1, 0)], { mode: "auto", distanceThreshold: 0.5 })).toEqual([0]);

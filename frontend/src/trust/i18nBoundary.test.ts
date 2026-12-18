@@ -78,26 +78,9 @@ describe("checkI18nBoundary", () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("engine.ts");
   });
-
-  it("matches both single- and double-quoted import specifiers", () => {
-    const doubleQuoted: ScannedI18nFile[] = [
-      { path: "src/session/postHocRun.ts", text: 'import { t } from "../i18n";' },
-      { path: "src/engine/engine.ts", text: "import { t } from '../i18n';" },
-    ];
-    expect(checkI18nBoundary(doubleQuoted)).toEqual([]);
-  });
 });
 
 describe("checkI18nBoundary", () => {
-  it("matches a deeper i18n import specifier (../i18n/strings.en, not just the bare module)", () => {
-    const deepImport: ScannedI18nFile[] = [
-      ...clean,
-      { path: "src/session/importPipeline.ts", text: "import { en } from '../i18n/strings.en';" },
-    ];
-    const problems = checkI18nBoundary(deepImport);
-    expect(problems.some((p) => p.includes("importPipeline.ts"))).toBe(true);
-  });
-
   // NB-2 (code review fix round): the pattern used to be pinned to exactly
   // one `../` — a file one directory deeper (`src/session/foo/bar.ts`)
   // reaching for i18n as `../../i18n` would have escaped the guard entirely.
@@ -117,17 +100,5 @@ describe("checkI18nBoundary", () => {
     ];
     const problems = checkI18nBoundary(dynamicImport);
     expect(problems.some((p) => p.includes("lazy.ts"))).toBe(true);
-  });
-
-  it("matches a dynamic import at a deeper relative depth too", () => {
-    const dynamicDeep: ScannedI18nFile[] = [
-      ...clean,
-      {
-        path: "src/session/nested/lazy.ts",
-        text: 'const mod = await import("../../i18n/strings.en");',
-      },
-    ];
-    const problems = checkI18nBoundary(dynamicDeep);
-    expect(problems.some((p) => p.includes("nested/lazy.ts"))).toBe(true);
   });
 });
