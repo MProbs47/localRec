@@ -26,8 +26,8 @@ export function useRecoveryOffer(
         if (cancelled || candidates.length === 0) return;
         if (controller.hasBegunRun) return;
         // Arrival guard: the async lookup can resolve after a recording has
-        // already begun. The latch and this guard defend different facts:
-        // the latch says "this user has already started something", the
+        // already begun. `hasBegunRun` and this guard defend different facts:
+        // the former says "this user has already started something", the
         // guard says "a session is running right now".
         if (controller.getSnapshot().phase !== "idle") return;
         setRecoveryCandidate(candidates[0]);
