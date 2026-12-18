@@ -166,25 +166,6 @@ export const de: Record<StringKey, string> = {
   "info.step3":
     '„Sprecher erkennen" — teilt das Transkript auf die einzelnen Stimmen auf. Das dauert ein paar Minuten.',
 
-  "info.summaryHeading": "Am Schluss: zusammenfassen lassen",
-  "info.summaryIntro":
-    "Für die Zusammenfassung nimmst du am besten ein grosses Sprachmodell deiner Wahl. Hier sind zwei fertige Anweisungen zum Kopieren — Datei anhängen, Text einfügen, fertig.",
-  // KTD10, non-negotiable.
-  "info.summaryDeviceLimit":
-    "Dieser letzte Schritt verlässt dein Gerät — du entscheidest, was du wohin kopierst.",
-
-  "info.promptSpeakerLabel": "Besprechung mit Sprechern (transkript-sprecher.txt)",
-  "info.promptSpeakerText":
-    "Im Anhang das Transkript einer Besprechung, automatisch erstellt.\n\nDie Sprecherlabels (Sprecher 1, Sprecher 2, …) sind akustisch geschätzt und nicht immer richtig: An Sprecherwechseln kann ein einzelner Satz dem falschen Sprecher zugeordnet sein. Korrigiere solche offensichtlichen Grenzfehler stillschweigend, wenn der Zusammenhang es eindeutig macht, und frag nicht nach.\n\nFasse zusammen: worum es ging · was entschieden wurde · was offen blieb · wer was übernimmt.\n\nHalte dich an das, was im Text steht. Erfinde nichts, und wenn etwas unklar bleibt, schreib das hin.",
-
-  "info.promptSimpleLabel": "Einfaches Transkript (transkript.txt)",
-  "info.promptSimpleText":
-    "Im Anhang das Transkript einer Aufnahme, automatisch erstellt — es kann Hörfehler enthalten.\n\nFasse zusammen: worum es ging · was entschieden wurde · was offen blieb · wer was übernimmt, soweit erkennbar.\n\nHalte dich an das, was im Text steht. Erfinde nichts, und wenn etwas unklar bleibt, schreib das hin.",
-
-  "info.copyLabel": "Kopieren",
-  "info.copiedLabel": "Kopiert.",
-  "info.copyFailedLabel": "Kopieren fehlgeschlagen.",
-
   "info.disclaimerHeading": "Ohne Gewähr",
   "info.disclaimerText":
     "localRec ist ein privates Werkzeug und wird so bereitgestellt, wie es ist. Transkript und Sprecher-Erkennung entstehen maschinell und können Fehler enthalten — prüf nach, was dir wichtig ist. Für Schäden oder Verpasstes kann niemand geradestehen.",

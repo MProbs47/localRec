@@ -184,25 +184,6 @@ export const fr: Record<StringKey, string> = {
   "info.step3":
     "« Détecter les locuteurs » — répartit la transcription entre les différentes voix. Ça prend quelques minutes.",
 
-  "info.summaryHeading": "Pour finir : faire résumer",
-  "info.summaryIntro":
-    "Pour le résumé, le mieux est un grand modèle de langage de ton choix. Voici deux instructions prêtes à copier — joins le fichier, colle le texte, c'est fait.",
-  // KTD10, non-negotiable.
-  "info.summaryDeviceLimit":
-    "Cette dernière étape quitte ton appareil — c'est toi qui décides ce que tu copies et où.",
-
-  "info.promptSpeakerLabel": "Réunion avec locuteurs (transkript-sprecher.txt)",
-  "info.promptSpeakerText":
-    "Ci-joint la transcription d'une réunion, générée automatiquement.\n\nLes étiquettes de locuteurs (Locuteur 1, Locuteur 2, …) sont estimées acoustiquement et ne sont pas toujours justes : aux changements de locuteur, une phrase isolée peut se retrouver attribuée au mauvais locuteur. Corrige ces erreurs d'attribution évidentes sans le signaler, quand le contexte le rend clair, et ne pose pas de question.\n\nRésume : de quoi il s'agissait · ce qui a été décidé · ce qui est resté ouvert · qui se charge de quoi.\n\nTiens-toi à ce qui est dans le texte. N'invente rien, et si quelque chose reste flou, écris-le.",
-
-  "info.promptSimpleLabel": "Transcription simple (transkript.txt)",
-  "info.promptSimpleText":
-    "Ci-joint la transcription d'un enregistrement, générée automatiquement — elle peut contenir des erreurs d'écoute.\n\nRésume : de quoi il s'agissait · ce qui a été décidé · ce qui est resté ouvert · qui se charge de quoi, dans la mesure où c'est identifiable.\n\nTiens-toi à ce qui est dans le texte. N'invente rien, et si quelque chose reste flou, écris-le.",
-
-  "info.copyLabel": "Copier",
-  "info.copiedLabel": "Copié.",
-  "info.copyFailedLabel": "La copie a échoué.",
-
   "info.disclaimerHeading": "Sans garantie",
   "info.disclaimerText":
     "localRec est un outil privé, fourni tel quel. La transcription et la détection des locuteurs sont produites par une machine et peuvent contenir des erreurs — vérifie ce qui compte pour toi. Personne ne peut répondre des dommages ni de ce qui aurait été manqué.",

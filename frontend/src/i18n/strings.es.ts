@@ -180,25 +180,6 @@ export const es: Record<StringKey, string> = {
   "info.step3":
     "«Detectar hablantes» — reparte la transcripción entre las distintas voces. Eso tarda unos minutos.",
 
-  "info.summaryHeading": "Al final: pedir un resumen",
-  "info.summaryIntro":
-    "Para el resumen lo mejor es un modelo de lenguaje grande de tu elección. Aquí tienes dos instrucciones listas para copiar — adjunta el archivo, pega el texto, listo.",
-  // KTD10, non-negotiable.
-  "info.summaryDeviceLimit":
-    "Este último paso sale de tu dispositivo — tú decides qué copias y adónde.",
-
-  "info.promptSpeakerLabel": "Reunión con hablantes (transkript-sprecher.txt)",
-  "info.promptSpeakerText":
-    "Adjunto va la transcripción de una reunión, creada automáticamente.\n\nLas etiquetas de hablante (Hablante 1, Hablante 2, …) están estimadas acústicamente y no siempre son correctas: en los cambios de hablante, una sola frase puede quedar asignada al hablante equivocado. Corrige esos errores de atribución evidentes sin comentarlo, cuando el contexto lo deje claro, y no preguntes.\n\nResume: de qué se trataba · qué se decidió · qué quedó abierto · quién se encarga de qué.\n\nCíñete a lo que dice el texto. No inventes nada y, si algo queda poco claro, escríbelo.",
-
-  "info.promptSimpleLabel": "Transcripción simple (transkript.txt)",
-  "info.promptSimpleText":
-    "Adjunto va la transcripción de una grabación, creada automáticamente — puede contener errores de audición.\n\nResume: de qué se trataba · qué se decidió · qué quedó abierto · quién se encarga de qué, en la medida en que se reconozca.\n\nCíñete a lo que dice el texto. No inventes nada y, si algo queda poco claro, escríbelo.",
-
-  "info.copyLabel": "Copiar",
-  "info.copiedLabel": "Copiado.",
-  "info.copyFailedLabel": "La copia ha fallado.",
-
   "info.disclaimerHeading": "Sin garantía",
   "info.disclaimerText":
     "localRec es una herramienta privada y se ofrece tal como está. La transcripción y la detección de hablantes se generan de forma automática y pueden contener errores — comprueba lo que te importe. Nadie puede responder por daños ni por lo que se haya pasado por alto.",

@@ -633,65 +633,6 @@ body {
   gap: 6px;
 }
 
-/* KTD10, non-negotiable — visibly emphasized, not just another sentence. */
-.info-view__device-limit {
-  margin: 0;
-  font-weight: 700;
-}
-
-.info-view__prompt {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.info-view__prompt-label {
-  margin: 0;
-  font-weight: 600;
-}
-
-/* Manual selection always works: the prompt is full, selectable text,
-   independent of the "copy" button beside it. */
-.info-view__prompt-text {
-  margin: 0;
-  white-space: pre-wrap;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1.5;
-  background: rgba(242, 240, 235, 0.06);
-  border: var(--hairline) solid var(--screen-dim);
-  border-radius: var(--radius-screen);
-  padding: 10px 12px;
-}
-
-.info-view__prompt-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.info-view__copy {
-  align-self: flex-start;
-  font-family: var(--font-mono);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: 0.75rem;
-  color: var(--screen);
-  background: var(--screen-text);
-  border: none;
-  border-radius: var(--radius-screen);
-  padding: 5px 12px;
-  cursor: pointer;
-}
-
-.info-view__copy-feedback {
-  font-size: 0.75rem;
-  color: var(--screen-dim);
-}
-.info-view__copy-feedback--failed {
-  color: var(--signal);
-}
-
 /* ── The button — punches through the frame (§5, critical part) ──────────── */
 .record-button {
   position: absolute;
@@ -999,8 +940,7 @@ body {
   color: var(--screen-dim);
 }
 
-/* "Copy error details" — same button language as .info-view__copy (same
-   purpose: a text block to the clipboard). */
+/* "Copy error details" — a text block to the clipboard. */
 .first-run__copy {
   align-self: flex-start;
   justify-self: start;

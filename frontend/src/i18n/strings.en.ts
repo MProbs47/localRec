@@ -176,26 +176,6 @@ export const en = {
   "info.step3":
     '"Detect speakers" splits the transcript across the individual voices. That takes a few minutes.',
 
-  "info.summaryHeading": "Finally: have it summarized",
-  "info.summaryIntro":
-    "For the summary, your best bet is a large language model of your choice. Here are two ready-made prompts to copy — attach the file, paste the text, done.",
-  // KTD10, not negotiable: the one place data can leave the device.
-  "info.summaryDeviceLimit": "This last step leaves your device — you decide what you copy where.",
-
-  // The file name is `DEFAULT_BASE_NAME` + `-sprecher.txt` (`writeSpeakerTranscripts.ts`).
-  "info.promptSpeakerLabel": "Meeting with speakers (transkript-sprecher.txt)",
-  "info.promptSpeakerText":
-    "Attached is the transcript of a meeting, generated automatically.\n\nThe speaker labels (Speaker 1, Speaker 2, …) are acoustically estimated and not always correct: at a change of speaker, a single sentence can end up attributed to the wrong speaker. Silently correct such obvious boundary errors when the context makes it clear, and don't ask about it.\n\nSummarize: what it was about · what was decided · what remained open · who is doing what.\n\nStick to what is in the text. Do not make anything up, and if something stays unclear, say so.",
-
-  // `transkript.txt` is `fileSink.ts`'s `DEFAULT_BASE_NAME` + `.txt`.
-  "info.promptSimpleLabel": "Simple transcript (transkript.txt)",
-  "info.promptSimpleText":
-    "Attached is the transcript of a recording, generated automatically — it may contain mishearings.\n\nSummarize: what it was about · what was decided · what remained open · who is doing what, as far as that is clear.\n\nStick to what is in the text. Do not make anything up, and if something stays unclear, say so.",
-
-  "info.copyLabel": "Copy",
-  "info.copiedLabel": "Copied.",
-  "info.copyFailedLabel": "Copy failed.",
-
   "info.disclaimerHeading": "No warranty",
   "info.disclaimerText":
     "localRec is a private tool, provided as-is. The transcript and speaker detection are machine-generated and may contain errors — verify what matters to you. No one is liable for damages or anything missed.",

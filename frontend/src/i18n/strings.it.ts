@@ -180,25 +180,6 @@ export const it: Record<StringKey, string> = {
   "info.step3":
     "«Rileva parlanti» — divide la trascrizione tra le singole voci. Ci vogliono alcuni minuti.",
 
-  "info.summaryHeading": "Alla fine: fatti fare un riassunto",
-  "info.summaryIntro":
-    "Per il riassunto conviene usare un grande modello linguistico a tua scelta. Qui trovi due istruzioni già pronte da copiare — allega il file, incolla il testo, fatto.",
-  // KTD10, non-negotiable.
-  "info.summaryDeviceLimit":
-    "Quest'ultimo passo lascia il tuo dispositivo — decidi tu cosa copi e dove.",
-
-  "info.promptSpeakerLabel": "Riunione con parlanti (transkript-sprecher.txt)",
-  "info.promptSpeakerText":
-    "In allegato la trascrizione di una riunione, creata automaticamente.\n\nLe etichette dei parlanti (Parlante 1, Parlante 2, …) sono stimate acusticamente e non sono sempre giuste: ai cambi di parlante una singola frase può finire attribuita al parlante sbagliato. Correggi tacitamente questi evidenti errori di attribuzione, quando il contesto lo rende inequivocabile, e non fare domande.\n\nRiassumi: di cosa si è parlato · cosa è stato deciso · cosa è rimasto in sospeso · chi si occupa di cosa.\n\nAttieniti a ciò che c'è nel testo. Non inventare nulla e, se qualcosa resta poco chiaro, scrivilo.",
-
-  "info.promptSimpleLabel": "Trascrizione semplice (transkript.txt)",
-  "info.promptSimpleText":
-    "In allegato la trascrizione di una registrazione, creata automaticamente — può contenere errori di ascolto.\n\nRiassumi: di cosa si è parlato · cosa è stato deciso · cosa è rimasto in sospeso · chi si occupa di cosa, per quanto è riconoscibile.\n\nAttieniti a ciò che c'è nel testo. Non inventare nulla e, se qualcosa resta poco chiaro, scrivilo.",
-
-  "info.copyLabel": "Copia",
-  "info.copiedLabel": "Copiato.",
-  "info.copyFailedLabel": "Copia non riuscita.",
-
   "info.disclaimerHeading": "Senza garanzia",
   "info.disclaimerText":
     "localRec è uno strumento privato e viene fornito così com'è. Trascrizione e rilevamento dei parlanti nascono in modo automatico e possono contenere errori — verifica ciò che per te è importante. Nessuno può rispondere di danni o di cose sfuggite.",
