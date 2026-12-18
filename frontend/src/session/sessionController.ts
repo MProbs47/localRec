@@ -138,6 +138,7 @@ export class SessionController {
       annotation: () => this.#snapshot.annotation,
       publish: (annotation) => this.#publish({ annotation }),
       sink: () => this.#coordinator.sink,
+      baseName: () => this.#coordinator.baseName,
       transcript: () =>
         (deps.transcriptStore.getSnapshot()?.segments ?? []).map((s) => ({
           text: s.text,

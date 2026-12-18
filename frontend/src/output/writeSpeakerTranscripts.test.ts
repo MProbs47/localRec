@@ -4,6 +4,8 @@ import type { AppendableFile, FileSink } from "./fileSink";
 import { formatSrtWithSpeakers, formatTranscriptTextWithSpeakers } from "./speakerTranscript";
 import { writeSpeakerTranscripts } from "./writeSpeakerTranscripts";
 
+const BASE = "transkript-2026-12-18-1430";
+
 // --- Fakes -------------------------------------------------------------
 // In-memory FileSink: openFile() records the requested name and returns an
 // AppendableFile that accumulates appended bytes; close() is tracked so
@@ -83,12 +85,15 @@ describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
       seg("gut danke", 2000, 3000, 1),
     ];
 
-    await writeSpeakerTranscripts(sink, segments);
+    await writeSpeakerTranscripts(sink, BASE, segments);
 
-    expect(sink.openedNames).toEqual(["transkript-sprecher.txt", "transkript-sprecher.srt"]);
+    expect(sink.openedNames).toEqual([
+      "transkript-2026-12-18-1430-sprecher.txt",
+      "transkript-2026-12-18-1430-sprecher.srt",
+    ]);
 
-    const txt = sink.files.get("transkript-sprecher.txt")!;
-    const srt = sink.files.get("transkript-sprecher.srt")!;
+    const txt = sink.files.get("transkript-2026-12-18-1430-sprecher.txt")!;
+    const srt = sink.files.get("transkript-2026-12-18-1430-sprecher.srt")!;
 
     expect(txt.chunks).toHaveLength(1); // a single one-shot append
     expect(srt.chunks).toHaveLength(1);
@@ -110,24 +115,28 @@ describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
     const sink = new FakeFileSink();
     const segments = [seg("hallo", 0, 1000, 0), seg("gut danke", 1000, 2000, 1)];
 
-    await writeSpeakerTranscripts(sink, segments);
-    await writeSpeakerTranscripts(sink, segments);
+    await writeSpeakerTranscripts(sink, BASE, segments);
+    await writeSpeakerTranscripts(sink, BASE, segments);
 
-    expect(sink.openOptions.get("transkript-sprecher.txt")).toEqual({ truncate: true });
-    expect(sink.openOptions.get("transkript-sprecher.srt")).toEqual({ truncate: true });
+    expect(sink.openOptions.get("transkript-2026-12-18-1430-sprecher.txt")).toEqual({
+      truncate: true,
+    });
+    expect(sink.openOptions.get("transkript-2026-12-18-1430-sprecher.srt")).toEqual({
+      truncate: true,
+    });
     // The fake hands out a fresh file per open, so this asserts the second run
     // wrote a whole document rather than a doubled one — the real sinks make
     // that true by emptying the file first.
-    expect(sink.files.get("transkript-sprecher.txt")!.text()).toBe(
+    expect(sink.files.get("transkript-2026-12-18-1430-sprecher.txt")!.text()).toBe(
       formatTranscriptTextWithSpeakers(segments),
     );
   });
 });
 
 describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
-  it("honors a custom baseName", async () => {
+  it("names both files after the given base", async () => {
     const sink = new FakeFileSink();
-    await writeSpeakerTranscripts(sink, [seg("hi", 0, 1000, 0)], { baseName: "meeting-2026" });
+    await writeSpeakerTranscripts(sink, "meeting-2026", [seg("hi", 0, 1000, 0)]);
 
     expect(sink.openedNames).toEqual(["meeting-2026-sprecher.txt", "meeting-2026-sprecher.srt"]);
   });
@@ -137,10 +146,10 @@ describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
     const segments = [seg("hi", 0, 1000, 0), seg("yo", 1000, 2000, 1)];
     const speakerName = (s: number) => ["Anna", "Ben"][s];
 
-    await writeSpeakerTranscripts(sink, segments, { speakerName });
+    await writeSpeakerTranscripts(sink, BASE, segments, { speakerName });
 
-    const txt = sink.files.get("transkript-sprecher.txt")!;
-    const srt = sink.files.get("transkript-sprecher.srt")!;
+    const txt = sink.files.get("transkript-2026-12-18-1430-sprecher.txt")!;
+    const srt = sink.files.get("transkript-2026-12-18-1430-sprecher.srt")!;
 
     expect(txt.text()).toBe(formatTranscriptTextWithSpeakers(segments, speakerName));
     expect(txt.text()).toContain("Anna: hi");
@@ -164,9 +173,9 @@ describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
     const segments = [seg("hi", 0, 1000, 0), seg("yo", 1000, 2000, 1)];
     const speakerName = (s: number) => (s === 0 ? "Anna" : undefined);
 
-    await writeSpeakerTranscripts(sink, segments, { speakerName });
+    await writeSpeakerTranscripts(sink, BASE, segments, { speakerName });
 
-    const txt = sink.files.get("transkript-sprecher.txt")!;
+    const txt = sink.files.get("transkript-2026-12-18-1430-sprecher.txt")!;
     expect(txt.text()).toContain("Anna: hi");
     expect(txt.text()).toContain("Sprecher 2: yo");
   });
@@ -177,13 +186,13 @@ describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
     const sink = new FakeFileSink();
     const segments = [seg("hallo", 0, 1000, null), seg("welt", 1000, 2000, null)];
 
-    await writeSpeakerTranscripts(sink, segments);
+    await writeSpeakerTranscripts(sink, BASE, segments);
 
-    const txt = sink.files.get("transkript-sprecher.txt")!;
+    const txt = sink.files.get("transkript-2026-12-18-1430-sprecher.txt")!;
     expect(txt.text()).not.toMatch(/Sprecher \d+:/);
     expect(txt.text()).toBe(formatTranscriptTextWithSpeakers(segments));
 
-    const srt = sink.files.get("transkript-sprecher.srt")!;
+    const srt = sink.files.get("transkript-2026-12-18-1430-sprecher.srt")!;
     expect(srt.text()).not.toMatch(/Sprecher \d+:/);
   });
 
@@ -196,16 +205,16 @@ describe("writeSpeakerTranscripts (U18/U21, SD-2/SD-3)", () => {
     const originalOpenFile = sink.openFile.bind(sink);
     sink.openFile = async (name: string, options?: { truncate?: boolean }) => {
       const file = await originalOpenFile(name, options);
-      if (name === "transkript-sprecher.txt") {
+      if (name === "transkript-2026-12-18-1430-sprecher.txt") {
         (file as FakeAppendableFile).failAppendWith = boom;
       }
       return file;
     };
 
-    await expect(writeSpeakerTranscripts(sink, segments)).rejects.toThrow("disk full");
+    await expect(writeSpeakerTranscripts(sink, BASE, segments)).rejects.toThrow("disk full");
 
-    const txt = sink.files.get("transkript-sprecher.txt")!;
-    const srt = sink.files.get("transkript-sprecher.srt")!;
+    const txt = sink.files.get("transkript-2026-12-18-1430-sprecher.txt")!;
+    const srt = sink.files.get("transkript-2026-12-18-1430-sprecher.srt")!;
 
     expect(txt.closed).toBe(true);
     expect(srt.closed).toBe(true);

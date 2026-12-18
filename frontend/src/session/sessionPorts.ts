@@ -39,6 +39,8 @@ export interface TranscriptStoreLike {
 export interface CoordinatorLike {
   readonly sink: FileSink | null;
   readonly outputName: string | null;
+  /** The current Run's base name for its output files; `null` before the first `start()`. */
+  readonly baseName: string | null;
   start(startRecorder: RecorderStarter): Promise<void>;
   stop(): Promise<void>;
   readRecordedAudio(): Promise<Blob | null>;

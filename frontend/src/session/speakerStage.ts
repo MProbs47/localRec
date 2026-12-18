@@ -51,6 +51,7 @@ interface SpeakerStageHost {
   annotation(): AnnotationState;
   publish(annotation: AnnotationState): void;
   sink(): FileSink | null;
+  baseName(): string | null;
   transcript(): TimedTextSegment[];
   diarizer(): Diarizer;
   onProblem(problem: Problem): void;
@@ -171,9 +172,10 @@ export class SpeakerStage {
       const aligned = this.#forCurrentRun(token, () => this.#host.annotation().aligned);
       if (!aligned) return;
       const sink = this.#host.sink();
-      if (!sink) return;
+      const base = this.#host.baseName();
+      if (!sink || !base) return;
       await this.#forCurrentRun(token, () =>
-        writeSpeakerTranscripts(sink, aligned, { speakerName: this.#speakerNameResolver }),
+        writeSpeakerTranscripts(sink, base, aligned, { speakerName: this.#speakerNameResolver }),
       );
       // Re-checked after the write's await: a run begun during it must not own this stale rewrite.
       this.#assertCurrentRun(token);
@@ -253,12 +255,13 @@ export class SpeakerStage {
 
       // Best-effort: must not disturb the already-complete plain .txt/.srt.
       const sink = this.#host.sink();
-      if (sink) {
+      const base = this.#host.baseName();
+      if (sink && base) {
         try {
           // The resolver reads `#speakerNames`, the SAME source `renameSpeaker()` rewrites through, so a rename landing before this write is never lost (SD-2);
           // unreachable from the UI today (`SpeakerView` mounts only once `aligned` is set).
           await this.#forCurrentRun(token, () =>
-            writeSpeakerTranscripts(sink, result.aligned, {
+            writeSpeakerTranscripts(sink, base, result.aligned, {
               speakerName: this.#speakerNameResolver,
             }),
           );

@@ -37,9 +37,11 @@ states:
   error propagates. `FallbackSink.hasFile` answers without opening, because the opener creates on miss.
 - **No handle persistence across a reload.** The chosen directory handle lives in memory only; every page
   load re-prompts "Ordner wählen" ("choose folder").
-- **Wipe.** `deleteFallbackArtifacts` deletes the fixed set of fallback names at the OPFS root, quietly
-  when OPFS is absent. Its base name `transkript` is duplicated from `recordingCoordinator.ts`, not
-  imported and must stay in sync.
+- **Wipe.** `deleteFallbackArtifacts` removes every Run's files (`transkript-YYYY-MM-DD-HHMM.*` and the
+  `-sprecher.*` ones) from the OPFS root, found by listing it, quietly when OPFS is absent.
+- **One base name per Run.** `recordingCoordinator.ts` builds `transkript-YYYY-MM-DD-HHMM` once, from the
+  local start time; the speaker files reuse it. A new Run never overwrites an earlier Run's files; two
+  Runs in the same minute share a base, and the second truncates the first (accepted).
 
 ## Rejected alternatives
 

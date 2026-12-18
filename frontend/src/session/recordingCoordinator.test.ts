@@ -1,7 +1,7 @@
 /** U12a: `RecordingCoordinator` against a real `SessionStore` (fake-indexeddb) and in-memory hardware fakes. */
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { makeHarness, now, resetClock } from "./recordingCoordinator.harness";
+import { makeHarness, now, resetClock, setLocalTime } from "./recordingCoordinator.harness";
 
 beforeEach(() => {
   resetClock();
@@ -15,10 +15,11 @@ describe("RecordingCoordinator.start", () => {
     const h = makeHarness();
     await h.coordinator.start(h.recorder.start);
 
+    // One base per Run, from the LOCAL time the Run started (the harness clock: 2026-12-18 14:30).
     expect([...h.sink.files.keys()].sort()).toEqual([
-      "transkript.srt",
-      "transkript.txt",
-      "transkript.webm",
+      "transkript-2026-12-18-1430.srt",
+      "transkript-2026-12-18-1430.txt",
+      "transkript-2026-12-18-1430.webm",
     ]);
     expect(h.coordinator.active).toBe(true);
 
@@ -35,20 +36,23 @@ describe("RecordingCoordinator.start", () => {
     const h = makeHarness();
     await h.coordinator.start(h.recorder.start);
 
-    expect(h.sink.openOptions.get("transkript.webm")).toEqual({ truncate: true });
-    expect(h.sink.openOptions.get("transkript.txt")).toEqual({ truncate: true });
-    expect(h.sink.openOptions.get("transkript.srt")).toEqual({ truncate: true });
+    expect(h.sink.openOptions.get("transkript-2026-12-18-1430.webm")).toEqual({ truncate: true });
+    expect(h.sink.openOptions.get("transkript-2026-12-18-1430.txt")).toEqual({ truncate: true });
+    expect(h.sink.openOptions.get("transkript-2026-12-18-1430.srt")).toEqual({ truncate: true });
   });
 
   it('(U20b) does not open a .webm file when startRecorder returns null — no MediaRecorder, or the import path\'s intentional "() => null"', async () => {
     const h = makeHarness();
     await h.coordinator.start(() => null);
 
-    expect([...h.sink.files.keys()].sort()).toEqual(["transkript.srt", "transkript.txt"]);
+    expect([...h.sink.files.keys()].sort()).toEqual([
+      "transkript-2026-12-18-1430.srt",
+      "transkript-2026-12-18-1430.txt",
+    ]);
     expect(h.coordinator.active).toBe(true);
 
     await h.coordinator.stop();
-    expect(h.sink.files.has("transkript.webm")).toBe(false);
+    expect(h.sink.files.has("transkript-2026-12-18-1430.webm")).toBe(false);
   });
 
   it("exposes the opened sink (null before start, retained past stop for the post-hoc speaker export, U18/U21)", async () => {
@@ -148,11 +152,11 @@ describe("RecordingCoordinator.handleFinal", () => {
       [2, "ZWEITE ZEILE"],
     ]);
 
-    const txt = h.sink.files.get("transkript.txt")!;
+    const txt = h.sink.files.get("transkript-2026-12-18-1430.txt")!;
     expect(txt.text()).toContain("HALLO WELT");
     expect(txt.text()).toContain("ZWEITE ZEILE");
 
-    const srt = h.sink.files.get("transkript.srt")!;
+    const srt = h.sink.files.get("transkript-2026-12-18-1430.srt")!;
     expect(srt.text()).toContain("00:00:00,000 --> 00:00:01,500");
     expect(srt.text()).toContain("HALLO WELT");
   });
@@ -165,7 +169,7 @@ describe("RecordingCoordinator.handleFinal", () => {
     const h = makeHarness();
     await h.coordinator.start(h.recorder.start);
 
-    const txt = h.sink.files.get("transkript.txt")!;
+    const txt = h.sink.files.get("transkript-2026-12-18-1430.txt")!;
     const realAppend = txt.append.bind(txt);
     txt.append = async (data: Uint8Array) => {
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -176,7 +180,7 @@ describe("RecordingCoordinator.handleFinal", () => {
     await h.coordinator.stop(); // must drain the pending (slow) write before closing
 
     expect(txt.text()).toContain("LETZTES SEGMENT");
-    expect(h.sink.files.get("transkript.srt")!.text()).toContain("LETZTES SEGMENT");
+    expect(h.sink.files.get("transkript-2026-12-18-1430.srt")!.text()).toContain("LETZTES SEGMENT");
 
     await h.store.flush(now());
     const segments = await h.store.listSegments("sess-0");
@@ -205,7 +209,7 @@ describe("RecordingCoordinator audio + heartbeat", () => {
     // writeChunk is async (blob.arrayBuffer) — let microtasks drain.
     await Promise.resolve();
     await Promise.resolve();
-    expect(h.sink.files.get("transkript.webm")!.bytes()).toBe(6);
+    expect(h.sink.files.get("transkript-2026-12-18-1430.webm")!.bytes()).toBe(6);
   });
 
   it("heartbeats the recording session on the scheduled tick", async () => {
@@ -249,7 +253,7 @@ describe("RecordingCoordinator.stop", () => {
     await h.coordinator.start(h.recorder.start);
     await h.coordinator.handleFinal({ text: "X", startMs: 0, endMs: 1 });
 
-    const txtFile = h.sink.files.get("transkript.txt")!;
+    const txtFile = h.sink.files.get("transkript-2026-12-18-1430.txt")!;
     txtFile.failCloseWith = new Error("commit window failed");
 
     await h.coordinator.stop();
@@ -283,5 +287,35 @@ describe("RecordingCoordinator.stop", () => {
     expect(h.coordinator.phase).toBe("stopped");
     expect(h.persistenceFailures).toEqual([]);
     expect(await h.store.listActiveSessions()).toEqual([]); // the session still closed cleanly
+  });
+});
+
+describe("RecordingCoordinator — one base name per Run", () => {
+  it("a second Run in the same folder a minute later writes under its own base and leaves the first Run's files byte-identical", async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+    h.recorder.emit(new Blob(["erster-lauf-audio"]));
+    await new Promise((resolve) => setTimeout(resolve, 0)); // `writeChunk` awaits arrayBuffer()
+    await h.coordinator.handleFinal({ text: "ERSTER LAUF", startMs: 0, endMs: 1000 });
+    await h.coordinator.stop();
+    const first = ["txt", "srt", "webm"].map((ext) => `transkript-2026-12-18-1430.${ext}`);
+    const firstBytes = await Promise.all(first.map(async (n) => (await h.sink.readFile(n)).text()));
+
+    setLocalTime(14, 31);
+    await h.coordinator.start(h.recorder.start);
+    h.recorder.emit(new Blob(["zweiter-lauf-audio"]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await h.coordinator.handleFinal({ text: "ZWEITER LAUF", startMs: 0, endMs: 1000 });
+    await h.coordinator.stop();
+
+    expect(await Promise.all(first.map(async (n) => (await h.sink.readFile(n)).text()))).toEqual(
+      firstBytes,
+    );
+    expect(firstBytes[0]).toContain("ERSTER LAUF");
+    expect(await (await h.sink.readFile("transkript-2026-12-18-1431.txt")).text()).toContain(
+      "ZWEITER LAUF",
+    );
+    // The read-back the speaker pass starts from is the CURRENT Run's audio.
+    expect(await (await h.coordinator.readRecordedAudio())?.text()).toBe("zweiter-lauf-audio");
   });
 });

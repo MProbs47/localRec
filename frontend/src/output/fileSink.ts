@@ -252,6 +252,7 @@ export class FallbackSink implements FileSink {
 
 interface FallbackOpfsDirectoryLike {
   getFileHandle(name: string, options?: { create?: boolean }): Promise<FallbackFileHandle>;
+  keys(): AsyncIterable<string>;
   removeEntry(name: string, options?: { recursive?: boolean }): Promise<void>;
 }
 
@@ -268,20 +269,14 @@ async function defaultFallbackFileOpener(name: string): Promise<FallbackFileHand
   return root.getFileHandle(name, { create: true });
 }
 
-/** OPFS half of "Alle Aufnahmen löschen" ("delete all recordings"). Base name must stay in sync with `recordingCoordinator.ts`'s `DEFAULT_BASE_NAME` (duplicated on purpose, ADR-0003). */
-const FALLBACK_ARTIFACT_BASE_NAME = "transkript";
-const FALLBACK_ARTIFACT_NAMES = [
-  `${FALLBACK_ARTIFACT_BASE_NAME}.txt`,
-  `${FALLBACK_ARTIFACT_BASE_NAME}.srt`,
-  `${FALLBACK_ARTIFACT_BASE_NAME}.webm`,
-  `${FALLBACK_ARTIFACT_BASE_NAME}-sprecher.txt`,
-  `${FALLBACK_ARTIFACT_BASE_NAME}-sprecher.srt`,
-];
+/** OPFS half of "Alle Aufnahmen löschen" ("delete all recordings"): every Run's files, whatever minute it started (ADR-0003). */
+const RUN_FILE_NAME = /^transkript(-\d{4}-\d{2}-\d{2}-\d{4})?(-sprecher)?\.(txt|srt|webm)$/;
 
 export async function deleteFallbackArtifacts(): Promise<void> {
   try {
     const root = await getOpfsStorage().getDirectory();
-    for (const name of FALLBACK_ARTIFACT_NAMES) {
+    for await (const name of root.keys()) {
+      if (!RUN_FILE_NAME.test(name)) continue;
       try {
         await root.removeEntry(name);
       } catch {

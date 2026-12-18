@@ -37,7 +37,8 @@ folder you picked.
 **Speaker identification** (diarization) also runs on-device: pyannote segments the audio,
 WeSpeaker turns each segment into a voice embedding, and agglomerative clustering groups
 them. Speakers can be renamed, and two extra files join the export —
-`transkript-sprecher.txt` and `-sprecher.srt`. It is **post-hoc, not live**, and if the
+`<name>-sprecher.txt` and `-sprecher.srt`, next to the Run's other files
+(`transkript-YYYY-MM-DD-HHMM.*`, local time of the start). It is **post-hoc, not live**, and if the
 diarization models are missing, transcription keeps working untouched.
 
 If the speaker count comes out wrong, open the browser console during diarization and copy

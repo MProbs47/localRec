@@ -1,48 +1,12 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SessionStore } from "../storage/sessionStore";
-import { RecordingCoordinator } from "./recordingCoordinator";
-import {
-  FakeSink,
-  fakeRecorder,
-  makeHarness,
-  nextDbName,
-  now,
-  openedFile,
-  resetClock,
-} from "./recordingCoordinator.harness";
+import { FakeSink, makeHarness, now, openedFile, resetClock } from "./recordingCoordinator.harness";
 
 beforeEach(() => {
   resetClock();
 });
 afterEach(() => {
   vi.restoreAllMocks();
-});
-
-describe("RecordingCoordinator custom baseName", () => {
-  it("names the output files after the baseName and reads the recording back from it", async () => {
-    const sink = new FakeSink();
-    const recorder = fakeRecorder();
-    const coordinator = new RecordingCoordinator({
-      createSink: async () => sink,
-      sessionStore: new SessionStore({ dbName: nextDbName() }),
-      baseName: "mitschrift",
-      setIntervalImpl: () => 1,
-      clearIntervalImpl: () => {},
-    });
-    await coordinator.start(recorder.start);
-    recorder.emit(new Blob(["klang"]));
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await coordinator.stop();
-
-    expect([...sink.files.keys()].sort()).toEqual([
-      "mitschrift.srt",
-      "mitschrift.txt",
-      "mitschrift.webm",
-    ]);
-    const audio = await coordinator.readRecordedAudio();
-    expect(await audio?.text()).toBe("klang");
-  });
 });
 
 describe("RecordingCoordinator re-entrancy", () => {
@@ -70,7 +34,7 @@ describe("RecordingCoordinator re-entrancy", () => {
   it("refuses start() and drops finals while a stop() is still closing the files", async () => {
     const h = makeHarness();
     await h.coordinator.start(h.recorder.start);
-    const txt = openedFile(h.sink, "transkript.txt");
+    const txt = openedFile(h.sink, "transkript-2026-12-18-1430.txt");
     let releaseClose!: () => void;
     const gate = new Promise<void>((resolve) => {
       releaseClose = resolve;
@@ -134,7 +98,11 @@ describe("RecordingCoordinator.start: rollback after the recorder began", () => 
     expect(h.coordinator.phase).toBe("idle");
     expect(h.recorder.handle.stopped).toBe(true);
     expect(h.coordinator.sessionId).toBeNull();
-    for (const name of ["transkript.txt", "transkript.srt", "transkript.webm"]) {
+    for (const name of [
+      "transkript-2026-12-18-1430.txt",
+      "transkript-2026-12-18-1430.srt",
+      "transkript-2026-12-18-1430.webm",
+    ]) {
       expect(openedFile(h.sink, name).closed).toBe(true);
     }
     expect(h.heartbeats).toHaveLength(0);
@@ -154,8 +122,8 @@ describe("RecordingCoordinator.start: rollback after the recorder began", () => 
     expect(h.coordinator.phase).toBe("idle");
     expect(h.recorder.handle.stopped).toBe(true);
     expect(h.coordinator.sessionId).toBeNull();
-    expect(openedFile(h.sink, "transkript.txt").closed).toBe(true);
-    expect(openedFile(h.sink, "transkript.srt").closed).toBe(true);
+    expect(openedFile(h.sink, "transkript-2026-12-18-1430.txt").closed).toBe(true);
+    expect(openedFile(h.sink, "transkript-2026-12-18-1430.srt").closed).toBe(true);
   });
 });
 
@@ -163,7 +131,11 @@ describe("RecordingCoordinator.start: rollback order and its own failures", () =
   it("stops the recorder before it closes the files", async () => {
     const h = makeHarness();
     vi.spyOn(h.store, "createSession").mockRejectedValueOnce(new Error("IndexedDB unavailable"));
-    const names = ["transkript.txt", "transkript.srt", "transkript.webm"];
+    const names = [
+      "transkript-2026-12-18-1430.txt",
+      "transkript-2026-12-18-1430.srt",
+      "transkript-2026-12-18-1430.webm",
+    ];
     let closedAtStop: boolean[] = [];
     vi.spyOn(h.recorder.handle, "stop").mockImplementation(() => {
       closedAtStop = names.map((name) => openedFile(h.sink, name).closed);
@@ -178,7 +150,9 @@ describe("RecordingCoordinator.start: rollback order and its own failures", () =
   it("rejects with the start failure, not with a failure of the rollback itself", async () => {
     const h = makeHarness();
     vi.spyOn(h.store, "createSession").mockImplementationOnce(async () => {
-      openedFile(h.sink, "transkript.webm").failCloseWith = new Error("close refused");
+      openedFile(h.sink, "transkript-2026-12-18-1430.webm").failCloseWith = new Error(
+        "close refused",
+      );
       throw new Error("IndexedDB unavailable");
     });
 
@@ -186,8 +160,8 @@ describe("RecordingCoordinator.start: rollback order and its own failures", () =
 
     expect(h.coordinator.phase).toBe("idle");
     expect(h.recorder.handle.stopped).toBe(true);
-    expect(openedFile(h.sink, "transkript.srt").closed).toBe(true);
-    expect(openedFile(h.sink, "transkript.txt").closed).toBe(true);
+    expect(openedFile(h.sink, "transkript-2026-12-18-1430.srt").closed).toBe(true);
+    expect(openedFile(h.sink, "transkript-2026-12-18-1430.txt").closed).toBe(true);
   });
 
   it("starts a fresh Recording Session on the retry", async () => {

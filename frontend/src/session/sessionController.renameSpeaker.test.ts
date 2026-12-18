@@ -25,22 +25,33 @@ describe("renameSpeaker()", () => {
     coordinator.sink = output.sink;
 
     await controller.annotate();
-    expect(output.opened).toEqual(["transkript-sprecher.txt", "transkript-sprecher.srt"]);
-    expect(output.contents.get("transkript-sprecher.txt")).toContain("Sprecher 1: Hallo Welt");
+    expect(output.opened).toEqual([
+      "transkript-2026-12-18-1430-sprecher.txt",
+      "transkript-2026-12-18-1430-sprecher.srt",
+    ]);
+    expect(output.contents.get("transkript-2026-12-18-1430-sprecher.txt")).toContain(
+      "Sprecher 1: Hallo Welt",
+    );
 
     controller.renameSpeaker(0, "Anna");
     await new Promise((resolve) => setTimeout(resolve, 0));
 
     // Re-opened (truncating), not merely appended alongside the first write.
     expect(output.opened).toEqual([
-      "transkript-sprecher.txt",
-      "transkript-sprecher.srt",
-      "transkript-sprecher.txt",
-      "transkript-sprecher.srt",
+      "transkript-2026-12-18-1430-sprecher.txt",
+      "transkript-2026-12-18-1430-sprecher.srt",
+      "transkript-2026-12-18-1430-sprecher.txt",
+      "transkript-2026-12-18-1430-sprecher.srt",
     ]);
-    expect(output.contents.get("transkript-sprecher.txt")).toContain("Anna: Hallo Welt");
-    expect(output.contents.get("transkript-sprecher.txt")).not.toContain("Sprecher 1:");
-    expect(output.contents.get("transkript-sprecher.srt")).toContain("Anna: Hallo Welt");
+    expect(output.contents.get("transkript-2026-12-18-1430-sprecher.txt")).toContain(
+      "Anna: Hallo Welt",
+    );
+    expect(output.contents.get("transkript-2026-12-18-1430-sprecher.txt")).not.toContain(
+      "Sprecher 1:",
+    );
+    expect(output.contents.get("transkript-2026-12-18-1430-sprecher.srt")).toContain(
+      "Anna: Hallo Welt",
+    );
   });
 
   // Bug fix: a failed rewrite write must reach the user, not just the console.
@@ -69,7 +80,7 @@ describe("renameSpeaker()", () => {
     controller.renameSpeaker(0, "Anna");
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    const txt = output.contents.get("transkript-sprecher.txt")!;
+    const txt = output.contents.get("transkript-2026-12-18-1430-sprecher.txt")!;
     // A doubled/appended write would contain the line twice.
     expect(txt.match(/Hallo Welt/g)).toHaveLength(1);
   });
@@ -114,8 +125,12 @@ describe("renameSpeaker()", () => {
 
     // Exactly one coalesced follow-up ran (not one per keystroke), with the latest name.
     expect(output.opened).toHaveLength(6);
-    expect(output.contents.get("transkript-sprecher.txt")).toContain("Anna: Hallo Welt");
-    expect(output.contents.get("transkript-sprecher.srt")).toContain("Anna: Hallo Welt");
+    expect(output.contents.get("transkript-2026-12-18-1430-sprecher.txt")).toContain(
+      "Anna: Hallo Welt",
+    );
+    expect(output.contents.get("transkript-2026-12-18-1430-sprecher.srt")).toContain(
+      "Anna: Hallo Welt",
+    );
   });
 });
 
@@ -159,7 +174,7 @@ describe("renameSpeaker() — names and files across speakers and Runs", () => {
     harness.controller.renameSpeaker(1, "Ben");
     await flush();
 
-    const txt = output.contents.get("transkript-sprecher.txt");
+    const txt = output.contents.get("transkript-2026-12-18-1430-sprecher.txt");
     expect(txt).toContain("Sprecher 1: Hallo Welt");
     expect(txt).toContain("Ben: Guten Tag");
   });
@@ -174,8 +189,13 @@ describe("renameSpeaker() — names and files across speakers and Runs", () => {
     controller.renameSpeaker(0, "Anna");
     await controller.annotate();
 
-    expect(output.contents.get("transkript-sprecher.txt")).toContain("Anna: Hallo Welt");
-    expect(output.opened).toEqual(["transkript-sprecher.txt", "transkript-sprecher.srt"]);
+    expect(output.contents.get("transkript-2026-12-18-1430-sprecher.txt")).toContain(
+      "Anna: Hallo Welt",
+    );
+    expect(output.opened).toEqual([
+      "transkript-2026-12-18-1430-sprecher.txt",
+      "transkript-2026-12-18-1430-sprecher.srt",
+    ]);
   });
 });
 
@@ -192,7 +212,9 @@ describe("renameSpeaker() — names across Runs and without a sink", () => {
     await harness.controller.stop();
     await harness.controller.annotate();
 
-    expect(output.contents.get("transkript-sprecher.txt")).toContain("Sprecher 1: Zweite Aufnahme");
+    expect(output.contents.get("transkript-2026-12-18-1430-sprecher.txt")).toContain(
+      "Sprecher 1: Zweite Aufnahme",
+    );
   });
 
   it("a rename with no sink writes nothing and reports nothing", async () => {
@@ -227,7 +249,9 @@ describe("renameSpeaker() — single-flight after a failure", () => {
 
     expect(onProblem).toHaveBeenCalledWith(problemOf("TRANSCRIPT_WRITE_FAILED"));
     expect(onProblem).toHaveBeenCalledTimes(1);
-    expect(output.contents.get("transkript-sprecher.txt")).toContain("Berta: Hallo Welt");
+    expect(output.contents.get("transkript-2026-12-18-1430-sprecher.txt")).toContain(
+      "Berta: Hallo Welt",
+    );
   });
 
   it("a rename leaves the Speaker Timeline untouched", async () => {

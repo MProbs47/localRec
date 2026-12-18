@@ -1,4 +1,4 @@
-/** One-shot full write (diarization is post-hoc). Fixed names, so `truncate: true`: a repeat write must replace, not append. */
+/** One-shot full write (diarization is post-hoc). Names fixed per Run, so `truncate: true`: a repeat write must replace, not append. */
 import type { AlignedSegment } from "../diarization/align";
 import type { FileSink } from "./fileSink";
 import {
@@ -7,11 +7,7 @@ import {
   type SpeakerNameResolver,
 } from "./speakerTranscript";
 
-/** Duplicates `session/recordingCoordinator.ts`'s `DEFAULT_BASE_NAME` (importing it would couple the modules); keep in sync. */
-const DEFAULT_BASE_NAME = "transkript";
-
 export interface WriteSpeakerTranscriptsOptions {
-  baseName?: string;
   speakerName?: SpeakerNameResolver;
 }
 
@@ -19,11 +15,10 @@ const encoder = new TextEncoder();
 
 export async function writeSpeakerTranscripts(
   sink: FileSink,
+  base: string,
   segments: readonly AlignedSegment[],
   options: WriteSpeakerTranscriptsOptions = {},
 ): Promise<void> {
-  const base = options.baseName ?? DEFAULT_BASE_NAME;
-
   const [txtFile, srtFile] = await Promise.all([
     sink.openFile(`${base}-sprecher.txt`, { truncate: true }),
     sink.openFile(`${base}-sprecher.srt`, { truncate: true }),

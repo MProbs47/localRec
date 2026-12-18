@@ -76,6 +76,7 @@ export class LiveCapture {
 export class RecordingCoordinator {
   static instances: RecordingCoordinator[] = [];
   outputName: string | null = "Testordner";
+  baseName: string | null = "transkript-2026-12-18-1430";
   sink: unknown = null;
   deps: {
     onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;

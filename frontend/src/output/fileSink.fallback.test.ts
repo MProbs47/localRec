@@ -35,6 +35,13 @@ function fakeOpfsRoot(existing: string[] = []) {
       }
       return handle;
     },
+    // The real directory handle's async listings; a snapshot, so a removal while listing is safe.
+    async *keys() {
+      yield* [...files.keys()];
+    },
+    async *entries() {
+      yield* [...files.entries()];
+    },
     async removeEntry(name: string) {
       removeAttempts.push(name);
       if (!files.delete(name)) {
@@ -255,14 +262,18 @@ describe("deleteFallbackArtifacts: removing the fixed fallback names from the OP
     expect(opfs.removeAttempts).toEqual(artifactNames);
   });
 
-  it("keeps going past names that are already absent and still resolves", async () => {
-    const opfs = fakeOpfsRoot(["transkript.srt", "transkript-sprecher.srt"]);
+  it("keeps going past a removal that fails and still resolves", async () => {
+    const opfs = fakeOpfsRoot(artifactNames);
+    const removeEntry = opfs.root.removeEntry;
+    opfs.root.removeEntry = async (name: string) => {
+      if (name === "transkript.srt") throw new Error("gone already");
+      return removeEntry(name);
+    };
     stubOpfs(opfs.root);
 
     await expect(deleteFallbackArtifacts()).resolves.toBeUndefined();
 
-    expect(opfs.removeAttempts).toEqual(artifactNames);
-    expect(opfs.files.size).toBe(0);
+    expect([...opfs.files.keys()]).toEqual(["transkript.srt"]);
   });
 
   it("resolves quietly without deleting anything when the OPFS root cannot be opened", async () => {
@@ -275,6 +286,25 @@ describe("deleteFallbackArtifacts: removing the fixed fallback names from the OP
     });
 
     await expect(deleteFallbackArtifacts()).resolves.toBeUndefined();
+  });
+});
+
+describe("deleteFallbackArtifacts: every Run's files, whatever minute it started", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("removes the files of every Run, speaker files included, and leaves unrelated entries alone", async () => {
+    const runs = ["transkript-2026-12-18-1430", "transkript-2026-12-18-1431"];
+    const runFiles = runs.flatMap((base) =>
+      [".txt", ".srt", ".webm", "-sprecher.txt", "-sprecher.srt"].map((ext) => base + ext),
+    );
+    const opfs = fakeOpfsRoot([...runFiles, "unrelated.bin"]);
+    stubOpfs(opfs.root);
+
+    await deleteFallbackArtifacts();
+
+    expect([...opfs.files.keys()]).toEqual(["unrelated.bin"]);
   });
 });
 

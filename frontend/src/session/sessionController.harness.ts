@@ -150,6 +150,7 @@ export class FakeTranscriptStore implements TranscriptStoreLike {
 export class FakeCoordinator implements CoordinatorLike {
   sink: FileSink | null = null;
   outputName: string | null = null;
+  baseName: string | null = "transkript-2026-12-18-1430";
   readonly handleFinalCalls: FinalSegment[] = [];
   startCalls = 0;
   stopCalls = 0;

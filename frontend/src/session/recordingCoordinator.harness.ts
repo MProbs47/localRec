@@ -41,7 +41,8 @@ export class FakeSink implements FileSink {
   async openFile(name: string, options?: { truncate?: boolean }): Promise<AppendableFile> {
     this.openOptions.set(name, options);
     const existing = this.files.get(name);
-    if (existing) return existing;
+    // A real sink's `truncate: true` starts the name over; without it, the open file is reused.
+    if (existing && !options?.truncate) return existing;
     const file = new FakeFile();
     this.files.set(name, file);
     return file;
@@ -76,7 +77,7 @@ function fakeWakeLock() {
 }
 
 /** A fake recorder that exposes its `onChunk` so tests can push audio blobs. */
-export function fakeRecorder() {
+function fakeRecorder() {
   const handle: RecorderHandle & { stopped: boolean } = {
     stopped: false,
     stop() {
@@ -94,12 +95,18 @@ export function fakeRecorder() {
 // --- Harness ---------------------------------------------------------------
 
 let dbCounter = 0;
-let clock = 1000;
+/** The harness's Run starts at 14:30 LOCAL time on 2026-12-18, so a Run's base name is the same literal in every time zone. */
+const RUN_START_MS = new Date(2026, 11, 18, 14, 30).getTime();
+let clock = RUN_START_MS;
 export const now = () => (clock += 1000);
 export const resetClock = () => {
-  clock = 1000;
+  clock = RUN_START_MS;
 };
-export const nextDbName = () => `coord-db-${dbCounter++}`;
+/** Moves the clock to another LOCAL wall-clock time on the same day, e.g. for a second Run a minute later. */
+export const setLocalTime = (hours: number, minutes: number) => {
+  clock = new Date(2026, 11, 18, hours, minutes).getTime();
+};
+const nextDbName = () => `coord-db-${dbCounter++}`;
 
 export interface Harness {
   coordinator: RecordingCoordinator;

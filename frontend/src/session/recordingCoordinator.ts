@@ -26,7 +26,6 @@ export interface RecordingCoordinatorDeps {
   wakeLock?: WakeLockController | null;
   now?: () => number;
   newSessionId?: () => string;
-  baseName?: string;
   heartbeatIntervalMs?: number;
   setIntervalImpl?: (handler: () => void, ms: number) => number;
   clearIntervalImpl?: (id: number) => void;
@@ -35,7 +34,14 @@ export interface RecordingCoordinatorDeps {
 }
 
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
-const DEFAULT_BASE_NAME = "transkript";
+
+/** The one place a Run's base name is built: `transkript-YYYY-MM-DD-HHMM`, LOCAL time. All of a Run's files (also the `-sprecher.*` ones) share it. */
+function runBaseName(startedAtMs: number): string {
+  const d = new Date(startedAtMs);
+  const two = (n: number) => String(n).padStart(2, "0");
+  const date = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+  return `transkript-${date}-${two(d.getHours())}${two(d.getMinutes())}`;
+}
 
 /** The Recording Session's explicit lifecycle and its guards: ADR-0001. */
 export type RecordingPhase = "idle" | "starting" | "active" | "stopping" | "stopped";
@@ -44,7 +50,6 @@ export class RecordingCoordinator {
   readonly #deps: RecordingCoordinatorDeps;
   readonly #now: () => number;
   readonly #newSessionId: () => string;
-  readonly #base: string;
   readonly #heartbeatMs: number;
   readonly #setInterval: (handler: () => void, ms: number) => number;
   readonly #clearInterval: (id: number) => void;
@@ -57,6 +62,8 @@ export class RecordingCoordinator {
   #recorder: RecorderHandle | null = null;
   #sessionId: string | null = null;
   #outputName: string | null = null;
+  /** The current Run's base name; set by `start()`, kept past `stop()` for the speaker files, replaced by the next `start()`. */
+  #base: string | null = null;
   /** Retained past `stop()` for the post-hoc speaker export, with no second picker (ADR-0001); replaced by the next `start()`. */
   #sink: FileSink | null = null;
   #seq = 0;
@@ -69,7 +76,6 @@ export class RecordingCoordinator {
     this.#deps = deps;
     this.#now = deps.now ?? (() => Date.now());
     this.#newSessionId = deps.newSessionId ?? (() => crypto.randomUUID());
-    this.#base = deps.baseName ?? DEFAULT_BASE_NAME;
     this.#heartbeatMs = deps.heartbeatIntervalMs ?? DEFAULT_HEARTBEAT_INTERVAL_MS;
     this.#setInterval = deps.setIntervalImpl ?? ((h, ms) => window.setInterval(h, ms));
     this.#clearInterval = deps.clearIntervalImpl ?? ((id) => window.clearInterval(id));
@@ -92,13 +98,17 @@ export class RecordingCoordinator {
     return this.#outputName;
   }
 
+  get baseName(): string | null {
+    return this.#base;
+  }
+
   get sink(): FileSink | null {
     return this.#sink;
   }
 
   /** Reads the `.webm` back; relies on `start()`'s `{ truncate: true }` (ADR-0001). Call only after `stop()` has resolved: writers commit on close. */
   async readRecordedAudio(): Promise<Blob | null> {
-    if (!this.#sink || !this.#wroteAudio) return null;
+    if (!this.#sink || !this.#base || !this.#wroteAudio) return null;
     return this.#sink.readFile(`${this.#base}.webm`);
   }
 
@@ -113,12 +123,14 @@ export class RecordingCoordinator {
     this.#phase = "starting";
 
     try {
+      const base = runBaseName(this.#now());
       const sink = await this.#deps.createSink();
+      this.#base = base;
       this.#sink = sink;
       this.#outputName = sink.name ?? null;
       const [txtFile, srtFile] = await Promise.all([
-        sink.openFile(`${this.#base}.txt`, { truncate: true }),
-        sink.openFile(`${this.#base}.srt`, { truncate: true }),
+        sink.openFile(`${base}.txt`, { truncate: true }),
+        sink.openFile(`${base}.srt`, { truncate: true }),
       ]);
       this.#txt = new TxtWriter(txtFile);
       this.#srt = new SrtWriter(srtFile);
@@ -130,7 +142,7 @@ export class RecordingCoordinator {
       });
       this.#wroteAudio = false;
       if (this.#recorder) {
-        const webmFile = await sink.openFile(`${this.#base}.webm`, { truncate: true });
+        const webmFile = await sink.openFile(`${base}.webm`, { truncate: true });
         this.#audio = new AudioWriter(webmFile);
         this.#wroteAudio = true;
       }

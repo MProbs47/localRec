@@ -79,7 +79,7 @@ describe("RecordingCoordinator: persistence failures reach the caller (R22)", ()
     const h = makeHarness();
     await h.coordinator.start(h.recorder.start);
 
-    const webm = h.sink.files.get("transkript.webm")!;
+    const webm = h.sink.files.get("transkript-2026-12-18-1430.webm")!;
     const boom = new Error("the disk went away");
     webm.append = async () => {
       throw boom;
@@ -99,7 +99,7 @@ describe("RecordingCoordinator: persistence failures reach the caller (R22)", ()
     const h = makeHarness();
     await h.coordinator.start(h.recorder.start);
 
-    const txt = h.sink.files.get("transkript.txt")!;
+    const txt = h.sink.files.get("transkript-2026-12-18-1430.txt")!;
     const original = txt.append.bind(txt);
     const boom = new Error("write failed");
     let failNext = true;

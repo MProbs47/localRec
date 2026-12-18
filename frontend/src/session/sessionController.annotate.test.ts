@@ -50,7 +50,10 @@ describe("annotate() — the speaker pass", () => {
 
     expect(controller.getSnapshot().annotation.status).toBe("done");
     expect(controller.getSnapshot().annotation.aligned).toHaveLength(1);
-    expect(output.opened).toEqual(["transkript-sprecher.txt", "transkript-sprecher.srt"]);
+    expect(output.opened).toEqual([
+      "transkript-2026-12-18-1430-sprecher.txt",
+      "transkript-2026-12-18-1430-sprecher.srt",
+    ]);
   });
 
   // SD-3, verbatim: the speaker half failing is a degradation, never a failure

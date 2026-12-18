@@ -290,7 +290,7 @@ describe("speaker count chips and renaming after Annotation", () => {
 
     await waitFor(() => expect(writeSpeakerTranscriptsMock).toHaveBeenCalledTimes(2));
     expect(screen.getByDisplayValue("Anna")).toBeInTheDocument();
-    const options = writeSpeakerTranscriptsMock.mock.calls[1][2];
+    const options = writeSpeakerTranscriptsMock.mock.calls[1][3];
     expect(options?.speakerName?.(0)).toBe("Anna");
   });
 });
