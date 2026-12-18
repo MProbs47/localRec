@@ -154,6 +154,9 @@ export const es: Record<StringKey, string> = {
   "clear.withRefresh": "Borrar y recargar",
   "clear.withRefreshHint":
     "Elimina las grabaciones guardadas localmente, vuelve a descargar la aplicación del servidor y recarga la página. Los archivos de la carpeta elegida y los modelos descargados permanecen.",
+  "clear.withRefreshHintFallback":
+    "Elimina las grabaciones guardadas localmente y el resultado que solo está en este navegador, vuelve a descargar la aplicación del servidor y recarga la página. Los modelos descargados permanecen.",
+  "clear.confirm": "¿Borrar de verdad?",
 
   "vu.label": "IN",
 

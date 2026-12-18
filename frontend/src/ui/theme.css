@@ -444,6 +444,16 @@ body {
 .panel__mod {
   right: 6px;
 }
+.panel__hint {
+  position: absolute;
+  bottom: -64px;
+  left: 6px;
+  right: 6px;
+  margin: 0;
+  font-size: 0.75rem;
+  text-align: center;
+  color: var(--ink);
+}
 
 /* Stopped: display grows to 88% and the footer moves under it, so the
    engravings would collide with the step list / timer at the bottom — they
@@ -451,6 +461,10 @@ body {
 .device[data-state="stopped"] .panel__engraving {
   bottom: auto;
   top: -26px;
+}
+.device[data-state="stopped"] .panel__hint {
+  bottom: auto;
+  top: -64px;
 }
 
 /* ── Display content: demo loop (ready) / live transcript (recording) ────── */

@@ -144,6 +144,9 @@ export const de: Record<StringKey, string> = {
   "clear.withRefresh": "Löschen & neu laden",
   "clear.withRefreshHint":
     "Löscht die lokal zwischengespeicherten Aufnahmen, holt die App frisch vom Server und lädt neu. Die Dateien im gewählten Ordner und die geladenen Modelle bleiben.",
+  "clear.withRefreshHintFallback":
+    "Löscht die lokal zwischengespeicherten Aufnahmen und das Ergebnis, das nur in diesem Browser liegt, holt die App frisch vom Server und lädt neu. Die geladenen Modelle bleiben.",
+  "clear.confirm": "Wirklich löschen?",
 
   "vu.label": "IN",
 

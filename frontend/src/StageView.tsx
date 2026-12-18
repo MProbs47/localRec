@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { DiagnosticsJournal } from "./diagnostics/journal";
 import { diarizationProblemOf, fatalProblemOf, lineProblemOf } from "./diagnostics/problem";
 import { t } from "./i18n";
@@ -133,17 +134,24 @@ export function StageView(props: StageProps) {
   );
 }
 
-function RestControls({ actions, onOpenInfo }: StageProps) {
+function RestControls({ wiring, actions, onOpenInfo }: StageProps) {
+  // Browser storage holds the only copy of the result: the first click asks, the second deletes.
+  const fallback = wiring.session.output.isFallback;
+  const [confirming, setConfirming] = useState(false);
   return (
     <>
       <button
         type="button"
         className="panel__engraving panel__clear"
-        onClick={actions.handleClearAndRefresh}
-        title={t("clear.withRefreshHint")}
+        onClick={
+          fallback && !confirming ? () => setConfirming(true) : actions.handleClearAndRefresh
+        }
       >
-        {t("clear.withRefresh")}
+        {confirming ? t("clear.confirm") : t("clear.withRefresh")}
       </button>
+      <p className="panel__hint">
+        {t(fallback ? "clear.withRefreshHintFallback" : "clear.withRefreshHint")}
+      </p>
       <button type="button" className="panel__engraving panel__mod" onClick={onOpenInfo}>
         {t("info.buttonLabel")}
       </button>
