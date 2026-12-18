@@ -234,7 +234,10 @@ export const es: Record<StringKey, string> = {
   "problem.DIARIZATION_SKIPPED":
     "La detección de hablantes se omitió para esta sesión — la transcripción en sí no se ve afectada.",
   "problem.MIC_SILENT":
-    "Sin señal del micrófono — solo se está grabando a la otra persona. La grabación continúa. Revisa el dispositivo de entrada (los auriculares Bluetooth suelen cambiar de modo al empezar una llamada) o vuelve a iniciar la grabación.",
+    "Sin señal del micrófono. La grabación continúa. Revisa el dispositivo de entrada (los auriculares Bluetooth suelen cambiar de modo al empezar una llamada) o vuelve a iniciar la grabación.",
+  "problem.MIC_ENDED": "El micrófono ya no entrega audio. La grabación continúa sin micrófono.",
+  "problem.SYSTEM_AUDIO_ENDED":
+    "El audio del sistema ha terminado. La grabación continúa sin audio del sistema.",
   "problem.ANNOTATION_BUSY":
     "La detección de hablantes ya está en curso — no puede ejecutarse una segunda pasada al mismo tiempo.",
   "problem.RECOVERY_SCAN_FAILED": "Error inesperado en segundo plano: {error}",

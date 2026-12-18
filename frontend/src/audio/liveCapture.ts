@@ -57,6 +57,8 @@ export interface LiveCaptureStartOptions {
   onPcm?: (chunk: Float32Array) => void;
   /** Called at most once; the watch stops sampling as soon as it has an answer. Absent: no monitor node is created. */
   onMicSilence?: () => void;
+  /** Once per track the browser ends (sharing stopped, device gone); never after `stop()`. The capture keeps running. */
+  onSourceEnded?: (source: "microphone" | "systemAudio") => void;
 }
 
 function defaultCreateAudioContext(): LiveCaptureAudioContextLike {
@@ -99,6 +101,7 @@ export class LiveCapture {
   #recordStream: MediaStream | null = null;
   #feedIntervalId: number | null = null;
   #rms = 0;
+  #endedListeners: AbortController | null = null;
 
   constructor(deps: LiveCaptureDeps = {}) {
     this.#createAudioContext = deps.createAudioContext ?? defaultCreateAudioContext;
@@ -118,9 +121,16 @@ export class LiveCapture {
   getLevel = (): number => this.#rms;
 
   /** A failure at any point calls `stop()` before rethrowing; `LiveCapture` owns `mic`/`system` from this call on. */
-  async start({ mic, system, onPcm, onMicSilence }: LiveCaptureStartOptions): Promise<void> {
+  async start({
+    mic,
+    system,
+    onPcm,
+    onMicSilence,
+    onSourceEnded,
+  }: LiveCaptureStartOptions): Promise<void> {
     this.#mic = mic;
     this.#system = system ?? null;
+    if (onSourceEnded) this.#reportEndedTracks(onSourceEnded);
 
     try {
       const ctx = this.#createAudioContext();
@@ -167,6 +177,21 @@ export class LiveCapture {
     }
   }
 
+  #reportEndedTracks(onSourceEnded: (source: "microphone" | "systemAudio") => void): void {
+    const controller = new AbortController();
+    this.#endedListeners = controller;
+    const watch = (stream: MediaStream | null, source: "microphone" | "systemAudio") => {
+      for (const track of stream?.getTracks() ?? []) {
+        track.addEventListener("ended", () => onSourceEnded(source), {
+          once: true,
+          signal: controller.signal,
+        });
+      }
+    };
+    watch(this.#mic, "microphone");
+    watch(this.#system, "systemAudio");
+  }
+
   /** Both outcomes (signal seen, grace expired) are terminal, so the watch costs nothing for the rest of a meeting. */
   #startMicWatch(monitor: MicMonitorNodeLike, onMicSilence: () => void): void {
     const startedAt = this.#now();
@@ -197,6 +222,8 @@ export class LiveCapture {
 
   /** Idempotent. The ordering mirrors the pre-U6 `teardownAudioPipeline`. */
   stop(): void {
+    this.#endedListeners?.abort();
+    this.#endedListeners = null;
     if (this.#feedIntervalId !== null) {
       this.#clearInterval(this.#feedIntervalId);
       this.#feedIntervalId = null;

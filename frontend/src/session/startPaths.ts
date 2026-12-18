@@ -50,6 +50,8 @@ export async function startRecord(
       mic,
       onPcm: ports.feedAudio,
       onMicSilence: () => ports.onProblem(problemOf("MIC_SILENT")),
+      onSourceEnded: (source) =>
+        ports.onProblem(problemOf(source === "microphone" ? "MIC_ENDED" : "SYSTEM_AUDIO_ENDED")),
     });
   } catch {
     // `start` tore the mic + graph down itself. No `detail`: may carry filesystem/permission text.
@@ -110,6 +112,8 @@ export async function startMeeting(
       mic,
       system,
       onMicSilence: () => ports.onProblem(problemOf("MIC_SILENT")),
+      onSourceEnded: (source) =>
+        ports.onProblem(problemOf(source === "microphone" ? "MIC_ENDED" : "SYSTEM_AUDIO_ENDED")),
     });
 
     await ports.coordinator.start(recorderStarter(ports)); // no ports.startLive: not transcribed live

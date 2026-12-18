@@ -60,7 +60,7 @@ describe("RunStatus", () => {
     );
     expect(
       screen.getByText(
-        "Kein Signal vom Mikrofon — nur die Gegenseite wird aufgezeichnet. Aufnahme läuft weiter. Prüfe das Eingabegerät (Bluetooth-Headsets schalten beim Call gern um) und starte sonst neu.",
+        "Kein Signal vom Mikrofon. Die Aufnahme läuft weiter. Prüfe das Eingabegerät (Bluetooth-Headsets schalten beim Call gern um) und starte sonst neu.",
       ),
     ).toBeInTheDocument();
 

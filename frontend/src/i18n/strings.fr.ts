@@ -238,7 +238,11 @@ export const fr: Record<StringKey, string> = {
   "problem.DIARIZATION_SKIPPED":
     "La détection des locuteurs a été ignorée pour cette session — la transcription elle-même n'est pas affectée.",
   "problem.MIC_SILENT":
-    "Aucun signal du microphone — seul votre interlocuteur est enregistré. L'enregistrement continue. Vérifiez le périphérique d'entrée (les casques Bluetooth changent souvent de mode au début d'un appel) ou relancez l'enregistrement.",
+    "Aucun signal du microphone. L'enregistrement continue. Vérifiez le périphérique d'entrée (les casques Bluetooth changent souvent de mode au début d'un appel) ou relancez l'enregistrement.",
+  "problem.MIC_ENDED":
+    "Le microphone ne fournit plus d'audio. L'enregistrement continue sans microphone.",
+  "problem.SYSTEM_AUDIO_ENDED":
+    "L'audio système s'est arrêté. L'enregistrement continue sans audio système.",
   "problem.ANNOTATION_BUSY":
     "La détection des locuteurs est déjà en cours — une seconde passe ne peut pas tourner en même temps.",
   "problem.RECOVERY_SCAN_FAILED": "Erreur inattendue en arrière-plan : {error}",

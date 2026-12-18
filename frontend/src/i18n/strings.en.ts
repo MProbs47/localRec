@@ -235,7 +235,10 @@ export const en = {
   "problem.DIARIZATION_SKIPPED":
     "Speaker detection was skipped for this run — the transcript itself is unaffected.",
   "problem.MIC_SILENT":
-    "No signal from the microphone — only the other side is being recorded. Recording continues. Check your input device (Bluetooth headsets like to switch modes when a call starts), or restart the recording.",
+    "No signal from the microphone. Recording continues. Check your input device (Bluetooth headsets like to switch modes when a call starts), or restart the recording.",
+  "problem.MIC_ENDED":
+    "The microphone has stopped delivering audio. The recording continues without it.",
+  "problem.SYSTEM_AUDIO_ENDED": "The system audio has ended. The recording continues without it.",
   "problem.ANNOTATION_BUSY":
     "Speaker detection is already running — a second pass cannot run at the same time.",
   "problem.RECOVERY_SCAN_FAILED": "Unexpected background error: {error}",

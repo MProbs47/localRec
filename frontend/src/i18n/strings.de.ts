@@ -230,7 +230,11 @@ export const de: Record<StringKey, string> = {
   "problem.DIARIZATION_SKIPPED":
     "Die Sprechererkennung wurde für diesen Lauf übersprungen — das Transkript selbst ist davon nicht betroffen.",
   "problem.MIC_SILENT":
-    "Kein Signal vom Mikrofon — nur die Gegenseite wird aufgezeichnet. Aufnahme läuft weiter. Prüfe das Eingabegerät (Bluetooth-Headsets schalten beim Call gern um) und starte sonst neu.",
+    "Kein Signal vom Mikrofon. Die Aufnahme läuft weiter. Prüfe das Eingabegerät (Bluetooth-Headsets schalten beim Call gern um) und starte sonst neu.",
+  "problem.MIC_ENDED":
+    "Das Mikrofon liefert kein Audio mehr. Die Aufnahme läuft ohne Mikrofon weiter.",
+  "problem.SYSTEM_AUDIO_ENDED":
+    "Das Systemaudio wurde beendet. Die Aufnahme läuft ohne Systemaudio weiter.",
   "problem.ANNOTATION_BUSY":
     "Die Sprechererkennung läuft bereits — ein zweiter Durchgang gleichzeitig ist nicht möglich.",
   "problem.RECOVERY_SCAN_FAILED": "Unerwarteter Fehler im Hintergrund: {error}",

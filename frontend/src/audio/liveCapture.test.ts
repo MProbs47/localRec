@@ -1,5 +1,5 @@
 // Reality boundary: `AudioContext`/`AudioWorkletNode`/`MediaStream` don't exist
-// under Vitest's default `node` environment — every fake below implements
+// under Vitest's default `node` environment — every fake in `liveCapture.harness.ts` implements
 // exactly the narrow structural interface `liveCapture.ts` depends on
 // (`LiveCaptureAudioContextLike`, `WorkletNodeLike`), mirroring
 // `mixStreams.test.ts`'s fake-`AudioContextLike` pattern one layer up (this
@@ -7,163 +7,8 @@
 // logic under test here). A real Web-Audio graph stays the plan's documented
 // manual milestone.
 import { describe, expect, it, vi } from "vitest";
-import {
-  LiveCapture,
-  type LiveCaptureAudioContextLike,
-  type LiveCaptureDeps,
-  type MicMonitorNodeLike,
-  RING_BUFFER_CAPACITY_SAMPLES,
-  type WorkletMessage,
-  type WorkletNodeLike,
-} from "./liveCapture";
-import type {
-  AudioNodeLike,
-  MediaStreamAudioDestinationNodeLike,
-  MediaStreamAudioSourceNodeLike,
-} from "./mixStreams";
-
-class FakeTrack {
-  stopped = false;
-  stop(): void {
-    this.stopped = true;
-  }
-}
-
-/** A minimal fake `MediaStream` — one track, stoppable, identifiable in assertions. */
-function fakeStream(id: string): { stream: MediaStream; track: FakeTrack } {
-  const track = new FakeTrack();
-  const stream = { id, getTracks: () => [track] } as unknown as MediaStream;
-  return { stream, track };
-}
-
-class FakeSourceNode implements MediaStreamAudioSourceNodeLike {
-  readonly sourceStream: MediaStream;
-  connectedTo: AudioNodeLike[] = [];
-  disconnected = false;
-  constructor(sourceStream: MediaStream) {
-    this.sourceStream = sourceStream;
-  }
-  connect(node: AudioNodeLike): void {
-    this.connectedTo.push(node);
-  }
-  disconnect(): void {
-    this.disconnected = true;
-  }
-}
-
-class FakeDestinationNode implements MediaStreamAudioDestinationNodeLike {
-  readonly stream: MediaStream;
-  constructor(stream: MediaStream) {
-    this.stream = stream;
-  }
-  connect(): void {
-    // never called on the destination node itself in this graph
-  }
-}
-
-class FakeWorkletNode implements WorkletNodeLike {
-  portClosed = false;
-  disconnected = false;
-  readonly port: WorkletNodeLike["port"];
-
-  constructor() {
-    this.port = {
-      onmessage: null,
-      close: () => {
-        this.portClosed = true;
-      },
-    };
-  }
-  connect(): void {
-    // never called on the worklet node itself in this graph
-  }
-  disconnect(): void {
-    this.disconnected = true;
-  }
-  /** Test helper: simulates the worklet posting a `{pcm, rms}` message. */
-  post(message: WorkletMessage): void {
-    this.port.onmessage?.({ data: message } as MessageEvent<WorkletMessage>);
-  }
-}
-
-/**
- * The mic-only tap (`mixStreams.ts`'s `MicMonitorNode`). `samples` is what
- * the watch will read — a test sets it to silence or to signal and drives
- * the interval by hand.
- */
-class FakeMicMonitor implements MicMonitorNodeLike {
-  readonly fftSize = 4;
-  samples = new Float32Array(4); // all zeros = a dead microphone
-  disconnected = false;
-  getFloatTimeDomainData(array: Float32Array): void {
-    array.set(this.samples.subarray(0, array.length));
-  }
-  connect(): void {
-    // nothing is routed onward from a monitor — it is a pure tap
-  }
-  disconnect(): void {
-    this.disconnected = true;
-  }
-}
-
-class FakeAudioContext implements LiveCaptureAudioContextLike {
-  createdSources: FakeSourceNode[] = [];
-  destinationStream = { id: "dest-stream" } as unknown as MediaStream;
-  lastDest: FakeDestinationNode | null = null;
-  lastAnalyser: FakeMicMonitor | null = null;
-  closed = false;
-  addModule = vi.fn(async (_moduleUrl: string) => {});
-  audioWorklet = { addModule: (url: string) => this.addModule(url) };
-
-  createAnalyser(): MicMonitorNodeLike {
-    this.lastAnalyser = new FakeMicMonitor();
-    return this.lastAnalyser;
-  }
-
-  createMediaStreamSource(stream: MediaStream): MediaStreamAudioSourceNodeLike {
-    const node = new FakeSourceNode(stream);
-    this.createdSources.push(node);
-    return node;
-  }
-  createMediaStreamDestination(): MediaStreamAudioDestinationNodeLike {
-    this.lastDest = new FakeDestinationNode(this.destinationStream);
-    return this.lastDest;
-  }
-  async close(): Promise<void> {
-    this.closed = true;
-  }
-}
-
-/** Builds an injectable `LiveCaptureDeps` over fresh fakes, plus handles to drive/inspect them. */
-function makeHarness(overrides: Partial<LiveCaptureDeps> = {}) {
-  const ctx = new FakeAudioContext();
-  const worklet = new FakeWorkletNode();
-  const intervalHandlers: Array<() => void> = [];
-  const clearedIds: number[] = [];
-
-  const deps: LiveCaptureDeps = {
-    createAudioContext: () => ctx,
-    loadWorkletModule: (c) => c.audioWorklet.addModule("worklet-processor.js"),
-    createWorkletNode: () => worklet,
-    setIntervalImpl: (handler) => {
-      intervalHandlers.push(handler);
-      return intervalHandlers.length; // 1-based fake id
-    },
-    clearIntervalImpl: (id) => {
-      clearedIds.push(id);
-    },
-    ...overrides,
-  };
-
-  return { ctx, worklet, intervalHandlers, clearedIds, deps, capture: new LiveCapture(deps) };
-}
-
-/** A harness with a hand-driven clock, so the 8s grace window costs no real time. */
-function micWatchHarness() {
-  let clock = 0;
-  const harness = makeHarness({ now: () => clock });
-  return { ...harness, advance: (ms: number) => (clock += ms) };
-}
+import { type LiveCaptureDeps, RING_BUFFER_CAPACITY_SAMPLES } from "./liveCapture";
+import { fakeStream, makeHarness, micWatchHarness } from "./liveCapture.harness";
 
 describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () => {
   it("feeds onPcm at the feed cadence with the ring buffer contents, draining it", async () => {
@@ -354,5 +199,44 @@ describe("LiveCapture (U6: the live audio-capture graph behind one seam)", () =>
 
   it("ring buffer capacity matches the exported RING_BUFFER_CAPACITY_SAMPLES constant (5s @ 16kHz)", () => {
     expect(RING_BUFFER_CAPACITY_SAMPLES).toBe(16_000 * 5);
+  });
+});
+
+// A track the browser ends mid-recording (sharing stopped, headset switched, permission revoked) used
+// to leave the Recording running on in silence. It is reported, and the capture keeps what it has.
+describe("LiveCapture: an audio source that ends during the recording (onSourceEnded)", () => {
+  it.each([
+    ["mic", "microphone"],
+    ["system", "systemAudio"],
+  ] as const)(
+    "the %s track ending is reported once as %s, and the capture runs on",
+    async (ended, source) => {
+      const { ctx, capture } = makeHarness();
+      const tracks = { mic: fakeStream("mic"), system: fakeStream("system") };
+      const other = ended === "mic" ? tracks.system : tracks.mic;
+      const onSourceEnded = vi.fn();
+
+      await capture.start({ mic: tracks.mic.stream, system: tracks.system.stream, onSourceEnded });
+      tracks[ended].track.end();
+
+      expect(onSourceEnded.mock.calls).toEqual([[source]]);
+      expect(ctx.closed).toBe(false);
+      expect(other.track.stopped).toBe(false);
+      expect(capture.recordStream).toBe(ctx.destinationStream);
+    },
+  );
+
+  it("a regular stop() reports nothing, not even for an `ended` that arrives after it", async () => {
+    const { capture } = makeHarness();
+    const mic = fakeStream("mic");
+    const system = fakeStream("system");
+    const onSourceEnded = vi.fn();
+
+    await capture.start({ mic: mic.stream, system: system.stream, onSourceEnded });
+    capture.stop();
+    mic.track.end();
+    system.track.end();
+
+    expect(onSourceEnded).not.toHaveBeenCalled();
   });
 });

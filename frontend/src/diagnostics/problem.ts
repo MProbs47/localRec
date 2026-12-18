@@ -16,6 +16,8 @@ type NonAudioProblemCode =
   | "RANGE_EMPTY"
   | "DIARIZATION_SKIPPED"
   | "MIC_SILENT"
+  | "MIC_ENDED"
+  | "SYSTEM_AUDIO_ENDED"
   | "ANNOTATION_BUSY"
   | "RECOVERY_SCAN_FAILED"
   | "RECOVERY_FAILED"
@@ -51,6 +53,8 @@ const PROBLEM_SEVERITY: Record<ProblemCode, ProblemSeverity> = {
   RECORDING_UNREADABLE: "degraded",
   TRANSCRIPT_WRITE_FAILED: "degraded",
   AUDIO_WRITE_FAILED: "degraded",
+  MIC_ENDED: "degraded",
+  SYSTEM_AUDIO_ENDED: "degraded",
   RANGE_FAILED: "degraded",
   DIARIZATION_SKIPPED: "degraded",
   RANGE_EMPTY: "notice",

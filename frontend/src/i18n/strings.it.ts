@@ -234,7 +234,11 @@ export const it: Record<StringKey, string> = {
   "problem.DIARIZATION_SKIPPED":
     "Il riconoscimento dei parlanti è stato saltato per questa elaborazione — la trascrizione in sé non ne risente.",
   "problem.MIC_SILENT":
-    "Nessun segnale dal microfono — viene registrata solo la controparte. La registrazione prosegue. Controlla il dispositivo di ingresso (le cuffie Bluetooth cambiano spesso modalità all'inizio di una chiamata) oppure riavvia la registrazione.",
+    "Nessun segnale dal microfono. La registrazione prosegue. Controlla il dispositivo di ingresso (le cuffie Bluetooth cambiano spesso modalità all'inizio di una chiamata) oppure riavvia la registrazione.",
+  "problem.MIC_ENDED":
+    "Il microfono non fornisce più audio. La registrazione prosegue senza microfono.",
+  "problem.SYSTEM_AUDIO_ENDED":
+    "L'audio di sistema è terminato. La registrazione prosegue senza audio di sistema.",
   "problem.ANNOTATION_BUSY":
     "Il riconoscimento dei parlanti è già in corso — una seconda passata non può essere eseguita contemporaneamente.",
   "problem.RECOVERY_SCAN_FAILED": "Errore imprevisto in background: {error}",

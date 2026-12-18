@@ -17,6 +17,7 @@ import {
   reachMeetingReady,
   reachReady,
   renderApp,
+  runStatusCode,
   setUpAppHarness,
   startRecording,
   stopRecording,
@@ -250,36 +251,68 @@ describe("RANGE_EMPTY / RANGE_FAILED", () => {
   });
 });
 
+function runStatusMessage(): string {
+  return document.querySelector(".run-status__message")?.textContent ?? "";
+}
+
+/** The `onMicSilence` / `onSourceEnded` the controller handed to the latest `LiveCapture.start`. */
+function lastCaptureStartOptions(): Record<string, (...args: unknown[]) => void> {
+  const calls = latestLiveCapture().start.mock.calls;
+  return calls[calls.length - 1][0];
+}
+
+async function reachMeetingRecording() {
+  await reachMeetingReady();
+  fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
+  await waitFor(() => expect(deviceState()).toBe("recording"));
+}
+
+// Ticket: in Local Recording there is no other side, so the copy must not claim one is being recorded.
 describe("MIC_SILENT", () => {
-  it("the record path reports MIC_SILENT on the status line, with its code", async () => {
+  it("the record path reports MIC_SILENT on the status line without mentioning another side", async () => {
     await reachReady();
     await startRecording();
 
-    const onMicSilence = latestLiveCapture().start.mock.calls[0][0].onMicSilence as () => void;
-    act(() => onMicSilence());
+    act(() => lastCaptureStartOptions().onMicSilence());
 
-    await expectRunStatus(
-      "Kein Signal vom Mikrofon — nur die Gegenseite wird aufgezeichnet. Aufnahme läuft weiter. Prüfe das Eingabegerät (Bluetooth-Headsets schalten beim Call gern um) und starte sonst neu.",
-      "MIC_SILENT",
-    );
+    await waitFor(() => expect(runStatusCode()).toBe("MIC_SILENT"));
+    expect(runStatusMessage()).toContain("Kein Signal vom Mikrofon");
+    expect(runStatusMessage()).not.toContain("Gegenseite");
     // Notice severity — no copy-report affordance.
     expect(screen.queryByRole("button", { name: "Copy error details" })).toBeNull();
   });
 
-  it("the meeting path reports the IDENTICAL status-line copy", async () => {
-    await reachMeetingReady();
-    fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
-    await waitFor(() => expect(deviceState()).toBe("recording"));
+  it("the meeting path reports MIC_SILENT on the status line too", async () => {
+    await reachMeetingRecording();
 
-    const call =
-      latestLiveCapture().start.mock.calls[latestLiveCapture().start.mock.calls.length - 1];
-    const onMicSilence = call[0].onMicSilence as () => void;
-    act(() => onMicSilence());
+    act(() => lastCaptureStartOptions().onMicSilence());
 
-    await expectRunStatus(
-      "Kein Signal vom Mikrofon — nur die Gegenseite wird aufgezeichnet. Aufnahme läuft weiter. Prüfe das Eingabegerät (Bluetooth-Headsets schalten beim Call gern um) und starte sonst neu.",
-      "MIC_SILENT",
-    );
+    await waitFor(() => expect(runStatusCode()).toBe("MIC_SILENT"));
+    expect(runStatusMessage()).toContain("Kein Signal vom Mikrofon");
+  });
+});
+
+// A track the browser ends mid-recording is reported at once, naming the source; the Recording runs on.
+describe("MIC_ENDED / SYSTEM_AUDIO_ENDED", () => {
+  it("the microphone ending in Local Recording shows MIC_ENDED, and the recording keeps running", async () => {
+    await reachReady();
+    await startRecording();
+
+    act(() => lastCaptureStartOptions().onSourceEnded("microphone"));
+
+    await waitFor(() => expect(runStatusCode()).toBe("MIC_ENDED"));
+    expect(runStatusMessage()).toContain("Mikrofon");
+    expect(deviceState()).toBe("recording");
+  });
+
+  it("the system audio ending in an Online Meeting shows SYSTEM_AUDIO_ENDED, and the recording keeps running", async () => {
+    await reachMeetingRecording();
+
+    act(() => lastCaptureStartOptions().onSourceEnded("systemAudio"));
+
+    await waitFor(() => expect(runStatusCode()).toBe("SYSTEM_AUDIO_ENDED"));
+    expect(runStatusMessage()).toContain("Systemaudio");
+    expect(deviceState()).toBe("recording");
   });
 });
 
