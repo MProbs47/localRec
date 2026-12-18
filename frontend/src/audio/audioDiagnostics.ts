@@ -90,6 +90,13 @@ export function describeThrown(error: unknown): string {
   return String(error);
 }
 
+/** `h:mm:ss`, as a player shows it. */
+export function formatDuration(seconds: number): string {
+  const total = Math.round(seconds);
+  const minutes = Math.floor((total % 3600) / 60);
+  return `${Math.floor(total / 3600)}:${String(minutes).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
 function formatBytes(size: number): string {
   if (size >= 1024 ** 3) return `${(size / 1024 ** 3).toFixed(2)} GB`;
   return size >= 1024 * 1024 ? `${(size / (1024 * 1024)).toFixed(1)} MB` : `${size} bytes`;
@@ -110,7 +117,7 @@ export interface DiagnosticsInput {
 }
 
 /** The audio block, reused as the `AUDIO_*` appendix of `diagnostics/report.ts`. Pure. */
-export function formatAudioFacts(input: DiagnosticsInput): string[] {
+function formatAudioFacts(input: DiagnosticsInput): string[] {
   return [
     ...fileLines(input),
     ...(input.container ? containerLines(input.container) : []),

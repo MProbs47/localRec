@@ -81,15 +81,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
       ? `${details}\ncomponent stack:${withoutPaths(componentStack)}`
       : details;
     const problem = problemOf("APP_CRASHED", { detail });
-    const report = formatProblemReport(
-      problem,
-      {
-        build: buildStamp,
-        userAgent: typeof navigator === "object" ? navigator.userAgent : "unknown",
-      },
-      undefined,
-      this.props.journal?.entries(),
-    );
+    const report = formatProblemReport(problem, this.props.journal?.entries());
     void navigator.clipboard
       ?.writeText(report)
       .then(() => this.setState({ copied: true }))

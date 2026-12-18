@@ -4,7 +4,6 @@
  * are written out by hand.
  */
 import { describe, expect, it } from "vitest";
-import type { DiagnosticsInput } from "../audio/audioDiagnostics";
 import { createDiagnosticsJournal } from "./journal";
 import type { Problem } from "./problem";
 import { formatProblemReport } from "./report";
@@ -26,7 +25,7 @@ describe("formatProblemReport: diagnostics journal section", () => {
       { code: "PCM_CHUNK_REJECTED", detail: "", offsetMs: 1500 },
     ] as const;
 
-    expect(formatProblemReport(problem, env, undefined, entries)).toBe(
+    expect(formatProblemReport(problem, entries, env)).toBe(
       [
         ...head,
         "--- diagnostics journal ---",
@@ -37,24 +36,10 @@ describe("formatProblemReport: diagnostics journal section", () => {
   });
 
   it("is byte-identical to today's report when there are no entries", () => {
-    expect(formatProblemReport(problem, env, undefined, [])).toBe(head.join("\n"));
-    expect(formatProblemReport(problem, env, undefined, [])).toBe(
-      formatProblemReport(problem, env),
+    expect(formatProblemReport(problem, [], env)).toBe(head.join("\n"));
+    expect(formatProblemReport(problem, [], env)).toBe(
+      formatProblemReport(problem, undefined, env),
     );
-  });
-
-  it("puts the section after the audio appendix", () => {
-    const audio: DiagnosticsInput = { code: "AUDIO_EMPTY_FILE", cause: new Error("empty") };
-    const audioProblem: Problem = { code: "AUDIO_EMPTY_FILE", severity: "degraded" };
-    const entries = [{ code: "MODEL_PREFETCH_FAILED", detail: "offline", offsetMs: 3 }] as const;
-
-    const lines = formatProblemReport(audioProblem, env, audio, entries).split("\n");
-
-    expect(lines.indexOf("--- audio ---")).toBeGreaterThan(-1);
-    expect(lines.indexOf("--- diagnostics journal ---")).toBeGreaterThan(
-      lines.indexOf("--- audio ---"),
-    );
-    expect(lines.at(-1)).toBe("+3ms MODEL_PREFETCH_FAILED offline");
   });
 });
 
@@ -62,7 +47,7 @@ describe("formatProblemReport: privacy of the journal section", () => {
   function lastLine(detail: string): string {
     const journal = createDiagnosticsJournal({ now: () => 0 });
     journal.append("MODEL_CACHE_STORE_REFUSED", detail);
-    return formatProblemReport(problem, env, undefined, journal.entries()).split("\n").at(-1) ?? "";
+    return formatProblemReport(problem, journal.entries(), env).split("\n").at(-1) ?? "";
   }
 
   it("keeps a shortened source location and cuts the line where a URL shows", () => {

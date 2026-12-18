@@ -1,4 +1,3 @@
-import { buildStamp } from "../diagnostics/build";
 import type { DiagnosticsJournal } from "../diagnostics/journal";
 import type { Problem } from "../diagnostics/problem";
 import { formatProblemReport } from "../diagnostics/report";
@@ -124,16 +123,7 @@ export function ErrorScreen({
       {/* Every error carries its raw, machine-readable code. */}
       <p className="first-run__error-code">{problem.code}</p>
       <p className="first-run__error-detail">{message}</p>
-      <CopyReportButton
-        report={() =>
-          formatProblemReport(
-            problem,
-            { build: buildStamp, userAgent: navigator.userAgent },
-            undefined,
-            journal?.entries(),
-          )
-        }
-      />
+      <CopyReportButton report={() => formatProblemReport(problem, journal?.entries())} />
       {/* Retry while the model load is failed, otherwise back to ready. */}
       <button
         type="button"

@@ -1,12 +1,8 @@
 /**
- * One dismissible status line for problems DURING a run (R22: a run that keeps
- * going while no longer saving must be impossible). Fatal failures keep their
- * full-screen path. One line, one state: a second problem replaces the first
- * and un-dismisses the line. The copy comes from `t('problem.' + code)`, never
- * passed in pre-localized; precedence is decided upstream (`insertProblem`).
+ * One dismissible status line for problems DURING a run (R22); fatal failures
+ * keep their full-screen path. A second problem replaces the first and un-dismisses it.
  */
 
-import { buildStamp } from "../diagnostics/build";
 import type { DiagnosticsJournal } from "../diagnostics/journal";
 import type { Problem } from "../diagnostics/problem";
 import { formatProblemReport } from "../diagnostics/report";
@@ -35,16 +31,7 @@ export function RunStatus({
           textContent pin on that span stays untouched. */}
       <span className="run-status__code">{problem.code}</span>
       {problem.severity === "degraded" && (
-        <CopyReportButton
-          report={() =>
-            formatProblemReport(
-              problem,
-              { build: buildStamp, userAgent: navigator.userAgent },
-              undefined,
-              journal?.entries(),
-            )
-          }
-        />
+        <CopyReportButton report={() => formatProblemReport(problem, journal?.entries())} />
       )}
       <button
         type="button"
