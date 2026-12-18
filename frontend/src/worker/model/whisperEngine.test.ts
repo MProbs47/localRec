@@ -281,7 +281,7 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
 });
 
 describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeline)", () => {
-  describe("language option (owner decision: dropdown + Auto)", () => {
+  describe("language option", () => {
     const emptyOutput = async () => ({ text: "", chunks: [] });
 
     it("passes the given language through", async () => {

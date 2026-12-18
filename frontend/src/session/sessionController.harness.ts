@@ -6,6 +6,7 @@ import type { Diarizer } from "../engine/engine";
 import type { FileSink } from "../output/fileSink";
 import { SessionStore } from "../storage/sessionStore";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { TranscriptionLanguage } from "../worker/model/transcriptionLanguage";
 import type { TranscriptMessage } from "../worker/model/transcriptionWorkerApi";
 import type {
   FinalSegment,
@@ -66,16 +67,18 @@ export class FakeEngine implements EngineLike {
   readonly #listeners = new Set<(message: TranscriptMessage) => void>();
   disposeCalls = 0;
   readonly feedAudioCalls: Float32Array[] = [];
-  readonly startLiveCalls: Array<string | undefined> = [];
+  readonly startLiveCalls: Array<TranscriptionLanguage> = [];
   stopLiveCalls = 0;
-  readonly transcribeFileCalls: Array<{ pcm: Float32Array; language: string | undefined }> = [];
+  readonly transcribeFileCalls: Array<{ pcm: Float32Array; language: TranscriptionLanguage }> = [];
 
   /** Test hook: fired synchronously from `startLive`, before the call is recorded — lets a test push into a shared order array without touching production code. */
   onStartLive: () => void = () => {};
   /** Test hook: the overridable async body of `stopLive` — a `Deferred` here is what holds the stop-ordering/race windows open. */
   stopLiveImpl: () => Promise<void> = async () => {};
-  transcribeFileImpl: (pcm: Float32Array, language?: string) => Promise<TranscriptSegment[]> =
-    async () => [];
+  transcribeFileImpl: (
+    pcm: Float32Array,
+    language: TranscriptionLanguage,
+  ) => Promise<TranscriptSegment[]> = async () => [];
   /** One handle for the whole fake Engine, like the real one's construct-once-reuse. */
   readonly diarizerHandle = fakeDiarizer();
   diarizerCalls = 0;
@@ -105,7 +108,7 @@ export class FakeEngine implements EngineLike {
     this.feedAudioCalls.push(pcm);
   };
 
-  startLive(language?: string): void {
+  startLive(language: TranscriptionLanguage): void {
     this.onStartLive();
     this.startLiveCalls.push(language);
   }
@@ -115,7 +118,10 @@ export class FakeEngine implements EngineLike {
     return this.stopLiveImpl();
   }
 
-  async transcribeFile(pcm: Float32Array, language?: string): Promise<TranscriptSegment[]> {
+  async transcribeFile(
+    pcm: Float32Array,
+    language: TranscriptionLanguage,
+  ): Promise<TranscriptSegment[]> {
     this.transcribeFileCalls.push({ pcm, language });
     return this.transcribeFileImpl(pcm, language);
   }

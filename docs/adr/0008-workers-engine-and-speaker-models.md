@@ -79,8 +79,8 @@ Diagnostics Journal ADR-0002.
   the multi-GB fp32 weights, which blow the ArrayBuffer allocation. A q8 decoder on WebGPU produces
   garbage (transformers.js #1317, KTD-W4(a)); `chunk_length_s` stays <= 29 because 30 breaks long-form
   chunking (#1358, KTD-W4(b)).
-- **Language.** transformers.js has no language detection; `'auto'` maps to `null`, which falls back to
-  `<|en|>` and effectively translates, hence the app defaults to `'de'`. Progress of a transcription is
+- **Language.** transformers.js has no language detection (a missing language falls back to
+  `<|en|>` and effectively translates), so a fixed language is always passed; the UI starts on `'de'`. Progress of a transcription is
   best-effort 0-then-1, since the long-form path has no per-chunk hook in 4.2.0.
 - **Fbank (SD-1).** Computed outside the ONNX graph, following the two reference implementations for this
   export. `waveformScale` (32768) is load-bearing: the log-mel floor is absolute, and unscaled audio

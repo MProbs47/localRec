@@ -7,6 +7,7 @@ import type { FileSink } from "../output/fileSink";
 import type { WakeLockController } from "../runtime/wakeLock";
 import type { SessionStore } from "../storage/sessionStore";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { TranscriptionLanguage } from "../worker/model/transcriptionLanguage";
 import type { TranscriptMessage } from "../worker/model/transcriptionWorkerApi";
 import type { PostHocRunDeps, PostHocRunResult } from "./postHocRun";
 import type {
@@ -20,9 +21,9 @@ export interface EngineLike {
   onSegment(cb: (message: TranscriptMessage) => void): () => void;
   /** A bound field on the real `Engine`, so it can be handed straight to `LiveCapture`'s `onPcm`. */
   feedAudio: (pcm: Float32Array) => void;
-  startLive(language?: string): void;
+  startLive(language: TranscriptionLanguage): void;
   stopLive(): Promise<void>;
-  transcribeFile(pcm: Float32Array, language?: string): Promise<TranscriptSegment[]>;
+  transcribeFile(pcm: Float32Array, language: TranscriptionLanguage): Promise<TranscriptSegment[]>;
   diarizer(): Diarizer;
 }
 

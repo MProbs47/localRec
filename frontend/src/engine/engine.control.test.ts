@@ -5,7 +5,7 @@ import { buildEngine, fakeDiarizationApi, fakeTranscriptionApi } from "./engine.
 describe("Engine live control + stop-ordering invariant", () => {
   it("startLive forwards to the transcription api", () => {
     const { engine, transcriptionApi } = buildEngine();
-    engine.startLive();
+    engine.startLive("de");
     expect(transcriptionApi.start).toHaveBeenCalledTimes(1);
   });
 
@@ -65,7 +65,7 @@ describe("Engine live control + stop-ordering invariant", () => {
     const { engine } = buildEngine({ transcriptionApi });
 
     const pcm = new Float32Array([1, 2]);
-    const result = await engine.transcribeFile(pcm);
+    const result = await engine.transcribeFile(pcm, "de");
 
     expect(result).toBe(segments);
     expect(transcriptionApi.transcribeFile).toHaveBeenCalledTimes(1);
@@ -83,7 +83,7 @@ describe("Engine live control + stop-ordering invariant", () => {
     transcriptionApi.start.mockRejectedValueOnce(new Error("worker gone"));
     const { engine } = buildEngine({ transcriptionApi });
 
-    engine.startLive();
+    engine.startLive("de");
     await Promise.resolve();
     await Promise.resolve(); // let the rejection's .catch() run
 
@@ -102,7 +102,7 @@ describe("Engine live control + stop-ordering invariant", () => {
     const journal = createDiagnosticsJournal({ now: () => 0 });
     const { engine } = buildEngine({ transcriptionApi, journal });
 
-    engine.startLive();
+    engine.startLive("de");
     engine.feedAudio(new Float32Array([1]));
     engine.feedAudio(new Float32Array([2]));
     engine.feedAudio(new Float32Array([3]));

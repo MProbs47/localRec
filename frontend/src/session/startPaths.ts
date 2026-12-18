@@ -14,7 +14,7 @@ export interface StartPathPorts {
   captureSystemAudio(): Promise<MediaStream>;
   startRecorder?: SessionControllerDeps["startRecorder"];
   feedAudio: (pcm: Float32Array) => void;
-  startLive(language?: string): void;
+  startLive(language: TranscriptionLanguage): void;
   onProblem: (problem: Problem) => void;
   adoptCoordinatorOutput(): void;
   publishRecording(): void;
@@ -36,7 +36,7 @@ function recorderStarter(ports: StartPathPorts): RecorderStarter {
 /** Ordered so a cancelled folder picker aborts cleanly: `ports.startLive` is the last step before the recording phase is published. */
 export async function startRecord(
   ports: StartPathPorts,
-  language: TranscriptionLanguage | undefined,
+  language: TranscriptionLanguage,
 ): Promise<"started" | "mic-denied" | "start-failed"> {
   const liveCapture = ports.capture;
   let mic: MediaStream;

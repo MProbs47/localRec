@@ -217,7 +217,7 @@ export class Engine {
   }
 
   /** A failed `start()` publishes `failed`, so the engine never looks alive while hearing nothing. */
-  startLive(language?: TranscriptionLanguage): void {
+  startLive(language: TranscriptionLanguage): void {
     this.#feedAudioErrorJournaled = false;
     this.#transcriptionApi.start(language).catch((error: unknown) => {
       this.#publish({
@@ -243,10 +243,7 @@ export class Engine {
     await this.#transcriptionApi.stop();
   }
 
-  transcribeFile(
-    pcm: Float32Array,
-    language?: TranscriptionLanguage,
-  ): Promise<TranscriptSegment[]> {
+  transcribeFile(pcm: Float32Array, language: TranscriptionLanguage): Promise<TranscriptSegment[]> {
     return this.#transcriptionApi.transcribeFile(Comlink.transfer(pcm, [pcm.buffer]), language);
   }
 

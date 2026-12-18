@@ -203,7 +203,7 @@ describe("Engine: rejections that are not Error instances", () => {
     transcriptionApi.start.mockRejectedValueOnce("plain failure");
     const { engine } = buildEngine({ transcriptionApi });
 
-    engine.startLive();
+    engine.startLive("de");
     await Promise.resolve();
     await Promise.resolve();
 

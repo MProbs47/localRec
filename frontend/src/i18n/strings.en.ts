@@ -71,7 +71,7 @@ export const en = {
 
   // The RECORDING's language, distinct from `localeSwitch.label`.
   "language.label": "Recording language",
-  // Only the auto-detect choice is translated; the language names stay BYTE-IDENTICAL in every table.
+  // The language names stay BYTE-IDENTICAL in every table.
   "language.de": "Deutsch",
   "language.en": "English",
   "language.it": "Italiano",

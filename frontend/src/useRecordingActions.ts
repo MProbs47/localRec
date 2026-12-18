@@ -6,7 +6,7 @@ import { clearAppShellCache } from "./storage/appShellCache";
 import type { SessionStore } from "./storage/sessionStore";
 import type { Mode } from "./ui/ModeToggle";
 import type { SessionWiring } from "./useSessionWiring";
-import type { TranscriptionLanguage } from "./worker/model/transcriptionLanguage";
+import { DEFAULT_LANGUAGE, type TranscriptionLanguage } from "./worker/model/transcriptionLanguage";
 
 // Best-effort wipe; `clearAppShellCache` runs outside the try because it
 // must not be skipped. Models and exported files are kept on purpose.
@@ -153,7 +153,7 @@ export function useRecordingActions(wiring: SessionWiring) {
   const [meetingHint, setMeetingHint] = useState<string | null>(null);
   const [micDenied, setMicDenied] = useState(false);
   const [setupHint, setSetupHint] = useState(false);
-  const [language, setLanguage] = useState<TranscriptionLanguage>("de");
+  const [language, setLanguage] = useState<TranscriptionLanguage>(DEFAULT_LANGUAGE);
 
   const importActions = useImportActions(wiring, language, setSetupHint, setMicDenied);
   const handleClearAndRefresh = useClearAndRefresh(wiring.sessionStore);

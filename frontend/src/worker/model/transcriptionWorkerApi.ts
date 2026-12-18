@@ -13,8 +13,8 @@ export type TranscriptMessage = { type: "final"; text: string; startMs: number; 
 export interface WorkerApi {
   /** Loads the model and runs warm-up. Rejects if either step fails. */
   initialize(onProgress: LoadProgressCallback): Promise<void>;
-  /** Begins a new live pseudo-live block session (`LiveBlockDriver`). No-op if one is already running. Omitted `language` → `DEFAULT_LANGUAGE`. */
-  start(language?: TranscriptionLanguage): void;
+  /** Begins a new live pseudo-live block session (`LiveBlockDriver`). No-op if one is already running. */
+  start(language: TranscriptionLanguage): void;
   /**
    * Pushes one windowed chunk of 16 kHz mono PCM audio (from the main
    * thread's ring-buffer read loop, see `App.tsx`) into the active live
@@ -36,5 +36,5 @@ export interface WorkerApi {
    * main thread, where `importPipeline.ts` routes each one to the
    * `RecordingCoordinator`/on-screen store (KTD16, shared output pipeline).
    */
-  transcribeFile(pcm: Float32Array, language?: TranscriptionLanguage): Promise<TranscriptSegment[]>;
+  transcribeFile(pcm: Float32Array, language: TranscriptionLanguage): Promise<TranscriptSegment[]>;
 }

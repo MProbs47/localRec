@@ -15,7 +15,10 @@ import { captureSystemAudio } from "../audio/systemAudio";
 import { type Problem, problemOf } from "../diagnostics/problem";
 import type { FallbackSink, FileSink, FileSystemAccessSink } from "../output/fileSink";
 import { createFileSink } from "../output/fileSink";
-import type { TranscriptionLanguage } from "../worker/model/transcriptionLanguage";
+import {
+  DEFAULT_LANGUAGE,
+  type TranscriptionLanguage,
+} from "../worker/model/transcriptionLanguage";
 import type { ImportPhase } from "./importPipeline";
 import { type PostHocRunDeps, type PostHocRunResult, postHocRun } from "./postHocRun";
 import { type FinalSegment, RecordingCoordinator } from "./recordingCoordinator";
@@ -109,7 +112,7 @@ export class SessionController {
   /** Reused so a recording start doesn't re-prompt the picker. */
   #outputSink: FileSink | null = null;
   #mode: "record" | "meeting" = "record";
-  #language: TranscriptionLanguage | undefined;
+  #language: TranscriptionLanguage = DEFAULT_LANGUAGE;
   /** Every entry point mints a new one in `#beginSession()`, invalidating every earlier one. */
   #runToken: RunToken = "run-0";
   #runSequence = 0;
