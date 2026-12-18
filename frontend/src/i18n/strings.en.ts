@@ -239,6 +239,7 @@ export const en = {
   "problem.ANNOTATION_BUSY":
     "Speaker detection is already running — a second pass cannot run at the same time.",
   "problem.RECOVERY_SCAN_FAILED": "Unexpected background error: {error}",
+  "problem.RECOVERY_FAILED": "Interrupted recording could not be processed: {error}",
   "problem.UNEXPECTED_REJECTION": "Unexpected background error: {error}", // deliberate duplicate of problem.RECOVERY_SCAN_FAILED, no invented differentiation
   "problem.UNEXPECTED_ERROR": "Unexpected error: {error}",
   "problem.RECORD_START_FAILED":

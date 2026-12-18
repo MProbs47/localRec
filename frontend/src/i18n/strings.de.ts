@@ -234,6 +234,7 @@ export const de: Record<StringKey, string> = {
   "problem.ANNOTATION_BUSY":
     "Die Sprechererkennung läuft bereits — ein zweiter Durchgang gleichzeitig ist nicht möglich.",
   "problem.RECOVERY_SCAN_FAILED": "Unerwarteter Fehler im Hintergrund: {error}",
+  "problem.RECOVERY_FAILED": "Unterbrochene Aufnahme konnte nicht verarbeitet werden: {error}",
   "problem.UNEXPECTED_REJECTION": "Unerwarteter Fehler im Hintergrund: {error}",
   "problem.UNEXPECTED_ERROR": "Unerwarteter Fehler: {error}",
   "problem.RECORD_START_FAILED":

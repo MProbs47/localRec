@@ -51,7 +51,8 @@ export function useRecoveryOffer(
     async (action: "recover" | "discard") => {
       const candidate = recoveryCandidate;
       setRecoveryCandidate(null);
-      if (store && candidate) {
+      if (!store || !candidate) return;
+      try {
         if (action === "recover") {
           const outcome = await recoverSession(store, candidate.id, Date.now());
           if (outcome) {
@@ -62,9 +63,16 @@ export function useRecoveryOffer(
         } else {
           await store.closeSession(candidate.id, Date.now());
         }
+      } catch (error: unknown) {
+        setRecoveryCandidate(candidate);
+        reportProblem(
+          problemOf("RECOVERY_FAILED", {
+            context: { error: error instanceof Error ? error.message : String(error) },
+          }),
+        );
       }
     },
-    [recoveryCandidate, store, controller],
+    [recoveryCandidate, store, controller, reportProblem],
   );
 
   return { recoveryCandidate, resolveRecovery };

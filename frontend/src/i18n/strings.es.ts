@@ -238,6 +238,7 @@ export const es: Record<StringKey, string> = {
   "problem.ANNOTATION_BUSY":
     "La detección de hablantes ya está en curso — no puede ejecutarse una segunda pasada al mismo tiempo.",
   "problem.RECOVERY_SCAN_FAILED": "Error inesperado en segundo plano: {error}",
+  "problem.RECOVERY_FAILED": "No se pudo procesar la grabación interrumpida: {error}",
   "problem.UNEXPECTED_REJECTION": "Error inesperado en segundo plano: {error}",
   "problem.UNEXPECTED_ERROR": "Error inesperado: {error}",
   "problem.RECORD_START_FAILED":

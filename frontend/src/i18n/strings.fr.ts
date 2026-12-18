@@ -242,6 +242,7 @@ export const fr: Record<StringKey, string> = {
   "problem.ANNOTATION_BUSY":
     "La détection des locuteurs est déjà en cours — une seconde passe ne peut pas tourner en même temps.",
   "problem.RECOVERY_SCAN_FAILED": "Erreur inattendue en arrière-plan : {error}",
+  "problem.RECOVERY_FAILED": "L'enregistrement interrompu n'a pas pu être traité : {error}",
   "problem.UNEXPECTED_REJECTION": "Erreur inattendue en arrière-plan : {error}",
   "problem.UNEXPECTED_ERROR": "Erreur inattendue : {error}",
   "problem.RECORD_START_FAILED":

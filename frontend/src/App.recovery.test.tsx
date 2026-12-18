@@ -4,15 +4,17 @@
  * scan's `.then()` check of `phase !== 'idle'`. */
 
 import "@testing-library/jest-dom/vitest";
-import { waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { SessionStore } from "./App.recovery.fakes.harness";
 import {
   candidate,
   deferred,
   deviceState,
   findCrashCandidatesMock,
   flush,
+  latestEngine,
   reachReady,
   renderApp,
   setUpAppHarness,
@@ -20,6 +22,7 @@ import {
   stopRecording,
   tearDownAppHarness,
 } from "./App.recovery.harness";
+import { recoverSession } from "./storage/recovery";
 import type { SessionRecord } from "./storage/sessionStore";
 
 vi.mock("./engine/engine", () => import("./App.recovery.fakes.harness"));
@@ -83,5 +86,73 @@ describe("arrival guard", () => {
     await stopRecording();
     await flush();
     expect(deviceState()).toBe("stopped");
+  });
+});
+
+// Ticket 82: a failed resolution is reported, and the offer is back so a second click can retry.
+
+const recoverSessionMock = vi.mocked(recoverSession);
+
+function runStatusCode(): string | null {
+  return document.querySelector(".run-status__code")?.textContent ?? null;
+}
+
+function runStatusMessage(): string {
+  return document.querySelector(".run-status__message")?.textContent ?? "";
+}
+
+async function reachRecoveryOffer() {
+  findCrashCandidatesMock.mockResolvedValueOnce([candidate]);
+  renderApp();
+  await waitFor(() => expect(deviceState()).toBe("recovery"));
+}
+
+async function expectFailureReportedAndOfferBack(rawError: string) {
+  await waitFor(() => expect(runStatusCode()).toBe("RECOVERY_FAILED"));
+  expect(runStatusMessage()).toContain(rawError);
+  expect(deviceState()).toBe("recovery");
+  expect(screen.getByRole("button", { name: "Fortsetzen" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Verwerfen" })).toBeInTheDocument();
+}
+
+describe("failed recovery resolution", () => {
+  it('a failing "Fortsetzen" reports RECOVERY_FAILED and the offer is on screen again', async () => {
+    await reachRecoveryOffer();
+    recoverSessionMock.mockRejectedValueOnce(new Error("indexeddb read failed"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Fortsetzen" }));
+
+    await expectFailureReportedAndOfferBack("indexeddb read failed");
+  });
+
+  it('a second "Fortsetzen" after a failure adopts the recovered transcript', async () => {
+    await reachRecoveryOffer();
+    act(() => latestEngine().setStatus("ready", { progress: 1 }));
+    recoverSessionMock.mockRejectedValueOnce(new Error("indexeddb read failed"));
+    fireEvent.click(screen.getByRole("button", { name: "Fortsetzen" }));
+    await expectFailureReportedAndOfferBack("indexeddb read failed");
+
+    recoverSessionMock.mockResolvedValueOnce({
+      recovered: true,
+      session: { ...candidate, status: "closed", heartbeatAt: 6_000 },
+      segments: [
+        { sessionId: candidate.id, seq: 0, text: "Wiederhergestellt", startMs: 0, endMs: 900 },
+      ],
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Fortsetzen" }));
+
+    // "stopped" is reached only through the adopted transcript (the transcript list is virtualized
+    // and renders no rows in jsdom, so its text cannot be read here).
+    await waitFor(() => expect(deviceState()).toBe("stopped"));
+  });
+
+  it('a failing "Verwerfen" reports RECOVERY_FAILED and the offer is on screen again', async () => {
+    await reachRecoveryOffer();
+    const store = SessionStore.instances[SessionStore.instances.length - 1];
+    store.closeSession.mockRejectedValueOnce(new Error("indexeddb write failed"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Verwerfen" }));
+
+    await expectFailureReportedAndOfferBack("indexeddb write failed");
   });
 });

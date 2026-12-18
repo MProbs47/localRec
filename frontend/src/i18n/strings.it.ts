@@ -238,6 +238,7 @@ export const it: Record<StringKey, string> = {
   "problem.ANNOTATION_BUSY":
     "Il riconoscimento dei parlanti è già in corso — una seconda passata non può essere eseguita contemporaneamente.",
   "problem.RECOVERY_SCAN_FAILED": "Errore imprevisto in background: {error}",
+  "problem.RECOVERY_FAILED": "Impossibile elaborare la registrazione interrotta: {error}",
   "problem.UNEXPECTED_REJECTION": "Errore imprevisto in background: {error}",
   "problem.UNEXPECTED_ERROR": "Errore imprevisto: {error}",
   "problem.RECORD_START_FAILED":

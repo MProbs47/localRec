@@ -18,6 +18,7 @@ type NonAudioProblemCode =
   | "MIC_SILENT"
   | "ANNOTATION_BUSY"
   | "RECOVERY_SCAN_FAILED"
+  | "RECOVERY_FAILED"
   | "UNEXPECTED_REJECTION"
   | "UNEXPECTED_ERROR"
   | "RECORD_START_FAILED"
@@ -56,6 +57,7 @@ const PROBLEM_SEVERITY: Record<ProblemCode, ProblemSeverity> = {
   MIC_SILENT: "notice",
   ANNOTATION_BUSY: "notice",
   RECOVERY_SCAN_FAILED: "notice",
+  RECOVERY_FAILED: "notice",
   UNEXPECTED_REJECTION: "notice",
   UNEXPECTED_ERROR: "notice",
   RECORD_START_FAILED: "notice",

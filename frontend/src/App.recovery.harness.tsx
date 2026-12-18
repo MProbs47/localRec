@@ -13,7 +13,7 @@ export interface FakeEngineInstance {
   setStatus: (status: string, patch?: { progress?: number; error?: string | null }) => void;
 }
 
-function latestEngine(): FakeEngineInstance {
+export function latestEngine(): FakeEngineInstance {
   const instances = (Engine as unknown as { instances: FakeEngineInstance[] }).instances;
   return instances[instances.length - 1];
 }
