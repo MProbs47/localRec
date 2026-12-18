@@ -1,4 +1,4 @@
-import { type RefObject, useCallback, useEffect, useState } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { type Problem, problemOf } from "./diagnostics/problem";
 import type { SessionController } from "./session/sessionController";
 import { recoverSession } from "./storage/recovery";
@@ -16,6 +16,7 @@ export function useRecoveryOffer(
   recoveryConsumedRef: RefObject<boolean>,
 ) {
   const [recoveryCandidate, setRecoveryCandidate] = useState<SessionRecord | null>(null);
+  const inFlightRef = useRef(false);
 
   useEffect(() => {
     if (!store) return;
@@ -50,8 +51,8 @@ export function useRecoveryOffer(
   const resolveRecovery = useCallback(
     async (action: "recover" | "discard") => {
       const candidate = recoveryCandidate;
-      setRecoveryCandidate(null);
-      if (!store || !candidate) return;
+      if (!store || !candidate || inFlightRef.current) return;
+      inFlightRef.current = true;
       try {
         if (action === "recover") {
           const outcome = await recoverSession(store, candidate.id, Date.now());
@@ -63,13 +64,15 @@ export function useRecoveryOffer(
         } else {
           await store.closeSession(candidate.id, Date.now());
         }
+        setRecoveryCandidate(null);
       } catch (error: unknown) {
-        setRecoveryCandidate(candidate);
         reportProblem(
           problemOf("RECOVERY_FAILED", {
             context: { error: error instanceof Error ? error.message : String(error) },
           }),
         );
+      } finally {
+        inFlightRef.current = false;
       }
     },
     [recoveryCandidate, store, controller, reportProblem],
