@@ -10,7 +10,6 @@
 import { AudioDecodeError } from "../audio/audioDecode";
 import { openProductionRangeSource } from "../audio/fileRangeReader";
 import { LiveCapture } from "../audio/liveCapture";
-import type { PcmRangeSource } from "../audio/pcmRangeSource";
 import { captureSystemAudio } from "../audio/systemAudio";
 import { type Problem, problemOf } from "../diagnostics/problem";
 import type { FallbackSink, FileSink, FileSystemAccessSink } from "../output/fileSink";
@@ -19,7 +18,7 @@ import {
   DEFAULT_LANGUAGE,
   type TranscriptionLanguage,
 } from "../worker/model/transcriptionLanguage";
-import { type PostHocRunDeps, type PostHocRunResult, postHocRun } from "./postHocRun";
+import { type PostHocRunResult, postHocRun } from "./postHocRun";
 import { type FinalSegment, RecordingCoordinator } from "./recordingCoordinator";
 import type { CaptureLike, CoordinatorLike, SessionControllerDeps } from "./sessionPorts";
 import { INITIAL_SNAPSHOT, type SessionSnapshot } from "./sessionSnapshot";
@@ -71,7 +70,13 @@ export type StartOutcome =
 type Listener = () => void;
 
 export class SessionController {
-  readonly #deps: SessionControllerDeps;
+  readonly #deps: SessionControllerDeps &
+    Required<
+      Pick<
+        SessionControllerDeps,
+        "createSink" | "getUserMedia" | "captureSystemAudio" | "runPass" | "openSource"
+      >
+    >;
   readonly #coordinator: CoordinatorLike;
   readonly #capture: CaptureLike;
 
@@ -88,7 +93,14 @@ export class SessionController {
   readonly #speakers: SpeakerStage;
 
   constructor(deps: SessionControllerDeps) {
-    this.#deps = deps;
+    this.#deps = {
+      createSink: () => createFileSink(),
+      getUserMedia: () => navigator.mediaDevices.getUserMedia({ audio: true }),
+      captureSystemAudio: () => captureSystemAudio(),
+      runPass: (blob, passDeps) => postHocRun(blob, passDeps),
+      openSource: (blob) => openProductionRangeSource(blob),
+      ...deps,
+    };
 
     this.#coordinator = (deps.createCoordinator ?? ((d) => new RecordingCoordinator(d)))({
       createSink: async () => this.#outputSink ?? this.#createAndRecordSink(),
@@ -122,8 +134,8 @@ export class SessionController {
       },
       reportGaps: (pass) => reportPassGaps(pass, deps.onProblem),
       clearProblem: deps.clearProblem,
-      runPass: (blob, passDeps) => this.#runPass(blob, passDeps),
-      openSource: (blob) => this.#openSource(blob),
+      runPass: (blob, passDeps) => this.#deps.runPass(blob, passDeps),
+      openSource: (blob) => this.#deps.openSource(blob),
     });
   }
 
@@ -199,7 +211,7 @@ export class SessionController {
   async chooseOutputTarget(): Promise<{ chosen: boolean }> {
     let sink: FileSink;
     try {
-      sink = await this.#createSink();
+      sink = await this.#deps.createSink();
     } catch {
       return { chosen: false };
     }
@@ -221,7 +233,7 @@ export class SessionController {
 
   async probeMicrophone(): Promise<"granted" | "denied"> {
     try {
-      const mic = await this.#getUserMedia();
+      const mic = await this.#deps.getUserMedia();
       for (const track of mic.getTracks()) track.stop();
       return "granted";
     } catch {
@@ -229,31 +241,9 @@ export class SessionController {
     }
   }
 
-  #createSink(): Promise<FileSink> {
-    return (this.#deps.createSink ?? (() => createFileSink()))();
-  }
-
-  #getUserMedia(): Promise<MediaStream> {
-    return (
-      this.#deps.getUserMedia ?? (() => navigator.mediaDevices.getUserMedia({ audio: true }))
-    )();
-  }
-
-  #captureSystemAudio(): Promise<MediaStream> {
-    return (this.#deps.captureSystemAudio ?? (() => captureSystemAudio()))();
-  }
-
-  #runPass(blob: Blob, deps: PostHocRunDeps): Promise<PostHocRunResult> {
-    return (this.#deps.runPass ?? ((b, d) => postHocRun(b, d)))(blob, deps);
-  }
-
-  #openSource(blob: Blob): Promise<PcmRangeSource> {
-    return (this.#deps.openSource ?? openProductionRangeSource)(blob);
-  }
-
   /** Deliberately does not assign `#outputSink`. */
   async #createAndRecordSink(): Promise<FileSink> {
-    const sink = await this.#createSink();
+    const sink = await this.#deps.createSink();
     this.#recordOutput(sink);
     return sink;
   }
@@ -326,8 +316,8 @@ export class SessionController {
     return {
       capture: this.#capture,
       coordinator: this.#coordinator,
-      getUserMedia: () => this.#getUserMedia(),
-      captureSystemAudio: () => this.#captureSystemAudio(),
+      getUserMedia: deps.getUserMedia,
+      captureSystemAudio: deps.captureSystemAudio,
       startRecorder: deps.startRecorder,
       feedAudio: deps.engine.feedAudio,
       startLive: (language) => deps.engine.startLive(language),
@@ -401,20 +391,21 @@ export class SessionController {
 
     const diarization = this.#speakers.beginAnnotation(autoAnnotate, token);
 
-    return this.#runPass(blob, {
-      openSource: (source) => this.#openSource(source),
-      transcription: {
-        transcribeFile: (pcm) => this.#deps.engine.transcribeFile(pcm, this.#language),
-        coordinator: this.#coordinator,
-      },
-      onSegment: (segment) => {
-        this.#deps.transcriptStore.append(segment);
-      },
-      onPhase: (phase) => this.#publish({ processing: { phase } }),
-      onRangeCount: (total) => this.#publishRanges(0, total),
-      onRangeDone: (done, total) => this.#publishRanges(done, total),
-      diarization,
-    })
+    return this.#deps
+      .runPass(blob, {
+        openSource: (source) => this.#deps.openSource(source),
+        transcription: {
+          transcribeFile: (pcm) => this.#deps.engine.transcribeFile(pcm, this.#language),
+          coordinator: this.#coordinator,
+        },
+        onSegment: (segment) => {
+          this.#deps.transcriptStore.append(segment);
+        },
+        onPhase: (phase) => this.#publish({ processing: { phase } }),
+        onRangeCount: (total) => this.#publishRanges(0, total),
+        onRangeDone: (done, total) => this.#publishRanges(done, total),
+        diarization,
+      })
       .then((pass) => {
         this.#adoptCoordinatorOutput();
         this.#publish({ phase: "finished" });

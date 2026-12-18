@@ -73,20 +73,26 @@ export class SpeakerStage {
   }
 
   begin(): void {
-    this.#pendingAnnotation = null;
     this.#speakerNames = new Map();
+    this.#reset();
+  }
+
+  #reset(): void {
+    this.#pendingAnnotation = null;
     this.#host.clearProblem("DIARIZATION_SKIPPED");
     this.#publishAnnotation(INITIAL_ANNOTATION);
+  }
+
+  /** Marks the pass as running and withdraws the previous pass's skipped notice. */
+  #startRunning(token: RunToken): void {
+    this.#setAnnotation(token, { status: "running", ranges: null });
+    this.#host.clearProblem("DIARIZATION_SKIPPED");
   }
 
   /** Resets the stage WITHOUT beginning a run: for an import whose pass failed. */
   clearAnnotation(token: RunToken): void {
     try {
-      this.#forCurrentRun(token, () => {
-        this.#pendingAnnotation = null;
-        this.#host.clearProblem("DIARIZATION_SKIPPED");
-        this.#publishAnnotation(INITIAL_ANNOTATION);
-      });
+      this.#forCurrentRun(token, () => this.#reset());
     } catch (error) {
       this.#discardIfSuperseded(error);
     }
@@ -207,8 +213,7 @@ export class SpeakerStage {
       return;
     }
 
-    this.#setAnnotation(token, { status: "running", ranges: null });
-    this.#host.clearProblem("DIARIZATION_SKIPPED");
+    this.#startRunning(token);
     const diarizer = this.#host.diarizer();
     const result = await runDiarization(
       { segments, knownSpeakerCount: knownSpeakerCount ?? undefined },
@@ -288,8 +293,7 @@ export class SpeakerStage {
   beginAnnotation(autoAnnotate: boolean, token: RunToken): RangeDiarizationConsumer | undefined {
     if (!autoAnnotate) return undefined;
     const diarizer = this.#host.diarizer();
-    this.#setAnnotation(token, { status: "running" });
-    this.#host.clearProblem("DIARIZATION_SKIPPED");
+    this.#startRunning(token);
     return createRangeDiarizationConsumer(diarizer, {
       finishOptions: resolveFinishOptions({}),
       prepare: () => diarizer.initialize(),
