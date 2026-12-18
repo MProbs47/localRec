@@ -53,6 +53,7 @@ function StageScreen({
         micDenied={actions.micDenied}
         setupHint={actions.setupHint}
         onStartDownload={actions.beginModelLoad}
+        onBack={() => controller.dismissFailure()}
         onRecover={() => void resolveRecovery("recover")}
         onDiscard={() => void resolveRecovery("discard")}
         onAnnotate={() => void controller.annotate()}

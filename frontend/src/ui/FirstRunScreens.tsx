@@ -72,10 +72,12 @@ export function ImportingScreen({
 export function ErrorScreen({
   problem,
   onStartDownload,
+  onBack,
   journal,
 }: {
   problem: Problem | null;
   onStartDownload: () => void;
+  onBack?: () => void;
   journal?: Pick<DiagnosticsJournal, "entries">;
 }) {
   // Defensive: `DeviceScreen` routes here only with a non-null `fatalProblem`;
@@ -121,11 +123,13 @@ export function ErrorScreen({
       />
       {/* A transient model-download blip must not brick the session — offer
           a retry (only for model-load failures, not import errors). */}
-      {modelLoadFailed && (
-        <button type="button" className="first-run__action" onClick={onStartDownload}>
-          {t("common.retry")}
-        </button>
-      )}
+      <button
+        type="button"
+        className="first-run__action"
+        onClick={modelLoadFailed ? onStartDownload : onBack}
+      >
+        {modelLoadFailed ? t("common.retry") : t("error.back")}
+      </button>
     </div>
   );
 }

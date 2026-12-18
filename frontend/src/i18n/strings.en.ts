@@ -27,6 +27,7 @@ export const en = {
 
   // Shared by three call sites.
   "error.importFailedDetailFallback": "The audio could not be processed",
+  "error.back": "Back",
 
   "annotation.unknownErrorFallback": "unknown error",
 

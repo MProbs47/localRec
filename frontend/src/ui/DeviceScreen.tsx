@@ -42,6 +42,7 @@ export interface DeviceScreenProps {
   setupHint: boolean;
   /** §1: the model download is user-initiated. */
   onStartDownload: () => void;
+  onBack?: () => void;
   onRecover: () => void;
   onDiscard: () => void;
   onAnnotate: () => void;
@@ -84,6 +85,7 @@ export function DeviceScreen(props: DeviceScreenProps) {
       <ErrorScreen
         problem={props.fatalProblem}
         onStartDownload={props.onStartDownload}
+        onBack={props.onBack}
         journal={props.journal}
       />
     );

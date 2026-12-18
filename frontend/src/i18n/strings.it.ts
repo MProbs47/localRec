@@ -36,6 +36,7 @@ export const it: Record<StringKey, string> = {
   "device.status": "WEBGPU · NET 0",
 
   "error.importFailedDetailFallback": "Impossibile elaborare l'audio",
+  "error.back": "Indietro",
 
   "annotation.unknownErrorFallback": "errore sconosciuto",
 

@@ -291,6 +291,10 @@ export class SessionController {
     return new Map();
   };
 
+  dismissFailure(): void {
+    if (this.#snapshot.phase === "failed") this.#publish({ phase: "idle" });
+  }
+
   annotate(): Promise<void> {
     return this.#speakers.annotate();
   }
@@ -432,20 +436,15 @@ export class SessionController {
       })
       .catch((error: unknown) => {
         this.#speakers.clearAnnotation(token);
-        if (error instanceof AudioDecodeError) {
-          // `AUDIO_RANGE_READ_FAILED` cannot reach here structurally; narrowed defensively to a coded `IMPORT_FAILED`, not a blank screen.
-          if (error.code !== "AUDIO_RANGE_READ_FAILED") {
-            this.#deps.onProblem(problemOf(error.code, { detail: error.details ?? error.message }));
-          } else {
-            this.#deps.onProblem(problemOf("IMPORT_FAILED", { detail: error.message }));
-          }
-        } else {
-          this.#deps.onProblem(
-            problemOf("IMPORT_FAILED", {
-              detail: error instanceof Error ? error.message : undefined,
-            }),
-          );
-        }
+        // `AUDIO_RANGE_READ_FAILED` cannot reach here structurally; narrowed defensively to a coded `IMPORT_FAILED`, not a blank screen.
+        const decode =
+          error instanceof AudioDecodeError && error.code !== "AUDIO_RANGE_READ_FAILED";
+        const detail = error instanceof Error ? error.message : undefined;
+        this.#deps.onProblem(
+          decode
+            ? problemOf(error.code, { detail: error.details ?? detail })
+            : problemOf("IMPORT_FAILED", { detail }),
+        );
         this.#publish({ phase: "failed" });
       });
   }
