@@ -14,6 +14,7 @@ import {
   type ContainerInfo,
   collectAudioDecodeDiagnostics,
   describeThrown,
+  formatDuration,
   sniffContainer,
 } from "./audioDiagnostics";
 import {
@@ -36,8 +37,8 @@ export const MAX_DURATION_SEC = 24 * 60 * 60;
 
 export interface AudioTrackLike {
   readonly codec: string | null;
-  readonly numberOfChannels: number;
-  readonly sampleRate: number;
+  getNumberOfChannels(): Promise<number>;
+  getSampleRate(): Promise<number>;
   /** The PRECISE duration in seconds; Range arithmetic depends on it. */
   computeDuration(): Promise<number>;
   /** `false`, not a throw, when the platform lacks the decoder (R6). */
@@ -132,7 +133,7 @@ export async function openFileRangeSource(
     track = await input.getPrimaryAudioTrack();
     if (track) notes.codec = await describeCodec(track);
     durationSec = track ? await track.computeDuration() : 0;
-    if (track) notes.track = describeTrack(track, durationSec);
+    if (track) notes.track = await describeTrack(track, durationSec);
   } catch (cause) {
     // Demuxers are assertion-heavy: wrap the whole open sequence; every failure goes through `fail` once.
     if (cause instanceof AudioDecodeError) {
@@ -323,16 +324,17 @@ async function sniffWithReaderNotes(file: Blob, notes: ReaderNotes): Promise<Con
   return container;
 }
 
-/** `h:mm:ss`, as a player shows it. */
-function formatDuration(seconds: number): string {
-  const total = Math.round(seconds);
-  const minutes = Math.floor((total % 3600) / 60);
-  return `${Math.floor(total / 3600)}:${String(minutes).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-}
-
-/** What the reader knows about the track beyond its codec; the decode memory scales with duration, not file size. */
-function describeTrack(track: AudioTrackLike, durationSec: number): string {
-  return `reader reports duration ${formatDuration(durationSec)}, ${track.numberOfChannels} channels, ${track.sampleRate} Hz`;
+/** What the reader knows about the track beyond its codec. Never throws. */
+async function describeTrack(track: AudioTrackLike, durationSec: number): Promise<string> {
+  const valid = Number.isFinite(durationSec) && durationSec >= 0;
+  const duration = `reader reports duration ${valid ? formatDuration(durationSec) : `${durationSec} s`}`;
+  try {
+    const channels = await track.getNumberOfChannels();
+    const rate = await track.getSampleRate();
+    return `${duration}, ${channels} channels, ${rate} Hz`;
+  } catch {
+    return duration;
+  }
 }
 
 /** One-liner naming the codec, for the report. Never throws. */

@@ -21,8 +21,8 @@ export function mp4Head(totalBytes: number): Uint8Array {
 export function fakeTrack(overrides: Partial<AudioTrackLike> = {}): AudioTrackLike {
   return {
     codec: "aac",
-    numberOfChannels: 2,
-    sampleRate: 44100,
+    getNumberOfChannels: async () => 2,
+    getSampleRate: async () => 44100,
     computeDuration: async () => 30,
     canDecode: async () => true,
     getCodecParameterString: async () => "mp4a.40.2",

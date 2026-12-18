@@ -11,6 +11,7 @@ import {
   open,
   recordingDiagnose,
   sampleReader,
+  smallMp4,
 } from "./fileRangeReader.harness";
 import type { DecodedSampleLike } from "./pcmRangeSource";
 
@@ -66,8 +67,8 @@ describe("openFileRangeSource: codec line in the report", () => {
       fakeTrack({
         canDecode: async () => false,
         computeDuration: async () => 3725,
-        numberOfChannels: 2,
-        sampleRate: 44100,
+        getNumberOfChannels: async () => 2,
+        getSampleRate: async () => 44100,
       }),
     );
     const { diagnose, failures } = recordingDiagnose();
@@ -252,5 +253,36 @@ describe("openProductionRangeSource", () => {
       expect(text).not.toContain("geheim");
       expect(text).not.toContain("meeting");
     }
+  });
+});
+
+describe("openFileRangeSource: track note", () => {
+  it("still opens a decodable file when the track accessors reject or throw", async () => {
+    const { input } = fakeInput(
+      fakeTrack({
+        getNumberOfChannels: async () => {
+          throw new Error("not available");
+        },
+        getSampleRate: () => {
+          throw new Error("not available");
+        },
+      }),
+    );
+
+    const source = await open(smallMp4, {
+      openInput: () => input,
+      createSampleReader: () => sampleReader(30).read,
+    });
+
+    expect(source.durationMs).toBe(30_000);
+  });
+
+  it("prints a non-finite duration raw instead of as NaN:NaN:NaN", async () => {
+    const { input } = fakeInput(fakeTrack({ computeDuration: async () => Number.NaN }));
+    const { diagnose, failures } = recordingDiagnose();
+
+    await failureOf(input, { diagnose });
+
+    expect(failures[0].notes).toContain("reader reports duration NaN s, 2 channels, 44100 Hz");
   });
 });

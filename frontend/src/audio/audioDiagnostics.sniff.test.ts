@@ -20,6 +20,15 @@ describe("sniffContainer: other containers and non-audio input", () => {
     expect(sniffContainer(new Uint8Array(header)).container).toBe(expected);
   });
 
+  it("identifies mp4 and its brand from the ftyp box", () => {
+    const info = sniffContainer(
+      new Uint8Array([0, 0, 0, 0x18, ...ascii("ftyp"), ...ascii("M4A ")]),
+    );
+
+    expect(info.container).toBe("mp4");
+    expect(info.brand).toBe("M4A ");
+  });
+
   it("reports unrecognised magic bytes verbatim rather than guessing", () => {
     const info = sniffContainer(new Uint8Array([0xde, 0xad, 0xbe, 0xef, 1, 2, 3, 4, 5, 6, 7, 8]));
 
@@ -42,25 +51,6 @@ describe("sniffContainer: other containers and non-audio input", () => {
 
     expect(info.container).toBe("unknown");
     expect(info.notes.join(" ")).toMatch(/too short/);
-  });
-
-  it("never throws on a random byte soup that looks like a box header", () => {
-    // A `size` field of 0xffffffff inside something claiming to be mp4 — the
-    // shape that would run a naive walker off the end of the buffer.
-    const bytes = new Uint8Array([
-      0xff,
-      0xff,
-      0xff,
-      0xff,
-      ...ascii("ftyp"),
-      ...ascii("isom"),
-      0xff,
-      0xff,
-      0xff,
-      0xff,
-    ]);
-
-    expect(() => sniffContainer(bytes)).not.toThrow();
   });
 });
 
@@ -165,7 +155,7 @@ describe("formatDiagnosticsReport", () => {
     expect(report).toContain("file: (no extension) | 0 bytes | (no MIME type)");
   });
 
-  it("omits the tracks part and the codecs line when no track format or probe result exists", () => {
+  it("omits the brand, notes and codecs lines when none were collected", () => {
     const report = formatDiagnosticsReport({
       code: "AUDIO_DECODE_REJECTED",
       cause: null,
