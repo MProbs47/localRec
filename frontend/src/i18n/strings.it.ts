@@ -156,10 +156,6 @@ export const it: Record<StringKey, string> = {
 
   "vu.label": "IN",
 
-  // The speaker labels in the prompt below (`Parlante 1, Parlante 2, …`) follow this table's own
-  // UI locale and are literally what `speaker.label` above produces — an Italian session writes
-  // "Parlante 1" into `transkript-sprecher.txt`, and the prompt must describe that exact file.
-  // The filenames themselves stay untranslated (real, language-independent names from `src/output/`).
   "info.buttonLabel": "Come funziona",
   "info.backLabel": "Indietro",
 
