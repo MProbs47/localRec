@@ -228,7 +228,7 @@ export const it: Record<StringKey, string> = {
   "problem.IMPORT_FAILED": "Elaborazione non riuscita.",
   "problem.APP_CRASHED": "La schermata è andata in crash. La registrazione su disco è intatta.",
   "problem.RECORDING_UNREADABLE":
-    "Non è stato possibile rileggere il file registrato — la trascrizione e l’audio sono salvati, ma il riconoscimento dei parlanti non è possibile per questa registrazione.",
+    "Non è stato possibile rileggere il file registrato — il riconoscimento dei parlanti non è possibile per questa registrazione.",
   "problem.TRANSCRIPT_WRITE_FAILED": "Attenzione: la trascrizione non viene più salvata.",
   "problem.AUDIO_WRITE_FAILED": "Attenzione: l'audio non viene più salvato.",
   "problem.RANGE_FAILED":

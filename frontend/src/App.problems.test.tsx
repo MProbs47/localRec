@@ -179,7 +179,7 @@ describe("RECORDING_UNREADABLE", () => {
     await stopRecording();
 
     await expectRunStatus(
-      "Die aufgezeichnete Datei konnte nicht zurückgelesen werden — Transkript und Ton sind gespeichert, aber die Sprechererkennung ist für diese Aufnahme nicht möglich.",
+      "Die aufgezeichnete Datei konnte nicht zurückgelesen werden — die Sprechererkennung ist für diese Aufnahme nicht möglich.",
       "RECORDING_UNREADABLE",
     );
   });

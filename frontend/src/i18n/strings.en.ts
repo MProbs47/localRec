@@ -229,7 +229,7 @@ export const en = {
   "problem.IMPORT_FAILED": "Processing failed.",
   "problem.APP_CRASHED": "The display crashed. The recording on disk is untouched.", // = errorBoundary.headline
   "problem.RECORDING_UNREADABLE":
-    "The recorded file could not be read back — the transcript and the audio are saved, but speaker detection is not possible for this recording.",
+    "The recorded file could not be read back — speaker detection is not possible for this recording.",
   "problem.TRANSCRIPT_WRITE_FAILED": "Careful: the transcript is no longer being saved.",
   "problem.AUDIO_WRITE_FAILED": "Careful: audio is no longer being saved.",
   "problem.RANGE_FAILED":

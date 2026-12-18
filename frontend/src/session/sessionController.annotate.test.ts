@@ -149,6 +149,17 @@ describe("annotate() — the speaker pass", () => {
     expect(onProblem).toHaveBeenCalledWith(problemOf("TRANSCRIPT_WRITE_FAILED"));
     expect(controller.getSnapshot().annotation.status).toBe("done"); // today's behaviour: best-effort, not a session failure
   });
+
+  it("a failed speaker-file write also marks the Run as not fully saved", async () => {
+    const { controller, coordinator } = await reachParkedAudio({
+      runPass: async () => PASS_WITH_TIMELINE,
+    });
+    coordinator.sink = fakeFailingSink();
+
+    await controller.annotate();
+
+    expect(controller.getSnapshot().saveFailed).toBe(true);
+  });
 });
 
 describe("annotate() — progress of the Annotation", () => {

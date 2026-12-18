@@ -224,7 +224,7 @@ export const de: Record<StringKey, string> = {
   "problem.APP_CRASHED":
     "Die Anzeige ist abgestürzt. Die Aufnahme auf der Platte bleibt unversehrt.",
   "problem.RECORDING_UNREADABLE":
-    "Die aufgezeichnete Datei konnte nicht zurückgelesen werden — Transkript und Ton sind gespeichert, aber die Sprechererkennung ist für diese Aufnahme nicht möglich.",
+    "Die aufgezeichnete Datei konnte nicht zurückgelesen werden — die Sprechererkennung ist für diese Aufnahme nicht möglich.",
   "problem.TRANSCRIPT_WRITE_FAILED": "Achtung: Transkript wird gerade nicht mehr gespeichert.",
   "problem.AUDIO_WRITE_FAILED": "Achtung: Audio wird gerade nicht mehr gespeichert.",
   "problem.RANGE_FAILED":

@@ -228,7 +228,7 @@ export const es: Record<StringKey, string> = {
   "problem.IMPORT_FAILED": "Error en el procesamiento.",
   "problem.APP_CRASHED": "La pantalla ha fallado. La grabación en el disco está intacta.",
   "problem.RECORDING_UNREADABLE":
-    "No se pudo volver a leer el archivo grabado — la transcripción y el audio están guardados, pero la detección de hablantes no es posible para esta grabación.",
+    "No se pudo volver a leer el archivo grabado — la detección de hablantes no es posible para esta grabación.",
   "problem.TRANSCRIPT_WRITE_FAILED": "Atención: la transcripción ya no se está guardando.",
   "problem.AUDIO_WRITE_FAILED": "Atención: el audio ya no se está guardando.",
   "problem.RANGE_FAILED":

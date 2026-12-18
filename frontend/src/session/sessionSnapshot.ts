@@ -6,7 +6,7 @@ export interface SessionSnapshot {
   /** `'finished'` covers a stopped recording and a finished import; `'failed'` is only an unreadable import. */
   readonly phase: "idle" | "recording" | "processing" | "finished" | "failed";
   readonly finalizing: boolean;
-  /** True once saving the transcript to disk has failed in this session. */
+  /** True once a write failed in this Run (transcript, audio or speaker files). */
   readonly saveFailed: boolean;
   readonly processing: {
     /** Which import step is running. */

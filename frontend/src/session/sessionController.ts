@@ -116,7 +116,10 @@ export class SessionController {
           endMs: s.endMs,
         })),
       diarizer: () => deps.engine.diarizer(),
-      onProblem: deps.onProblem,
+      onProblem: (problem) => {
+        if (problem.code === "TRANSCRIPT_WRITE_FAILED") this.#publish({ saveFailed: true });
+        deps.onProblem(problem);
+      },
       reportGaps: (pass) => reportPassGaps(pass, deps.onProblem),
       clearProblem: deps.clearProblem,
       runPass: (blob, passDeps) => this.#runPass(blob, passDeps),
@@ -171,9 +174,10 @@ export class SessionController {
     };
   }
 
-  // Synchronous re-entrancy guard against a double-tap or a stop racing a restart, since
-  // `deviceState` only flips after the async work resolves. `start()` also holds a phase
-  // precondition: `App`'s derived `deviceState` catches up one commit after `busy` clears.
+  // Synchronous re-entrancy guard: without it a double-tap could fire two concurrent
+  // starts or race a stop against a restart, since `deviceState` only flips after the
+  // async work resolves. Not the whole guard: `start()` also holds a phase precondition,
+  // because `App`'s derived `deviceState` catches up one commit after `busy` clears.
   async #runExclusive<T>(fn: () => Promise<T>, whenBusy: T): Promise<T> {
     if (this.#transitioning) return whenBusy;
     this.#transitioning = true;

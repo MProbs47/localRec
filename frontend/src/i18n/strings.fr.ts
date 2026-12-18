@@ -232,7 +232,7 @@ export const fr: Record<StringKey, string> = {
   "problem.IMPORT_FAILED": "Le traitement a échoué.",
   "problem.APP_CRASHED": "L'affichage a planté. L'enregistrement sur le disque est intact.",
   "problem.RECORDING_UNREADABLE":
-    "Le fichier enregistré n’a pas pu être relu — la transcription et l’audio sont enregistrés, mais la détection des locuteurs est impossible pour cet enregistrement.",
+    "Le fichier enregistré n’a pas pu être relu — la détection des locuteurs est impossible pour cet enregistrement.",
   "problem.TRANSCRIPT_WRITE_FAILED": "Attention : la transcription n'est plus enregistrée.",
   "problem.AUDIO_WRITE_FAILED": "Attention : l'audio n'est plus enregistré.",
   "problem.RANGE_FAILED":
