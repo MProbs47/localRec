@@ -126,11 +126,8 @@ function renderReadyLanding(props: DeviceScreenProps) {
     meetingHint,
   } = props;
   const languageControl = <LanguageSelect value={language} onChange={onLanguageChange} />;
-  // A denied mic gets the same screen in every mode that acquires one. Checked
-  // before the mode dispatch so meeting mode cannot bypass it. This also
-  // short-circuits import mode, safe ONLY because ModeToggle's onChange clears
-  // the flag on every mode switch — that clear is load-bearing.
-  if (micDenied) return <MicDeniedScreen onRetry={onRetryMic} />;
+  // A denied mic gets the same screen in every mode that acquires one; import needs none.
+  if (micDenied && mode !== "import") return <MicDeniedScreen onRetry={onRetryMic} />;
   if (mode === "import") {
     return (
       <ImportView
