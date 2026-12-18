@@ -21,7 +21,7 @@ describe("ModeToggle", () => {
     expect((getByRole("radio", { name: "Datei laden" }) as HTMLInputElement).checked).toBe(false);
   });
 
-  it("fires onChange with the clicked option, never the currently-active one on a re-click", () => {
+  it("fires onChange with the clicked option, including a re-click on the currently-active one", () => {
     const onChange = vi.fn();
     const { getByRole } = render(<ModeToggle value="record" onChange={onChange} />);
 
@@ -42,25 +42,10 @@ describe("ModeToggle", () => {
       true,
     );
   });
-
-  it("ArrowRight/ArrowLeft move the selection between the offered options (roving radiogroup)", () => {
-    const onChange = vi.fn();
-    const { getByRole, rerender } = render(<ModeToggle value="record" onChange={onChange} />);
-
-    fireEvent.keyDown(getByRole("radiogroup"), { key: "ArrowRight" });
-    expect(onChange).toHaveBeenLastCalledWith("import");
-
-    // The component is controlled — it never updates itself, so the parent's
-    // (here: the test's) re-render with the new `value` is what makes the
-    // next ArrowLeft roving move relative to the new position.
-    rerender(<ModeToggle value="import" onChange={onChange} />);
-    fireEvent.keyDown(getByRole("radiogroup"), { key: "ArrowLeft" });
-    expect(onChange).toHaveBeenLastCalledWith("record");
-  });
 });
 
 describe("ModeToggle", () => {
-  it("the options are reachable via the keyboard with no extra wiring (native radio semantics)", () => {
+  it("each option is a native radio input and none is disabled", () => {
     const { getByRole } = render(<ModeToggle value="record" onChange={() => {}} />);
     const recordOption = getByRole("radio", { name: "Lokale Aufnahme" });
     const importOption = getByRole("radio", { name: "Datei laden" });
@@ -90,16 +75,6 @@ describe("ModeToggle", () => {
     expect((meeting as HTMLInputElement).type).toBe("radio");
     fireEvent.click(meeting);
     expect(onChange).toHaveBeenCalledWith("meeting");
-  });
-
-  it("roves across all three options when meeting is available", () => {
-    const onChange = vi.fn();
-    const { getByRole } = render(
-      <ModeToggle value="import" onChange={onChange} meetingAvailable />,
-    );
-    // record | import | meeting — from import, ArrowRight → meeting.
-    fireEvent.keyDown(getByRole("radiogroup"), { key: "ArrowRight" });
-    expect(onChange).toHaveBeenLastCalledWith("meeting");
   });
 });
 

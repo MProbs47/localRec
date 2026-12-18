@@ -28,6 +28,7 @@ export interface StoppedScreenProps {
    * whole session on the OPFS `FallbackSink`, or a live mirror degraded to it,
    * R7); empty renders no section. Called again whenever `annotation` changes:
    * the `-sprecher.txt`/`.srt` files reach the SAME sink only after annotation.
+   * The argument is the annotation status that triggers a re-collection; an implementation may ignore it.
    */
   collectDownloads?: (annotation: AnnotationState["status"]) => Promise<Map<string, Blob>>;
   annotationElapsedMs?: number;

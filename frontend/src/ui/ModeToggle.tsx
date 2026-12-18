@@ -1,11 +1,8 @@
 /**
- * Landing-page switch between input sources; controlled, no state (`App.tsx`
- * owns `mode`). "Online Meeting" is feature-gated (KTD-M3): hidden, never a
- * dead/disabled button. Native radio inputs in a `radiogroup`; ArrowLeft/Right
- * roves (with wrap-around) across the offered options. Tab reaches only the
- * checked option, as in any standard radio group.
+ * Landing-page input-source switch; controlled, no state (`App.tsx` owns `mode`).
+ * "Online Meeting" is feature-gated (KTD-M3): hidden, never disabled. No custom key handling.
  */
-import { type KeyboardEvent, useId } from "react";
+import { useId } from "react";
 import { type StringKey, t } from "../i18n";
 
 export type Mode = "record" | "import" | "meeting";
@@ -32,22 +29,8 @@ export function ModeToggle({ value, onChange, meetingAvailable = false }: ModeTo
     : ALL_OPTION_KEYS.filter((option) => option.mode !== "meeting");
   const options = optionKeys.map((option) => ({ mode: option.mode, label: t(option.labelKey) }));
 
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-    event.preventDefault();
-    const currentIndex = options.findIndex((option) => option.mode === value);
-    const step = event.key === "ArrowRight" ? 1 : -1;
-    const nextIndex = (currentIndex + step + options.length) % options.length;
-    onChange(options[nextIndex].mode);
-  };
-
   return (
-    <div
-      className="mode-toggle"
-      role="radiogroup"
-      aria-label={t("mode.ariaLabel")}
-      onKeyDown={handleKeyDown}
-    >
+    <div className="mode-toggle" role="radiogroup" aria-label={t("mode.ariaLabel")}>
       {options.map((option) => {
         const active = option.mode === value;
         return (
