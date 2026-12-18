@@ -9,6 +9,10 @@ beforeEach(() => {
   resetClock();
 });
 
+function unreadableBlob(): Blob {
+  return { arrayBuffer: () => Promise.reject(new Error("unreadable")) } as unknown as Blob;
+}
+
 async function recordedText(h: ReturnType<typeof makeHarness>): Promise<string | undefined> {
   return (await h.coordinator.readRecordedAudio())?.text();
 }
@@ -73,5 +77,32 @@ describe("RecordingCoordinator audio writes: order and a silent recorder (#79)",
 
     expect(h.coordinator.phase).toBe("stopped");
     expect(await recordedText(h)).toBe("kept");
+  });
+});
+
+describe("RecordingCoordinator audio writes: an unreadable chunk (#79)", () => {
+  it("a chunk whose bytes cannot be read is reported once and later chunks are still written", async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+
+    h.recorder.emit(new Blob(["one-"]));
+    h.recorder.emit(unreadableBlob());
+    h.recorder.emit(new Blob(["two"]));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await h.coordinator.stop();
+
+    expect(await recordedText(h)).toBe("one-two");
+    expect(h.persistenceFailures).toHaveLength(1);
+    expect(h.persistenceFailures[0]?.what).toBe("audio");
+  });
+
+  it("stop() still reaches phase stopped after a chunk that could not be read", async () => {
+    const h = makeHarness();
+    await h.coordinator.start(h.recorder.start);
+
+    h.recorder.emit(unreadableBlob());
+    await h.coordinator.stop();
+
+    expect(h.coordinator.phase).toBe("stopped");
   });
 });

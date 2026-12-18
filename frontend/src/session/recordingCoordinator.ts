@@ -180,10 +180,9 @@ export class RecordingCoordinator {
     const buffer = blob.arrayBuffer(); // read at arrival; only the append waits its turn
     const previous = this.#audioChain;
     this.#audioChain = (async () => {
-      const bytes = new Uint8Array(await buffer);
       await previous;
       try {
-        await file.append(bytes);
+        await file.append(new Uint8Array(await buffer));
       } catch (error) {
         this.#deps.onPersistenceFailure?.({ what: "audio", error });
       }
@@ -273,24 +272,30 @@ export class RecordingCoordinator {
     }
     const recorder = this.#recorder;
     this.#recorder = null;
+    let bound: ReturnType<typeof setTimeout> | undefined;
     try {
       await Promise.race([
         recorder?.stop(),
-        new Promise<void>((resolve) => setTimeout(resolve, RECORDER_END_WAIT_MS)),
+        new Promise<void>((resolve) => {
+          bound = setTimeout(resolve, RECORDER_END_WAIT_MS);
+        }),
       ]);
     } catch {
       // a recorder that fails to stop still lets the Run end
     }
+    clearTimeout(bound);
+    const audio = this.#audio;
+    this.#audio = null; // a chunk arriving from here on is dropped, so no append races close()
     await this.#audioChain;
 
     // Drain pending segment writes BEFORE closing the writers; `#phase` is 'stopping', so nothing new enqueues.
     await this.#writeChain;
 
     // Guarded individually: a rejecting close() must not leave `#phase` at 'stopping' (R22, ADR-0001).
-    await this.#closeWriter(this.#audio, "audio");
+    await this.#closeWriter(audio, "audio");
     await this.#closeWriter(this.#txt, "transcript");
     await this.#closeWriter(this.#srt, "transcript");
-    this.#audio = this.#txt = this.#srt = null;
+    this.#txt = this.#srt = null;
 
     const sessionId = this.#sessionId;
     this.#sessionId = null;
