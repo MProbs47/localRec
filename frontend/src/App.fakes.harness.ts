@@ -1,5 +1,5 @@
 import { vi } from "vitest";
-import type { LiveCapture as RealLiveCapture } from "./audio/liveCapture";
+import type { LiveCaptureStartOptions, LiveCapture as RealLiveCapture } from "./audio/liveCapture";
 import { alignTranscript, type TimedTextSegment } from "./diarization/align";
 import type { EngineStatus, Engine as RealEngine } from "./engine/engine";
 import type { FileSink } from "./output/fileSink";
@@ -95,7 +95,7 @@ export class Engine
 
 export class LiveCapture implements Pick<RealLiveCapture, "start" | "stop" | "getLevel"> {
   static instances: LiveCapture[] = [];
-  start = vi.fn(async () => {});
+  start = vi.fn(async (_options: LiveCaptureStartOptions) => {});
   stop = vi.fn();
   getLevel = vi.fn(() => 0);
   recordStream = { id: "record-stream" } as MediaStream;

@@ -6,6 +6,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createFileSinkMock,
   deleteFallbackArtifactsMock,
   deviceState,
   flush,
@@ -243,7 +244,7 @@ describe("wake lock: the visibility listener's lifetime and guard", () => {
 describe("speaker count chips and renaming after Annotation", () => {
   async function reachStoppedWithTranscript() {
     await reachReady();
-    latestCoordinator().sink = { kind: "live-mirror" };
+    latestCoordinator().sink = await createFileSinkMock();
     fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
     await waitFor(() => expect(deviceState()).toBe("recording"));
     act(() => latestEngine().emitSegment({ text: "Hallo Welt", startMs: 0, endMs: 900 }));

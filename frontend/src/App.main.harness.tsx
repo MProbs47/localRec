@@ -44,14 +44,10 @@ export const deleteFallbackArtifactsMock = vi.mocked(deleteFallbackArtifacts);
 export const createFileSinkMock = vi.mocked(createFileSink);
 
 export function fakeStream(id = "stream"): MediaStream {
-  // `getTracks` is real here because `prepareRecording` releases the
-  // permission-only stream again (App.tsx, hardware test 01 finding 1).
   return { id, getTracks: () => [] } as unknown as MediaStream;
 }
 
-/** jsdom has no `matchMedia` at all; stubbed "reduced motion on" so `DemoLoop`'s
- * typewriter `setInterval` never starts (it would otherwise tick real timers
- * during `waitFor`s and update state outside any `act()` this suite drives). */
+/** jsdom has no `matchMedia`; "reduced motion on" keeps `DemoLoop`'s typewriter interval from ticking outside `act()`. */
 function stubMatchMedia(matches: boolean) {
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
@@ -69,10 +65,7 @@ function stubMatchMedia(matches: boolean) {
   });
 }
 
-// jsdom's rAF is a real timer; `VuMeter`'s first tick renders outside `act()`.
-// Nothing reads the fill, so the callback is never invoked. `setInterval` must
-// NOT be stubbed globally (RTL's `waitFor` polls with it); `silentClock` below
-// covers it. 150 isolated runs with both: 150/150 green.
+// `setInterval` must NOT be stubbed globally (RTL's `waitFor` polls with it); `silentClock` below covers it.
 function stubRequestAnimationFrame() {
   Object.defineProperty(window, "requestAnimationFrame", {
     configurable: true,
@@ -105,10 +98,7 @@ export function tearDownAppHarness() {
   document.body.innerHTML = "";
 }
 
-/** `<main className="device" data-state={deviceState}>` — the one reliable,
- * virtualization-independent hook for asserting App's current screen state
- * (`LiveTranscript`/`SpeakerView` are virtualized and don't reliably render
- * row text under jsdom's zero-height layout — see `StoppedScreen.test.tsx`). */
+/** `<main data-state>`: the reliable hook for App's screen state; the virtualized lists render no row text under jsdom. */
 export function deviceState(): string | null {
   return screen.getByRole("main").getAttribute("data-state");
 }
@@ -121,31 +111,16 @@ export async function flush() {
   });
 }
 
-// U1 (flake hardening, `src/runtime/clock.ts`): a clock that never ticks on
-// its own — `now()` is constant and `setInterval` never schedules a real
-// timer callback — so none of App's three view clocks (recording/annotation/
-// import duration) produce a render outside this suite's own `act()`/
-// `fireEvent()` calls. No assertion in this file reads a timer display
-// (`formatTimer`/`.device__timer` do not appear here), so this changes
-// nothing under test.
 export const silentClock: Clock = {
   now: () => 0,
   setInterval: () => 0,
   clearInterval: () => {},
 };
 
-/** Renders `<App />` with the silent clock above, applied at every call site
- * in this file (U1). */
 export function renderApp(props: Partial<AppProps> = {}) {
   return render(<App clock={silentClock} {...props} />);
 }
 
-/** Renders App, loads the model, and drives Engine's fake FSM
- * idle -> downloading -> ready (mirroring the real `load()` -> `initialize()`
- * flow), then walks the folder-first setup step (hardware test 01, findings 1 +
- * 2: no folder is ever restored silently any more, so every session picks its
- * storage location — and the mic permission — via `RecordSetupView` before the
- * record button unlocks). Ends with the record button enabled. */
 export async function reachReady() {
   renderApp();
   await flush();
@@ -160,9 +135,6 @@ export async function reachReady() {
     expect(screen.getByRole("button", { name: "Aufnahme starten" })).not.toBeDisabled(),
   );
   await flush(); // let the setup's mic-permission request settle before the test drives on
-  // The setup step asks for the mic ONCE, purely for the permission (App.tsx's
-  // `prepareRecording` releases that stream again). Every test below counts
-  // `getUserMedia` calls made by RECORDING, so start them from zero.
   getUserMediaMock.mockClear();
 }
 

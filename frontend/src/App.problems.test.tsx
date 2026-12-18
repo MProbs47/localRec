@@ -24,6 +24,7 @@ import {
   tearDownAppHarness,
 } from "./App.problems.harness";
 import { AudioDecodeError } from "./audio/audioDecode";
+import type { LiveCaptureStartOptions } from "./audio/liveCapture";
 import type { Problem } from "./diagnostics/problem";
 import { reportPassGaps } from "./session/sessionController";
 
@@ -256,7 +257,7 @@ function runStatusMessage(): string {
 }
 
 /** The `onMicSilence` / `onSourceEnded` the controller handed to the latest `LiveCapture.start`. */
-function lastCaptureStartOptions(): Record<string, (...args: unknown[]) => void> {
+function lastCaptureStartOptions(): LiveCaptureStartOptions {
   const calls = latestLiveCapture().start.mock.calls;
   return calls[calls.length - 1][0];
 }
@@ -273,7 +274,7 @@ describe("MIC_SILENT", () => {
     await reachReady();
     await startRecording();
 
-    act(() => lastCaptureStartOptions().onMicSilence());
+    act(() => lastCaptureStartOptions().onMicSilence?.());
 
     await waitFor(() => expect(runStatusCode()).toBe("MIC_SILENT"));
     expect(runStatusMessage()).toContain("Kein Signal vom Mikrofon");
@@ -285,7 +286,7 @@ describe("MIC_SILENT", () => {
   it("the meeting path reports MIC_SILENT on the status line too", async () => {
     await reachMeetingRecording();
 
-    act(() => lastCaptureStartOptions().onMicSilence());
+    act(() => lastCaptureStartOptions().onMicSilence?.());
 
     await waitFor(() => expect(runStatusCode()).toBe("MIC_SILENT"));
     expect(runStatusMessage()).toContain("Kein Signal vom Mikrofon");
@@ -298,7 +299,7 @@ describe("MIC_ENDED / SYSTEM_AUDIO_ENDED", () => {
     await reachReady();
     await startRecording();
 
-    act(() => lastCaptureStartOptions().onSourceEnded("microphone"));
+    act(() => lastCaptureStartOptions().onSourceEnded?.("microphone"));
 
     await waitFor(() => expect(runStatusCode()).toBe("MIC_ENDED"));
     expect(runStatusMessage()).toContain("Mikrofon");
@@ -308,7 +309,7 @@ describe("MIC_ENDED / SYSTEM_AUDIO_ENDED", () => {
   it("the system audio ending in an Online Meeting shows SYSTEM_AUDIO_ENDED, and the recording keeps running", async () => {
     await reachMeetingRecording();
 
-    act(() => lastCaptureStartOptions().onSourceEnded("systemAudio"));
+    act(() => lastCaptureStartOptions().onSourceEnded?.("systemAudio"));
 
     await waitFor(() => expect(runStatusCode()).toBe("SYSTEM_AUDIO_ENDED"));
     expect(runStatusMessage()).toContain("Systemaudio");

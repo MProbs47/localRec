@@ -6,6 +6,7 @@ import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  createFileSinkMock,
   deviceState,
   getUserMediaMock,
   latestCoordinator,
@@ -103,6 +104,7 @@ describe("import: file first, folder second", () => {
       }),
       beginRangedDiarization: vi.fn(async () => {
         order.push("beginRangedDiarization");
+        return "";
       }),
       segmentAndEmbedRange: vi.fn(async () => {}),
       finishDiarization: vi.fn(async () => []),
@@ -249,7 +251,7 @@ describe("App state machine (U9)", () => {
      * is still writing used to inherit the previous run's finished speaker step. */
     it("does not report the speaker step finished for a session that ended during the export write", async () => {
       await reachReady();
-      latestCoordinator().sink = { kind: "live-mirror" };
+      latestCoordinator().sink = await createFileSinkMock();
 
       fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
       await waitFor(() => expect(deviceState()).toBe("recording"));
