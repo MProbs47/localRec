@@ -9,10 +9,6 @@ export interface RecoveryOutcome {
   segments: SegmentRecord[];
 }
 
-export async function findCrashCandidates(store: SessionStore): Promise<SessionRecord[]> {
-  return store.listActiveSessions();
-}
-
 /** Returns `null` for a session that was never created. */
 export async function recoverSession(
   store: SessionStore,

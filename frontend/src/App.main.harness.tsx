@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { act } from "react";
 import { expect, vi } from "vitest";
 import App, { type AppProps } from "./App";
+import { findCrashCandidates } from "./App.main.fakes.harness";
 import { LiveCapture } from "./audio/liveCapture";
 import { Engine } from "./engine/engine";
 import { createFileSink, deleteFallbackArtifacts } from "./output/fileSink";
@@ -12,7 +13,7 @@ import type { Clock } from "./runtime/clock";
 import { runDiarization } from "./session/diarizationRun";
 import { postHocRun } from "./session/postHocRun";
 import { RecordingCoordinator } from "./session/recordingCoordinator";
-import { findCrashCandidates, recoverSession } from "./storage/recovery";
+import { recoverSession } from "./storage/recovery";
 import { SessionStore } from "./storage/sessionStore";
 
 export interface FakeEngineInstance {

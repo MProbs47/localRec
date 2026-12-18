@@ -1,7 +1,7 @@
 // Real IndexedDB via `fake-indexeddb`, not a mock of `SessionStore` (AE2, U6 recovery invariants).
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { findCrashCandidates, recoverSession } from "./recovery";
+import { recoverSession } from "./recovery";
 import { type SegmentRecord, SessionStore } from "./sessionStore";
 
 let dbCounter = 0;
@@ -20,7 +20,7 @@ describe("findCrashCandidates (AE2, test scenario 1)", () => {
     await store.createSession("crashed-1", 1000);
     await store.appendSegment(segment("crashed-1", 0), 1000);
 
-    const candidates = await findCrashCandidates(store);
+    const candidates = await store.listActiveSessions();
     expect(candidates.map((s) => s.id)).toEqual(["crashed-1"]);
   });
 
@@ -30,7 +30,7 @@ describe("findCrashCandidates (AE2, test scenario 1)", () => {
     await store.appendSegment(segment("clean-1", 0), 1000);
     await store.closeSession("clean-1", 2000);
 
-    const candidates = await findCrashCandidates(store);
+    const candidates = await store.listActiveSessions();
     expect(candidates).toEqual([]);
   });
 
@@ -43,7 +43,7 @@ describe("findCrashCandidates (AE2, test scenario 1)", () => {
     await store.appendSegment(segment("clean-2", 0), 1000);
     await store.closeSession("clean-2", 2000);
 
-    const candidates = await findCrashCandidates(store);
+    const candidates = await store.listActiveSessions();
     expect(candidates.map((s) => s.id)).toEqual(["crashed-2"]);
   });
 });
@@ -74,7 +74,7 @@ describe("recoverSession (test scenario 2: restore to lastSegmentSeq, no duplica
     const persisted = await store.getSession("crashed-4");
     expect(persisted?.status).toBe("closed");
 
-    expect((await findCrashCandidates(store)).map((s) => s.id)).not.toContain("crashed-4");
+    expect((await store.listActiveSessions()).map((s) => s.id)).not.toContain("crashed-4");
   });
 });
 
@@ -132,7 +132,7 @@ describe("crash-loss window: only FLUSHED segments survive (#14)", () => {
     await live.appendSegment(segment("crashed", 2), 1300); // never flushed: lost with the process
 
     const relaunch = new SessionStore({ dbName, maxBatchSegments: 20 });
-    const candidates = await findCrashCandidates(relaunch);
+    const candidates = await relaunch.listActiveSessions();
     expect(candidates.map((s) => s.id)).toEqual(["crashed"]);
 
     const outcome = await recoverSession(relaunch, "crashed", 5000);

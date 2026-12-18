@@ -28,7 +28,6 @@ const spread = (count: number, dims: number, axis: number, seed: number) => {
 
 const twoTight = [v(1, 0.01), v(0.99, 0), v(0, 1), v(0.01, 0.99)];
 const chain = [v(1, 0), v(0.7, 0.7), v(0, 1)];
-const small = [v(1, 0, 0), v(0.99, 0.01, 0), v(0.98, 0, 0.01), v(0, 1, 0), v(0, 0, 1)];
 const messy = [
   ...spread(9, 4, 0, 1),
   ...spread(7, 4, 1, 2),
@@ -69,16 +68,6 @@ const cases: [string, number[], () => number[]][] = [
     "chain, tight threshold",
     [0, 1, 2],
     () => clusterEmbeddings(chain, { mode: "auto", distanceThreshold: 0.2 }),
-  ],
-  [
-    "minClusterSize absorption",
-    [0, 0, 0, 0, 0],
-    () => clusterEmbeddings(small, { mode: "auto", distanceThreshold: 0.5, minClusterSize: 2 }),
-  ],
-  [
-    "minClusterSize off",
-    [0, 0, 0, 1, 2],
-    () => clusterEmbeddings(small, { mode: "auto", distanceThreshold: 0.5 }),
   ],
   // The overlapping population, cut at every depth from "barely merged" to
   // "everything is one speaker" — this is where merge order actually decides.
@@ -132,11 +121,6 @@ const cases: [string, number[], () => number[]][] = [
     [0, 1, 0, 2, 3, 1, 4, 0, 2, 5, 6, 7, 8, 9, 10, 5, 11, 12, 11, 13, 14, 15, 16, 17],
     () => clusterEmbeddings(messy, { mode: "fixed", k: 18 }),
   ],
-  [
-    "messy, minClusterSize 6",
-    [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0],
-    () => clusterEmbeddings(messy, { mode: "auto", distanceThreshold: 0.35, minClusterSize: 6 }),
-  ],
   // The second clustering path (`clusterWithDurationGuard`'s reliable subset)
   // runs on the same primitive, so it is locked here too.
   [
@@ -182,13 +166,11 @@ describe("clusterEmbeddings: bounded cost at long-recording scale", () => {
     const embeddings = [deg(0), deg(10), deg(70), deg(80)];
     const dist = (a: number, b: number) => 1 - Math.cos(((b - a) * Math.PI) / 180);
 
-    // The two pairs each sit 10° apart — much closer than anything across.
     expect(dist(0, 10)).toBeLessThan(dist(10, 70));
     // Plain average linkage between {0°,10°} and {70°,80°}: the mean of all 4 cross distances.
     const expected = (dist(0, 70) + dist(0, 80) + dist(10, 70) + dist(10, 80)) / 4;
     expect(expected).toBeCloseTo(0.6606, 4);
 
-    // k=2 gives the two tight pairs.
     expect(clusterEmbeddings(embeddings, { mode: "fixed", k: 2 })).toEqual([0, 0, 1, 1]);
     // And the threshold at which they would merge is exactly that average: just
     // below it they stay apart, just above it they become one.

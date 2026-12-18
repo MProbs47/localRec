@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import type { SessionRecord } from "./storage/sessionStore";
 
 // Mocks. App does `new Engine()` / `new LiveCapture()` / `new
 // RecordingCoordinator({...})` / `new SessionStore()` internally — each
@@ -109,12 +110,13 @@ export class SessionStore {
   static instances: SessionStore[] = [];
   closeSession = vi.fn(async () => {});
   deleteAllSessions = vi.fn(async () => {});
+  listActiveSessions = findCrashCandidates;
   constructor() {
     SessionStore.instances.push(this);
   }
 }
 
-export const findCrashCandidates = vi.fn(async () => []);
+export const findCrashCandidates = vi.fn(async (): Promise<SessionRecord[]> => []);
 export const recoverSession = vi.fn(async () => null);
 
 export class WakeLockController {

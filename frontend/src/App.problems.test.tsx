@@ -5,7 +5,6 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { reportPassGaps } from "./App";
 import {
   deviceState,
   expectRunStatus,
@@ -25,6 +24,7 @@ import {
 } from "./App.problems.harness";
 import { AudioDecodeError } from "./audio/audioDecode";
 import type { Problem } from "./diagnostics/problem";
+import { reportPassGaps } from "./session/sessionController";
 
 vi.mock("./engine/engine", () => import("./App.problems.fakes.harness"));
 vi.mock("./audio/liveCapture", () => import("./App.problems.fakes.harness"));

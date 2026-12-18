@@ -1,7 +1,6 @@
 /** U12a: `RecordingCoordinator` against a real `SessionStore` (fake-indexeddb) and in-memory hardware fakes. */
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { findCrashCandidates } from "../storage/recovery";
 import { makeHarness, now, resetClock } from "./recordingCoordinator.harness";
 
 beforeEach(() => {
@@ -23,7 +22,7 @@ describe("RecordingCoordinator.start", () => {
     ]);
     expect(h.coordinator.active).toBe(true);
 
-    const candidates = await findCrashCandidates(h.store);
+    const candidates = await h.store.listActiveSessions();
     expect(candidates.map((c) => c.id)).toEqual(["sess-0"]); // active until a clean stop
 
     expect(h.wake.provider.request).toHaveBeenCalledTimes(1);
@@ -129,7 +128,7 @@ describe("RecordingCoordinator.start", () => {
     await expect(h.coordinator.start(h.recorder.start)).rejects.toThrow("picker cancelled");
     expect(h.coordinator.active).toBe(false);
     // Nothing half-open: no session created, wake lock not held.
-    expect(await findCrashCandidates(h.store)).toEqual([]);
+    expect(await h.store.listActiveSessions()).toEqual([]);
     expect(h.wake.provider.request).not.toHaveBeenCalled();
   });
 });
@@ -228,7 +227,7 @@ describe("RecordingCoordinator.stop", () => {
 
     expect(h.coordinator.active).toBe(false);
     for (const file of h.sink.files.values()) expect(file.closed).toBe(true);
-    expect(await findCrashCandidates(h.store)).toEqual([]); // clean stop → closed
+    expect(await h.store.listActiveSessions()).toEqual([]); // clean stop → closed
     expect(h.recorder.handle.stopped).toBe(true);
     expect(h.wake.sentinels[0].released).toBe(true);
   });
@@ -283,6 +282,6 @@ describe("RecordingCoordinator.stop", () => {
 
     expect(h.coordinator.phase).toBe("stopped");
     expect(h.persistenceFailures).toEqual([]);
-    expect(await findCrashCandidates(h.store)).toEqual([]); // the session still closed cleanly
+    expect(await h.store.listActiveSessions()).toEqual([]); // the session still closed cleanly
   });
 });

@@ -17,9 +17,6 @@ import { useRunClocks } from "./useRunClocks";
 import { useSessionWiring } from "./useSessionWiring";
 import "./ui/theme.css";
 
-// `App.problems.test.tsx` imports `reportPassGaps` through this path.
-export { reportPassGaps } from "./session/sessionController";
-
 export interface AppProps {
   /** Test seam: a silent clock avoids real setInterval ticks. */
   clock?: Clock;

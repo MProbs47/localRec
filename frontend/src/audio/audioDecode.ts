@@ -7,15 +7,6 @@ export type AudioDecodeErrorCode =
   | "AUDIO_NO_AUDIO_TRACK"
   | "AUDIO_RANGE_READ_FAILED";
 
-/** Support text, deliberately not translated (owner's call; ADR-0005). */
-export const AUDIO_DECODE_CODE_DESCRIPTIONS: Record<AudioDecodeErrorCode, string> = {
-  AUDIO_EMPTY_FILE: "The selected file contains no audio.",
-  AUDIO_DECODE_REJECTED:
-    "This file could not be opened, or its audio codec is one this browser cannot decode.",
-  AUDIO_NO_AUDIO_TRACK: "This file contains no audio track the reader can use.",
-  AUDIO_RANGE_READ_FAILED: "Reading a section of the recording failed part-way through.",
-};
-
 export class AudioDecodeError extends Error {
   readonly code: AudioDecodeErrorCode;
   readonly reason: string;

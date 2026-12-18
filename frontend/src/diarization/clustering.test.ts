@@ -84,44 +84,9 @@ describe("clusterEmbeddings", () => {
     const options: ClusterOptions = { mode: "auto", distanceThreshold: 0.3 };
     expect(new Set(clusterEmbeddings(embeddings, options)).size).toBe(1);
   });
-
-  it("minClusterSize absorbs small clusters into the nearest large one (pyannote-style singleton cleanup)", () => {
-    // Two large speakers (12 each) plus two outlier segments a tight threshold
-    // leaves as their own clusters — the short-interjection failure mode.
-    const A = Array.from({ length: 12 }, () => v(1, 0));
-    const B = Array.from({ length: 12 }, () => v(0, 1));
-    const C = v(1, 0.5); // outlier, nearer A
-    const D = v(0.5, 1); // outlier, nearer B
-    const embeddings = [...A, C, ...B, D]; // A:0-11, C:12, B:13-24, D:25
-
-    // Without min_cluster_size: C and D survive as spurious singleton speakers.
-    const withoutMin = clusterEmbeddings(embeddings, { mode: "auto", distanceThreshold: 0.05 });
-    expect(new Set(withoutMin).size).toBeGreaterThan(2);
-
-    // With min_cluster_size=12: the singletons fold into the nearest large
-    // cluster by centroid distance → exactly two speakers.
-    const withMin = clusterEmbeddings(embeddings, {
-      mode: "auto",
-      distanceThreshold: 0.05,
-      minClusterSize: 12,
-    });
-    expect(new Set(withMin).size).toBe(2);
-    expect(withMin[12]).toBe(withMin[0]); // C absorbed into A
-    expect(withMin[25]).toBe(withMin[13]); // D absorbed into B
-  });
 });
 
 describe("clusterEmbeddings", () => {
-  it("minClusterSize is a no-op when no cluster reaches the size (nothing to absorb into)", () => {
-    const embeddings = [v(1, 0), v(0, 1), v(-1, 0)];
-    const labels = clusterEmbeddings(embeddings, {
-      mode: "auto",
-      distanceThreshold: 0.05,
-      minClusterSize: 12,
-    });
-    expect(new Set(labels).size).toBe(3); // all small, no large cluster → unchanged
-  });
-
   it("never merges a pair whose distance is undefined (NaN embedding), even when fewer than k clusters would remain", () => {
     // Pinned as today's behaviour for degenerate input: a NaN component makes
     // every distance to that embedding NaN, which is never "closest", so the
@@ -225,18 +190,6 @@ describe("clusterWithDurationGuard", () => {
       minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
     });
     expect(new Set(labels).size).toBe(2);
-
-    // And this is what used to happen — kept as the explicit contrast, so the
-    // reason the knob is off in production stays visible.
-    const collapsed = clusterWithDurationGuard(embeddings, durationsMs, {
-      clustering: {
-        mode: "auto",
-        distanceThreshold: DEFAULT_CLUSTER_THRESHOLD,
-        minClusterSize: 12,
-      },
-      minReliableDurationMs: DEFAULT_MIN_RELIABLE_DURATION_MS,
-    });
-    expect(new Set(collapsed).size).toBe(1);
   });
 });
 

@@ -71,9 +71,8 @@ at runtime into the browser's own Cache API, kept fully separate from the
 app-shell asset pipeline. Every model the app has ever kept lives in Cache
 Storage — Whisper and pyannote in transformers.js' own `transformers-cache`,
 the WeSpeaker embedder in this app's `ort-model-cache`
-(`frontend/src/storage/ortModelCache.ts`). `modelCache.ts` is only the HF-URL builder
-now; the OPFS downloader it once held was never wired to a live download and
-left the tree — an earlier version of this entry claimed the diarization set
+(`frontend/src/storage/ortModelCache.ts`). The OPFS downloader a `modelCache.ts` once held was
+never wired to a live download and left the tree — an earlier version of this entry claimed the diarization set
 used it, which cost a night of debugging in the wrong place. Two consequences
 follow and are load-bearing: anything that clears Cache Storage must spare the
 three names in `appShellCache.ts`'s `KEPT_CACHE_NAMES` (the ORT WASM bucket,

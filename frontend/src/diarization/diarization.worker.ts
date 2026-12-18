@@ -12,7 +12,6 @@ import * as Comlink from "comlink";
 // MUST stay `onnxruntime-web/webgpu`, transformers.js' own specifier: a bare import is a second ORT
 // runtime with its own `env`, so the pin below would miss it (see ADR-0008).
 import * as ort from "onnxruntime-web/webgpu";
-import { buildHfResolveUrl } from "../storage/modelCache";
 import { fetchOrtModelCached } from "../storage/ortModelCache";
 import { diagnosticMessage } from "../worker/model/diagnosticMessage";
 import { pinOrtWasmToLocalAssets, resolveOrtNumThreads } from "../worker/model/ortWasmPaths";
@@ -73,17 +72,12 @@ const engine = new PyannoteWeSpeakerEngine({
       const inputs = await processor(pcm);
       const { logits } = await model(inputs);
       const result = processor.post_process_speaker_diarization(logits, pcm.length);
-      // Drop pyannote's local ids; global speakers come from clustering.
       return (result[0] ?? []).map((region) => ({ start: region.start, end: region.end }));
     };
   },
 
   async loadEmbedder() {
-    const url = buildHfResolveUrl(
-      WESPEAKER_MODEL_ID,
-      WESPEAKER_ONNX_PATH,
-      WESPEAKER_MODEL_REVISION,
-    );
+    const url = `https://huggingface.co/${WESPEAKER_MODEL_ID}/resolve/${WESPEAKER_MODEL_REVISION}/${WESPEAKER_ONNX_PATH}`;
     // BYTES, not the URL: ORT would fetch it past the Cache-Storage layer and break the Offline Promise.
     const modelBytes = await fetchOrtModelCached(url, {
       // The code and the error only — the warning's message holds the model URL.
@@ -109,7 +103,6 @@ const postSpeakerPassStats = (detail: string) =>
   self.postMessage(diagnosticMessage("SPEAKER_PASS_STATS", detail));
 let rangedRun = createRangedDiarizer(engine, {}, postSpeakerPassStats);
 
-// Which run `rangedRun` belongs to (see `runToken.ts`).
 const runs = createRunTokenGate();
 
 const api: DiarizationWorkerApi = {

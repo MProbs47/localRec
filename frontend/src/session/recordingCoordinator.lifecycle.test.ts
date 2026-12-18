@@ -1,7 +1,6 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { FileSink } from "../output/fileSink";
-import { findCrashCandidates } from "../storage/recovery";
 import { FakeSink, makeHarness, resetClock } from "./recordingCoordinator.harness";
 
 beforeEach(() => {
@@ -41,7 +40,7 @@ describe("RecordingCoordinator lifecycle (U1)", () => {
 
     expect(h.createSink).toHaveBeenCalledTimes(1);
     expect(h.coordinator.phase).toBe("active");
-    const candidates = await findCrashCandidates(h.store);
+    const candidates = await h.store.listActiveSessions();
     expect(candidates).toHaveLength(1); // exactly one session, not two
   });
 
@@ -52,7 +51,7 @@ describe("RecordingCoordinator lifecycle (U1)", () => {
     await expect(h.coordinator.start(h.recorder.start)).resolves.toBeUndefined();
     expect(h.coordinator.phase).toBe("active");
     // The session is live and crash-recoverable despite the wake lock failure.
-    expect(await findCrashCandidates(h.store)).toHaveLength(1);
+    expect(await h.store.listActiveSessions()).toHaveLength(1);
   });
 
   it("rolls back to idle when start fails, so a retry can start cleanly", async () => {
@@ -148,7 +147,7 @@ describe("RecordingCoordinator: persistence failures reach the caller (R22)", ()
     // Deliberately NOT closed: an `active` session is what `recovery.ts`
     // surfaces on the next launch, which is right when the tail could not be
     // persisted. Reporting must not change that.
-    expect(await findCrashCandidates(h.store)).toHaveLength(1);
+    expect(await h.store.listActiveSessions()).toHaveLength(1);
   });
 
   it("says nothing when everything writes", async () => {

@@ -1,7 +1,7 @@
 import { type RefObject, useCallback, useEffect, useState } from "react";
 import { type Problem, problemOf } from "./diagnostics/problem";
 import type { SessionController } from "./session/sessionController";
-import { findCrashCandidates, recoverSession } from "./storage/recovery";
+import { recoverSession } from "./storage/recovery";
 import type { SessionRecord, SessionStore } from "./storage/sessionStore";
 
 /**
@@ -21,7 +21,8 @@ export function useRecoveryOffer(
     if (!store) return;
     let cancelled = false;
 
-    void findCrashCandidates(store)
+    void store
+      .listActiveSessions()
       .then((candidates) => {
         if (cancelled || candidates.length === 0) return;
         if (recoveryConsumedRef.current) return;

@@ -3,13 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { act } from "react";
 import { expect, vi } from "vitest";
 import App, { type AppProps } from "./App";
+import { findCrashCandidates } from "./App.problems.fakes.harness";
 import { LiveCapture } from "./audio/liveCapture";
 import { Engine } from "./engine/engine";
 import type { Clock } from "./runtime/clock";
 import { runDiarization } from "./session/diarizationRun";
 import { postHocRun } from "./session/postHocRun";
 import { RecordingCoordinator } from "./session/recordingCoordinator";
-import { findCrashCandidates } from "./storage/recovery";
 
 export interface FakeEngineInstance {
   load: ReturnType<typeof vi.fn>;

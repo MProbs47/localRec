@@ -3,9 +3,9 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { act } from "react";
 import { expect, vi } from "vitest";
 import App, { type AppProps } from "./App";
+import { findCrashCandidates } from "./App.recovery.fakes.harness";
 import { Engine } from "./engine/engine";
 import type { Clock } from "./runtime/clock";
-import { findCrashCandidates } from "./storage/recovery";
 import type { SessionRecord } from "./storage/sessionStore";
 
 export interface FakeEngineInstance {

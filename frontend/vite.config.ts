@@ -22,8 +22,7 @@ import {
  *
  * `generateSW` (the default strategy) precaches the App Shell. The Whisper
  * model (~1.5 GB, KTD5) is NEVER part of that: it's fetched at runtime by
- * the app itself (transformers.js' own Cache API bucket, not OPFS — see
- * `src/storage/modelCache.ts`), not through the build's asset pipeline. These
+ * the app itself (transformers.js' own Cache API bucket, not OPFS), not through the build's asset pipeline. These
  * `globIgnores` are a defensive backstop in case a model-shaped file ever
  * ends up under `public/` or the build output by mistake — Workbox's
  * `maximumFileSizeToCacheInBytes` default (2 MiB) is deliberately left

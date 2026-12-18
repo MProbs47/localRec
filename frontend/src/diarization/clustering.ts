@@ -9,12 +9,7 @@
 import { findClosestPair, initialLinkageState, mergeClusters, remainingClusters } from "./linkage";
 
 export type ClusterOptions =
-  | {
-      mode: "auto";
-      distanceThreshold: number;
-      /** pyannote's `min_cluster_size`: smaller clusters are absorbed into the nearest LARGE one. Omit/≤1 to disable. */
-      minClusterSize?: number;
-    }
+  | { mode: "auto"; distanceThreshold: number }
   | { mode: "fixed"; k: number };
 
 /** `1 - cosineSimilarity`, in [0, 2]. A zero-norm vector is distance 1, never a NaN that would poison the linkage. */
@@ -58,24 +53,6 @@ function nearestCentroid(vec: Float32Array, centroids: readonly Float32Array[]):
   return best;
 }
 
-/** One pass against the original large centroids (pyannote's `argmin(cdist(small, large))`); no large cluster → unchanged. */
-function absorbSmallClusters(
-  clusters: number[][],
-  embeddings: readonly Float32Array[],
-  minSize: number,
-): number[][] {
-  const large = clusters.filter((c) => c.length >= minSize);
-  const small = clusters.filter((c) => c.length < minSize);
-  if (large.length === 0 || small.length === 0) return clusters;
-
-  const largeCentroids = large.map((c) => centroidOf(c, embeddings));
-  for (const sc of small) {
-    const best = nearestCentroid(centroidOf(sc, embeddings), largeCentroids);
-    large[best] = large[best].concat(sc);
-  }
-  return large;
-}
-
 // ONE flat `Float32Array` (`i * n + j`), also the CLUSTER matrix kept current
 // by Lance-Williams; half the bytes of nested arrays. Tested: allocated once.
 function buildDistanceMatrix(embeddings: readonly Float32Array[]): Float32Array {
@@ -113,12 +90,7 @@ export function clusterEmbeddings(
     mergeClusters(state, pair.i, pair.j);
   }
 
-  let clusters = remainingClusters(state);
-
-  // Auto mode only; after the threshold cut, before labelling.
-  if (options.mode === "auto" && options.minClusterSize && options.minClusterSize > 1) {
-    clusters = absorbSmallClusters(clusters, embeddings, options.minClusterSize);
-  }
+  const clusters = remainingClusters(state);
 
   // Label by first appearance: order by smallest member index.
   const ordered = clusters
