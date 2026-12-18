@@ -51,6 +51,6 @@ folder picker cannot run under Vitest and stay a hand test.
 
 ## Measure
 
-Known open point (hardware milestone): `recorder.stop()` flushes the last MediaRecorder chunk
-asynchronously, so on a real browser it can land after the `.webm` writer has closed; the transcript is
-unaffected.
+`stop()` waits up to 1 s for the recorder's end (its `stop` event, after the final chunk), then drains the
+`.webm` writes, which run one after another in arrival order, then closes the file. A chunk arriving after
+that bound is dropped without a failure report (#79).

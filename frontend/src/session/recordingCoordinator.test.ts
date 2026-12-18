@@ -206,9 +206,8 @@ describe("RecordingCoordinator audio + heartbeat", () => {
     await h.coordinator.start(h.recorder.start);
     h.recorder.emit(new Blob([new Uint8Array([1, 2, 3, 4])]));
     h.recorder.emit(new Blob([new Uint8Array([5, 6])]));
-    // writeChunk is async (blob.arrayBuffer) — let microtasks drain.
-    await Promise.resolve();
-    await Promise.resolve();
+    // Writes are async (blob.arrayBuffer) and queued one after another — let them drain.
+    await new Promise((resolve) => setTimeout(resolve, 0));
     expect(h.sink.files.get("transkript-2026-12-18-1430.webm")!.bytes()).toBe(6);
   });
 

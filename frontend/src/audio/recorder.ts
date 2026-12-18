@@ -9,6 +9,7 @@ interface MediaRecorderDataEvent {
 
 interface MediaRecorderLike {
   ondataavailable: ((event: MediaRecorderDataEvent) => void) | null;
+  onstop: (() => void) | null;
   start(timesliceMs?: number): void;
   stop(): void;
 }
@@ -41,11 +42,16 @@ function getMediaRecorderCtor(): MediaRecorderCtorLike {
   return (globalThis as unknown as { MediaRecorder: MediaRecorderCtorLike }).MediaRecorder;
 }
 
+/** `stop()` resolves on the recorder's `stop` event, which a real recorder fires after its final `dataavailable` (#79). */
+export interface OpusRecorder {
+  stop(): Promise<void>;
+}
+
 /** Reality boundary: untestable outside a browser; `selectRecorderMimeType` carries the tested logic. */
 export function startOpusRecorder(
   stream: MediaStreamLike,
   options: OpusRecorderOptions,
-): MediaRecorderLike {
+): OpusRecorder {
   const MediaRecorderCtor = getMediaRecorderCtor();
   const mimeType = selectRecorderMimeType((candidate) =>
     MediaRecorderCtor.isTypeSupported(candidate),
@@ -60,6 +66,14 @@ export function startOpusRecorder(
     }
   };
 
+  const ended = new Promise<void>((resolve) => {
+    recorder.onstop = () => resolve();
+  });
   recorder.start(options.timesliceMs ?? RECORDER_TIMESLICE_MS);
-  return recorder;
+  return {
+    stop() {
+      recorder.stop();
+      return ended;
+    },
+  };
 }

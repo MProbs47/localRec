@@ -1,7 +1,6 @@
 /** Output half of a Recording Session (lifecycle: ADR-0001). The `.webm` is the one durable copy, so a failed write must reach the user (R22). */
 
-import { AudioWriter } from "../output/audioWriter";
-import type { FileSink } from "../output/fileSink";
+import type { AppendableFile, FileSink } from "../output/fileSink";
 import { SrtWriter } from "../output/srtWriter";
 import { TxtWriter } from "../output/txtWriter";
 import type { WakeLockController } from "../runtime/wakeLock";
@@ -14,7 +13,8 @@ export interface FinalSegment {
 }
 
 export interface RecorderHandle {
-  stop(): void;
+  /** A returned promise resolves after the recorder's last chunk went to `onChunk`. */
+  stop(): void | Promise<void>;
 }
 
 export type RecorderStarter = (onChunk: (blob: Blob) => void) => RecorderHandle | null;
@@ -34,6 +34,9 @@ export interface RecordingCoordinatorDeps {
 }
 
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
+
+/** How long `stop()` waits for the recorder's last chunk. A chunk arriving later is dropped silently: the `.webm` is already closed. */
+const RECORDER_END_WAIT_MS = 1000;
 
 /** The one place a Run's base name is built: `transkript-YYYY-MM-DD-HHMM`, LOCAL time. All of a Run's files (also the `-sprecher.*` ones) share it. Keep in step with `RUN_FILE_NAME` in fileSink.ts. */
 function runBaseName(startedAtMs: number): string {
@@ -56,7 +59,7 @@ export class RecordingCoordinator {
 
   #txt: TxtWriter | null = null;
   #srt: SrtWriter | null = null;
-  #audio: AudioWriter | null = null;
+  #audio: AppendableFile | null = null;
   /** Whether THIS session opened a `.webm`; `#audio` is cleared by `stop()` before the read-back. */
   #wroteAudio = false;
   #recorder: RecorderHandle | null = null;
@@ -71,6 +74,8 @@ export class RecordingCoordinator {
   #phase: RecordingPhase = "idle";
   /** Serializes segment writes; `stop()` awaits it so the worker's trailing `final` is written BEFORE the writers close (ADR-0001). */
   #writeChain: Promise<void> = Promise.resolve();
+  /** Serializes `.webm` chunk writes in arrival order; `stop()` awaits it before closing the file. */
+  #audioChain: Promise<void> = Promise.resolve();
 
   constructor(deps: RecordingCoordinatorDeps) {
     this.#deps = deps;
@@ -136,14 +141,12 @@ export class RecordingCoordinator {
       this.#srt = new SrtWriter(srtFile);
 
       this.#recorder = startRecorder((blob) => {
-        void this.#audio?.writeChunk(blob).catch((error: unknown) => {
-          this.#deps.onPersistenceFailure?.({ what: "audio", error });
-        });
+        this.#enqueueAudio(blob);
       });
       this.#wroteAudio = false;
       if (this.#recorder) {
         const webmFile = await sink.openFile(`${base}.webm`, { truncate: true });
-        this.#audio = new AudioWriter(webmFile);
+        this.#audio = webmFile;
         this.#wroteAudio = true;
       }
 
@@ -168,6 +171,23 @@ export class RecordingCoordinator {
       await this.#rollbackStart();
       throw err;
     }
+  }
+
+  /** A chunk after `stop()` closed the file is dropped, not reported. */
+  #enqueueAudio(blob: Blob): void {
+    const file = this.#audio;
+    if (!file) return;
+    const buffer = blob.arrayBuffer(); // read at arrival; only the append waits its turn
+    const previous = this.#audioChain;
+    this.#audioChain = (async () => {
+      const bytes = new Uint8Array(await buffer);
+      await previous;
+      try {
+        await file.append(bytes);
+      } catch (error) {
+        this.#deps.onPersistenceFailure?.({ what: "audio", error });
+      }
+    })();
   }
 
   /** Undoes a failed `start()` in reverse order, each step isolated. Close failures are NOT reported (R22 covers a running Recording; ADR-0001). The sink and its name stay, as after `stop()`. */
@@ -241,7 +261,7 @@ export class RecordingCoordinator {
     }
   }
 
-  /** Ends the recording; idempotent. Open point (hardware milestone): MediaRecorder's last chunk can land after the `.webm` writer closed. */
+  /** Ends the recording; idempotent. Waits (bounded) for the recorder's last chunk, then drains the writes before closing. */
   async stop(): Promise<void> {
     // Flip to `stopping` synchronously: a racing restart or second `stop()` is rejected (ADR-0001).
     if (this.#phase !== "active") return;
@@ -251,8 +271,17 @@ export class RecordingCoordinator {
       this.#clearInterval(this.#heartbeatId);
       this.#heartbeatId = null;
     }
-    this.#recorder?.stop();
+    const recorder = this.#recorder;
     this.#recorder = null;
+    try {
+      await Promise.race([
+        recorder?.stop(),
+        new Promise<void>((resolve) => setTimeout(resolve, RECORDER_END_WAIT_MS)),
+      ]);
+    } catch {
+      // a recorder that fails to stop still lets the Run end
+    }
+    await this.#audioChain;
 
     // Drain pending segment writes BEFORE closing the writers; `#phase` is 'stopping', so nothing new enqueues.
     await this.#writeChain;

@@ -76,20 +76,44 @@ function fakeWakeLock() {
   return { controller: new WakeLockController(provider), sentinels, provider };
 }
 
-/** A fake recorder that exposes its `onChunk` so tests can push audio blobs. */
+const nextTask = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/**
+ * A fake recorder that exposes its `onChunk` so tests can push audio blobs. Like a real
+ * `MediaRecorder`, `stop()` hands over the final chunk (`dataavailable`) in a later task and then
+ * signals the end (`stop` event): here, the promise `stop()` returns resolves.
+ */
 function fakeRecorder() {
+  let onChunk: ((b: Blob) => void) | null = null;
+  let finalChunk: Blob | null = null;
+  let silentAfterStop = false;
   const handle: RecorderHandle & { stopped: boolean } = {
     stopped: false,
-    stop() {
+    async stop() {
       this.stopped = true;
+      if (silentAfterStop) return new Promise<void>(() => {}); // neither a final chunk nor an end
+      await nextTask();
+      if (finalChunk) onChunk?.(finalChunk);
+      await nextTask();
     },
   };
-  let onChunk: ((b: Blob) => void) | null = null;
   const start = (cb: (b: Blob) => void): RecorderHandle => {
     onChunk = cb;
     return handle;
   };
-  return { start, handle, emit: (b: Blob) => onChunk?.(b) };
+  return {
+    start,
+    handle,
+    emit: (b: Blob) => onChunk?.(b),
+    /** The chunk the recorder still delivers after `stop()` (a real one flushes its buffer). */
+    queueFinalChunk: (b: Blob) => {
+      finalChunk = b;
+    },
+    /** After `stop()` the recorder delivers nothing and never signals its end. */
+    goSilentAfterStop: () => {
+      silentAfterStop = true;
+    },
+  };
 }
 
 // --- Harness ---------------------------------------------------------------
