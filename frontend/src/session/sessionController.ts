@@ -140,6 +140,10 @@ export class SessionController {
     for (const listener of this.#listeners) listener();
   }
 
+  #publishRanges(done: number, total: number): void {
+    this.#publish({ processing: { ...this.#snapshot.processing, ranges: { done, total } } });
+  }
+
   /** Synchronous, so a pass of the previous session is stale from the first instant of the new one. */
   #beginSession(): RunToken {
     this.#runSequence += 1;
@@ -398,6 +402,8 @@ export class SessionController {
         this.#deps.transcriptStore.append(segment);
       },
       onPhase: (phase) => this.#publish({ processing: { phase } }),
+      onRangeCount: (total) => this.#publishRanges(0, total),
+      onRangeDone: (done, total) => this.#publishRanges(done, total),
       diarization,
     })
       .then((pass) => {

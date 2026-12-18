@@ -34,16 +34,18 @@ export function DownloadingScreen({ loadProgress }: { loadProgress: number }) {
 }
 
 /**
- * Whisper reports no mid-inference progress (only 0→1), so a percentage bar
- * would sit at 0 % for the whole run and read as hung: show phase label,
- * activity dots and a moving elapsed timer instead.
+ * Whisper reports no mid-inference progress (only 0→1), so no percentage bar:
+ * phase label, activity dots, completed Ranges of N (real callbacks only) and a
+ * moving elapsed timer.
  */
 export function ImportingScreen({
   importPhase,
   importElapsedMs,
+  ranges,
 }: {
   importPhase: ImportPhase;
   importElapsedMs: number;
+  ranges?: { done: number; total: number } | null;
 }) {
   const label =
     importPhase === "decoding" ? t("firstRun.decodingLabel") : t("firstRun.transcribingLabel");
@@ -53,6 +55,14 @@ export function ImportingScreen({
         {label} <RecordingDots />
       </p>
       <p className="first-run__progress-label">
+        {ranges && ranges.total > 0 && (
+          <>
+            {t("annotation.rangeProgress", {
+              done: String(ranges.done),
+              total: String(ranges.total),
+            })}{" "}
+          </>
+        )}
         {t("firstRun.elapsedSince", { elapsed: formatElapsedShort(importElapsedMs) })}
       </p>
       {importElapsedMs >= 90_000 && (

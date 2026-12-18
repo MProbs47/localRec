@@ -9,8 +9,10 @@ export interface SessionSnapshot {
   /** True once saving the transcript to disk has failed in this session. */
   readonly saveFailed: boolean;
   readonly processing: {
-    /** Which import step is running. No progress fraction: Whisper reports only 0→1, so a percentage bar would sit at 0% and read as hung. */
+    /** Which import step is running. */
     readonly phase: ImportPhase;
+    /** Completed Ranges of N, from the pass's own callbacks; absent until the count is known. No fraction bar: Whisper reports only 0→1 within a Range. */
+    readonly ranges?: { readonly done: number; readonly total: number } | null;
   };
   readonly output: {
     readonly chosen: boolean;

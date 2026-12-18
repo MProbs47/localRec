@@ -78,6 +78,7 @@ export function DeviceScreen(props: DeviceScreenProps) {
       <ImportingScreen
         importPhase={props.session.processing.phase}
         importElapsedMs={props.importElapsedMs}
+        ranges={props.session.processing.ranges}
       />
     );
 

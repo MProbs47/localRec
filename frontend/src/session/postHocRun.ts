@@ -35,6 +35,8 @@ export interface PostHocRunDeps {
   diarization?: RangeDiarizationConsumer;
   onPhase?: (phase: ImportPhase) => void;
   onRangeCount?: (rangeCount: number) => void;
+  /** After each Range is walked: how many are done, of how many. */
+  onRangeDone?: (done: number, rangeCount: number) => void;
 }
 
 export interface PostHocRunResult {
@@ -128,8 +130,10 @@ async function processRange(range: PcmRange, loop: RangeLoop): Promise<void> {
 
 async function walkRanges(source: PcmRangeSource, loop: RangeLoop): Promise<void> {
   const { transcriber, speakers } = loop;
+  let done = 0;
   for await (const range of source.ranges()) {
     await processRange(range, loop);
+    loop.deps.onRangeDone?.(++done, source.rangeCount);
 
     // Nothing left to feed: stop decoding ranges nobody reads (R20 watchdog). `break` still runs the generator's `return()`.
     if (!transcriber && !speakers.consumer) break;
