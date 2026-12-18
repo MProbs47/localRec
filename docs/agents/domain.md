@@ -8,13 +8,13 @@ codebase. **Layout: single-context.**
 - **`CONTEXT.md`** at the repo root — present, and the primary source. It is the ubiquitous language
   (Recording, Run, Range, Seam, Gap, Speaker Timeline, Annotation, Export …) plus the decision codes
   the code comments cite.
-- **`docs/adr/`** — `template.md` and the first ADRs, `0001`–`0012`. Older cited
-  codes are not there yet; see "ADRs" below before concluding anything from that.
+- **`docs/adr/`** — `template.md` and ADRs `0001`–`0012`. Older cited
+  codes are explained in `CONTEXT.md`; see "ADRs" below before concluding anything from that.
 
 There is no `CONTEXT-MAP.md` and no per-context `CONTEXT.md`; this is a single-package repo
 (`frontend/package.json`, no workspaces).
 
-## ADRs: the first exist, older cited codes do not
+## ADRs: 0001–0012 exist, older cited codes are explained in CONTEXT.md
 
 **Read this before searching for `docs/adr/`.** `docs/adr/` holds
 `template.md` and ADRs 0001–0012 (0001 is the recording lifecycle, cited from

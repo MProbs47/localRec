@@ -110,10 +110,9 @@ What the diagram can't show but the architecture rests on:
   pass feeds transcription and speaker detection at the same time rather than reading the
   file twice, and speakers are still clustered **globally** at the end, so a voice keeps one
   identity across the whole recording. Measured on a 2 h 40 recording: 1 h 54 end to end,
-  with memory finishing below where it started. The reasoning, the discarded approaches and
-  what is still open are written up in
-  [`docs/solutions/`](docs/solutions/architecture-patterns/ranged-audio-decode-pipeline-for-long-recordings.md)
-  (in German).
+  with memory finishing below where it started. The reasoning is written up in
+  [ADR-0004](docs/adr/0004-decoding-in-ranges.md) and
+  [ADR-0005](docs/adr/0005-decode-diagnostics-report.md).
 - **A partial failure costs only its part.** A range that won't decode becomes a marked gap
   instead of ending the run, a failed speaker pass costs the speakers and not the
   transcript, and a rejected write is reported rather than swallowed.
