@@ -15,7 +15,7 @@ import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PickedAudioFile } from "../input/audioFileSource";
-import type { SessionSnapshot } from "../session/sessionController";
+import type { SessionSnapshot } from "../session/sessionSnapshot";
 import { ImportView } from "./ImportView";
 
 afterEach(() => {

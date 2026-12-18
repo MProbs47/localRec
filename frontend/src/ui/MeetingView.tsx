@@ -7,7 +7,7 @@
  */
 
 import { t } from "../i18n";
-import type { SessionSnapshot } from "../session/sessionController";
+import type { SessionSnapshot } from "../session/sessionSnapshot";
 
 export function MeetingView({
   output,

@@ -17,7 +17,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { problemOf } from "../diagnostics/problem";
 import type { AlignedSegment } from "../diarization/align";
 import { TranscriptStore } from "../output/transcriptStore";
-import type { AnnotationState, SessionSnapshot } from "../session/sessionController";
+import type { AnnotationState } from "../session/sessionController";
+import type { SessionSnapshot } from "../session/sessionSnapshot";
 import { StoppedScreen } from "./StoppedScreen";
 
 afterEach(() => {

@@ -15,7 +15,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AlignedSegment } from "../diarization/align";
 import { TranscriptStore } from "../output/transcriptStore";
-import type { SessionSnapshot } from "../session/sessionController";
+import type { SessionSnapshot } from "../session/sessionSnapshot";
 import { StoppedScreen } from "./StoppedScreen";
 
 const SPEAKER_FILE = "transkript-2026-12-18-1430-sprecher.txt";

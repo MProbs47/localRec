@@ -1,5 +1,5 @@
 import { t } from "../i18n";
-import type { SessionSnapshot } from "../session/sessionController";
+import type { SessionSnapshot } from "../session/sessionSnapshot";
 import type { DeviceState } from "./deviceState";
 import type { Mode } from "./ModeToggle";
 

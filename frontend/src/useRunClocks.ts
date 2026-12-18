@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { Clock } from "./runtime/clock";
-import type { SessionSnapshot } from "./session/sessionController";
+import type { SessionSnapshot } from "./session/sessionSnapshot";
 
 interface RunClocksInput {
   clock: Clock;

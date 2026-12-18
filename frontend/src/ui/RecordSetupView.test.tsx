@@ -10,7 +10,7 @@
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { setLocale } from "../i18n/locale";
-import type { SessionSnapshot } from "../session/sessionController";
+import type { SessionSnapshot } from "../session/sessionSnapshot";
 import { RecordSetupView } from "./RecordSetupView";
 
 afterEach(() => {

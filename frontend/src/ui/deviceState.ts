@@ -5,7 +5,7 @@
  */
 
 import type { EngineStatus } from "../engine/engine";
-import type { SessionSnapshot } from "../session/sessionController";
+import type { SessionSnapshot } from "../session/sessionSnapshot";
 
 export type DeviceState =
   | "idle"

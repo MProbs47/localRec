@@ -11,7 +11,7 @@ import {
   type PickedAudioFile,
   pickAudioFile,
 } from "../input/audioFileSource";
-import type { SessionSnapshot } from "../session/sessionController";
+import type { SessionSnapshot } from "../session/sessionSnapshot";
 
 export interface ImportViewProps {
   onFileSelected: (file: PickedAudioFile) => void;

@@ -19,16 +19,11 @@ import {
   DEFAULT_LANGUAGE,
   type TranscriptionLanguage,
 } from "../worker/model/transcriptionLanguage";
-import type { ImportPhase } from "./importPipeline";
 import { type PostHocRunDeps, type PostHocRunResult, postHocRun } from "./postHocRun";
 import { type FinalSegment, RecordingCoordinator } from "./recordingCoordinator";
 import type { CaptureLike, CoordinatorLike, SessionControllerDeps } from "./sessionPorts";
-import {
-  type AnnotationState,
-  INITIAL_ANNOTATION,
-  type RunToken,
-  SpeakerStage,
-} from "./speakerStage";
+import { INITIAL_SNAPSHOT, type SessionSnapshot } from "./sessionSnapshot";
+import { type RunToken, SpeakerStage } from "./speakerStage";
 import { type StartPathPorts, startMeeting, startRecord } from "./startPaths";
 
 export type {
@@ -63,23 +58,6 @@ export function reportPassGaps(
   }
 }
 
-export interface SessionSnapshot {
-  readonly busy: boolean;
-  /** `'finished'` covers a stopped recording and a finished import; `'failed'` is only an unreadable import. */
-  readonly phase: "idle" | "recording" | "processing" | "finished" | "failed";
-  readonly finalizing: boolean;
-  readonly processing: {
-    /** Which import step is running. No progress fraction: Whisper reports only 0→1, so a percentage bar would sit at 0% and read as hung. */
-    readonly phase: ImportPhase;
-  };
-  readonly output: {
-    readonly chosen: boolean;
-    readonly name: string | null;
-    readonly isFallback: boolean;
-  };
-  readonly annotation: AnnotationState;
-}
-
 /** `'start-failed'` is a named override: in meeting mode `'capture-failed'` already means system-audio capture failed. */
 export type StartOutcome =
   | "started"
@@ -91,15 +69,6 @@ export type StartOutcome =
   | "capture-failed";
 
 type Listener = () => void;
-
-const INITIAL_SNAPSHOT: SessionSnapshot = {
-  busy: false,
-  phase: "idle",
-  finalizing: false,
-  processing: { phase: "decoding" },
-  output: { chosen: false, name: null, isFallback: false },
-  annotation: INITIAL_ANNOTATION,
-};
 
 export class SessionController {
   readonly #deps: SessionControllerDeps;
