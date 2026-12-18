@@ -222,6 +222,10 @@ npm test           # Vitest
 npm run typecheck  # TypeScript, all three tsconfigs
 ```
 
+Dependabot opens the update PRs and CI runs `just check` on them; nothing merges by itself. A grouped
+minor/patch PR may be merged once CI is green; the speech-runtime group (`@huggingface/transformers`,
+`onnxruntime-web`) only after a manual run in a browser with WebGPU.
+
 Stack: Vite 8 · React 19 · TypeScript · `@huggingface/transformers` (Whisper, WebGPU) ·
 `onnxruntime-web` (diarization, WASM) · `vite-plugin-pwa` (Workbox).
 
