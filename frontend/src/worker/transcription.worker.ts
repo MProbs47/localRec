@@ -62,12 +62,9 @@ const api: WorkerApi = {
     await driver.stop();
   },
 
-  // Not through the live driver; `onProgress` is best-effort 0-then-1 (see `WhisperEngine.transcribe`).
-  async transcribeFile(pcm, onProgress, language) {
-    return await engine.transcribe(pcm, {
-      language: language ?? DEFAULT_LANGUAGE,
-      onProgress,
-    });
+  // Not through the live driver.
+  async transcribeFile(pcm, language) {
+    return await engine.transcribe(pcm, { language: language ?? DEFAULT_LANGUAGE });
   },
 };
 

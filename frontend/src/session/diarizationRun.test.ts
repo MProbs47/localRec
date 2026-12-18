@@ -62,22 +62,6 @@ describe("runDiarization", () => {
 });
 
 describe("runDiarization", () => {
-  it("reports model-download progress", async () => {
-    const ticks: number[] = [];
-    await runDiarization(
-      { segments },
-      {
-        ...noopDeps,
-        async initialize(onProgress) {
-          onProgress(0.5);
-          onProgress(1);
-        },
-      },
-      (f) => ticks.push(f),
-    );
-    expect(ticks).toEqual([0.5, 1]);
-  });
-
   it("never starts a pass when the models could not be loaded", async () => {
     const runPass = vi.fn(async () => timeline);
     const result = await runDiarization(

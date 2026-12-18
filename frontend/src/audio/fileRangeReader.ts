@@ -47,8 +47,6 @@ export interface MediaInputLike {
   getPrimaryAudioTrack(): Promise<AudioTrackLike | null>;
   /** Releases the stream readers; undisposed inputs accumulate across imports and re-runs. */
   dispose(): Promise<void>;
-  getSizeOrNull?(): Promise<number | null>;
-  onRead?(listener: (range: { start: number; end: number }) => void): () => void;
 }
 
 type OpenMediaInput = (file: Blob) => MediaInputLike;
@@ -57,28 +55,9 @@ type CreateSampleReader = (track: AudioTrackLike) => RangeSampleReader;
 export interface OpenFileRangeSourceOptions {
   /** Rounded up to the segmentation window. */
   rangeLengthSec?: number;
-  /** Reaches 1 with the last Range. */
-  onProgress?: (fraction: number) => void;
-  /** 0..1 while the duration is established; on the app's own `.webm` that is a full cluster walk (no Cues). */
-  onScanProgress?: (fraction: number) => void;
   diagnose?: AudioDecodeDiagnose;
   openInput?: OpenMediaInput;
   createSampleReader?: CreateSampleReader;
-}
-
-/** Byte reads to a scan fraction. Monotonic on purpose: a demuxer seeks backwards (ADR-0004). */
-export function createScanProgressListener(
-  sizeBytes: number,
-  report: (fraction: number) => void,
-): (range: { start: number; end: number }) => void {
-  let furthest = 0;
-  return ({ end }) => {
-    if (!(sizeBytes > 0)) return;
-    const fraction = Math.max(0, Math.min(1, end / sizeBytes));
-    if (fraction <= furthest) return;
-    furthest = fraction;
-    report(fraction);
-  };
 }
 
 /** Sniffs the container from a bounded head slice. Never throws: it runs in an error path (ADR-0004). */
@@ -143,7 +122,6 @@ export async function openFileRangeSource(
   let durationSec: number;
   try {
     input = openInput(file);
-    await attachScanProgress(input, options.onScanProgress);
     track = await input.getPrimaryAudioTrack();
     if (track) codecNote = await describeCodec(track);
     durationSec = track ? await track.computeDuration() : 0;
@@ -170,14 +148,8 @@ export async function openFileRangeSource(
 }
 
 /** The production reader for both post-hoc entry points, so they share failure behaviour (KTD16, ADR-0004). Safe at module scope: nothing touches a browser API until it is called. */
-export function openProductionRangeSource(
-  blob: Blob,
-  hooks: { onScanProgress: (fraction: number) => void },
-): Promise<PcmRangeSource> {
-  return openFileRangeSource(blob, {
-    diagnose: collectAudioDecodeDiagnostics,
-    onScanProgress: hooks.onScanProgress,
-  });
+export function openProductionRangeSource(blob: Blob): Promise<PcmRangeSource> {
+  return openFileRangeSource(blob, { diagnose: collectAudioDecodeDiagnostics });
 }
 
 // `canDecode()` returns false rather than throwing (AC-3 / xHE-AAC); the report then names the codec (R6).
@@ -228,7 +200,6 @@ function buildRangeSource({
         durationMs,
         read,
         rangeLengthSec,
-        onProgress: options.onProgress,
       }),
     async dispose() {
       await disposeQuietly(input);
@@ -243,7 +214,6 @@ interface DiagnosedRangesInput {
   durationMs: number;
   read: RangeSampleReader;
   rangeLengthSec: number;
-  onProgress: ((fraction: number) => void) | undefined;
 }
 
 async function* diagnosedRanges(
@@ -256,7 +226,6 @@ async function* diagnosedRanges(
     durationMs: input.durationMs,
     read: input.read,
     rangeLengthSec: input.rangeLengthSec,
-    onProgress: input.onProgress,
   })) {
     if (range.error && !reported) {
       reported = true;
@@ -353,20 +322,6 @@ async function describeCodec(track: AudioTrackLike): Promise<string | undefined>
   }
 }
 
-async function attachScanProgress(
-  input: MediaInputLike,
-  report?: (fraction: number) => void,
-): Promise<void> {
-  if (!report || !input.onRead || !input.getSizeOrNull) return;
-  try {
-    const size = await input.getSizeOrNull();
-    if (!size) return;
-    input.onRead(createScanProgressListener(size, report));
-  } catch {
-    // Progress must not fail the open.
-  }
-}
-
 async function disposeQuietly(input: MediaInputLike | undefined): Promise<void> {
   try {
     await input?.dispose();
@@ -383,8 +338,6 @@ function openMediabunnyInput(file: Blob): MediaInputLike {
   return {
     getPrimaryAudioTrack: () => input.getPrimaryAudioTrack(),
     dispose: async () => input.dispose(),
-    getSizeOrNull: () => source.getSizeOrNull(),
-    onRead: (listener) => source.on("read", (range) => listener(range)),
   };
 }
 

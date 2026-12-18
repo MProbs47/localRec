@@ -61,7 +61,6 @@ export interface ReadPcmRangesOptions {
   durationMs: number;
   read: RangeSampleReader;
   rangeLengthSec?: number;
-  onProgress?: (fraction: number) => void;
   /** Injected so "once per range, not per packet" is assertable. */
   resample?: (
     input: Float32Array,
@@ -178,14 +177,11 @@ export async function* readPcmRanges(
 
     if (failure) {
       // A partial range is dropped, never yielded: it would be transcribed as if it covered the whole span.
-      options.onProgress?.((index + 1) / rangeCount);
       yield { ...span, pcm: new Float32Array(0), error: failure };
       continue;
     }
 
     const pcm = acc.toPcm(resample);
-
-    options.onProgress?.((index + 1) / rangeCount);
     yield { ...span, pcm };
   }
 }

@@ -4,8 +4,8 @@ import type { DiarizationRunToken } from "./runToken";
 import type { SpeakerTimeline } from "./types";
 
 export interface DiarizationWorkerApi {
-  /** Loads both diarization models (reports combined 0..1 progress). Idempotent-ish: safe to call once before the first range. */
-  initialize(onProgress: (fraction: number) => void): Promise<void>;
+  /** Loads both diarization models. Idempotent-ish: safe to call once before the first range. */
+  initialize(): Promise<void>;
   /** Starts a ranged run, discarding whatever a previous run left behind, and returns that run's token. */
   beginRangedDiarization(options?: RangedDiarizerOptions): Promise<DiarizationRunToken>;
   /** Segments and embeds one range of the run `token` names, offsetting its segments by `rangeStartMs` onto the recording's clock. */

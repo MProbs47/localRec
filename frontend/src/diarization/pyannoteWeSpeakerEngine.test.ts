@@ -3,9 +3,6 @@ import type { EmbedderLike } from "./embedding";
 import { type DiarizationModelLoaders, PyannoteWeSpeakerEngine } from "./pyannoteWeSpeakerEngine";
 
 const fakeEmbedder: EmbedderLike = {
-  async embed() {
-    return new Float32Array([1, 0]);
-  },
   async embedBatch(segments) {
     return segments.map(() => new Float32Array([1, 0]));
   },
@@ -13,12 +10,10 @@ const fakeEmbedder: EmbedderLike = {
 
 function fakeLoaders(overrides: Partial<DiarizationModelLoaders> = {}): DiarizationModelLoaders {
   return {
-    async loadSegmentation(onFileProgress) {
-      onFileProgress(1);
+    async loadSegmentation() {
       return async () => [{ start: 0, end: 1 }];
     },
-    async loadEmbedder(onFileProgress) {
-      onFileProgress(1);
+    async loadEmbedder() {
       return fakeEmbedder;
     },
     ...overrides,
@@ -26,18 +21,9 @@ function fakeLoaders(overrides: Partial<DiarizationModelLoaders> = {}): Diarizat
 }
 
 describe("PyannoteWeSpeakerEngine", () => {
-  it("reports monotonic progress that reaches 1 after both models load", async () => {
-    const engine = new PyannoteWeSpeakerEngine(fakeLoaders());
-    const ticks: number[] = [];
-    await engine.load((f) => ticks.push(f));
-
-    expect(ticks[ticks.length - 1]).toBe(1);
-    for (let i = 1; i < ticks.length; i++) expect(ticks[i]).toBeGreaterThanOrEqual(ticks[i - 1]);
-  });
-
   it("segment() maps the loaded runner output; embedBatch() delegates to the embedder", async () => {
     const engine = new PyannoteWeSpeakerEngine(fakeLoaders());
-    await engine.load(() => {});
+    await engine.load();
 
     expect(await engine.segment(new Float32Array(16000))).toEqual([{ startMs: 0, endMs: 1000 }]);
     expect(await engine.embedBatch([new Float32Array(16000), new Float32Array(16000)])).toEqual([
@@ -56,7 +42,7 @@ describe("PyannoteWeSpeakerEngine", () => {
 
   it("dispose() releases the models (subsequent use throws)", async () => {
     const engine = new PyannoteWeSpeakerEngine(fakeLoaders());
-    await engine.load(() => {});
+    await engine.load();
     engine.dispose();
     await expect(engine.segment(new Float32Array(1))).rejects.toThrow();
   });

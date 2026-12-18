@@ -19,8 +19,8 @@ export interface LocalSpeechSegment {
 }
 
 export interface DiarizationEngine {
-  /** Loads both models (segmentation + embedding); reports monotonic 0→1 download progress. */
-  load(onProgress: (fraction: number) => void): Promise<void>;
+  /** Loads both models (segmentation + embedding). */
+  load(): Promise<void>;
   /** Finds local single-speaker speech regions over the whole 16 kHz mono PCM. */
   segment(pcm: Float32Array): Promise<LocalSpeechSegment[]>;
   /** Embeds several segments in one model call (roadmap 1a); one embedding per input, in order. */

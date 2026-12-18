@@ -135,8 +135,6 @@ export class WhisperEngine implements TranscriptionEngine {
 
     const asr = this.#requirePipeline("transcribe");
 
-    // Progress is 0 before and 1 after: no per-chunk hook exists in 4.2.0, and a fake mid tick would lie.
-    opts.onProgress?.(0);
     const out = await asr(pcm, {
       chunk_length_s: this.#safeChunkLengthS(),
       stride_length_s: STRIDE_LENGTH_S,
@@ -144,7 +142,6 @@ export class WhisperEngine implements TranscriptionEngine {
       language: opts.language,
       task: "transcribe",
     });
-    opts.onProgress?.(1);
 
     return mapOutputToSegments(out);
   }

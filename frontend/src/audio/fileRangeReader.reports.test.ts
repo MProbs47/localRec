@@ -1,11 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { AudioDecodeError } from "./audioDecode";
 import { collectAudioDecodeDiagnostics } from "./audioDiagnostics";
-import {
-  type MediaInputLike,
-  type OpenFileRangeSourceOptions,
-  openProductionRangeSource,
-} from "./fileRangeReader";
+import { type OpenFileRangeSourceOptions, openProductionRangeSource } from "./fileRangeReader";
 import {
   collect,
   failureOf,
@@ -149,57 +145,6 @@ describe("openFileRangeSource: file names in open failures", () => {
   });
 });
 
-describe("openFileRangeSource: scan progress wiring", () => {
-  const file = new Blob([mp4Head(64) as unknown as BlobPart]);
-
-  async function openWith(
-    inputOverrides: Partial<MediaInputLike>,
-    options: OpenFileRangeSourceOptions = {},
-  ) {
-    const { input } = fakeInput(fakeTrack(), inputOverrides);
-    const { read } = sampleReader(30);
-    return open(file, { openInput: () => input, createSampleReader: () => read, ...options });
-  }
-
-  it("does not subscribe to byte reads when no scan progress callback is given", async () => {
-    const onRead = vi.fn(() => () => {});
-
-    await openWith({ getSizeOrNull: async () => 1000, onRead });
-
-    expect(onRead).not.toHaveBeenCalled();
-  });
-
-  it("does not subscribe when the input cannot report its size", async () => {
-    const onRead = vi.fn(() => () => {});
-
-    await openWith({ onRead }, { onScanProgress: () => {} });
-
-    expect(onRead).not.toHaveBeenCalled();
-  });
-
-  it("does not subscribe when the size is unknown", async () => {
-    const onRead = vi.fn(() => () => {});
-
-    await openWith({ getSizeOrNull: async () => null, onRead }, { onScanProgress: () => {} });
-
-    expect(onRead).not.toHaveBeenCalled();
-  });
-
-  it("still opens the source when wiring the scan progress throws", async () => {
-    const source = await openWith(
-      {
-        getSizeOrNull: async () => {
-          throw new Error("size unavailable");
-        },
-        onRead: () => () => {},
-      },
-      { onScanProgress: () => {} },
-    );
-
-    expect(source.durationMs).toBe(30_000);
-  });
-});
-
 describe("openFileRangeSource: range failure reports and disposal", () => {
   const file = new Blob([mp4Head(64) as unknown as BlobPart]);
   const failingRead = async function* (): AsyncIterable<DecodedSampleLike> {
@@ -280,7 +225,7 @@ describe("openProductionRangeSource", () => {
       type: "video/mp4",
     });
 
-    const error = (await openProductionRangeSource(named, { onScanProgress: () => {} }).catch(
+    const error = (await openProductionRangeSource(named).catch(
       (e: unknown) => e,
     )) as AudioDecodeError;
 

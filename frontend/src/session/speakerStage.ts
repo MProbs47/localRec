@@ -57,10 +57,7 @@ interface SpeakerStageHost {
   reportGaps(pass: PostHocRunResult): void;
   clearProblem(code: ProblemCode): void;
   runPass(blob: Blob, deps: PostHocRunDeps): Promise<PostHocRunResult>;
-  openSource(
-    blob: Blob,
-    hooks: { onScanProgress: (fraction: number) => void },
-  ): Promise<PcmRangeSource>;
+  openSource(blob: Blob): Promise<PcmRangeSource>;
 }
 
 export class SpeakerStage {
@@ -208,10 +205,10 @@ export class SpeakerStage {
     const result = await runDiarization(
       { segments, knownSpeakerCount: knownSpeakerCount ?? undefined },
       {
-        initialize: (onProgress) => diarizer.initialize(onProgress),
+        initialize: () => diarizer.initialize(),
         runPass: async (finishOptions) => {
           const pass = await this.#host.runPass(audio, {
-            openSource: (source, hooks) => this.#host.openSource(source, hooks),
+            openSource: (source) => this.#host.openSource(source),
             // No `prepare`: `runDiarization` already loaded the models.
             diarization: createRangeDiarizationConsumer(diarizer, {
               finishOptions,
@@ -286,7 +283,7 @@ export class SpeakerStage {
     this.#host.clearProblem("DIARIZATION_SKIPPED");
     return createRangeDiarizationConsumer(diarizer, {
       finishOptions: resolveFinishOptions({}),
-      prepare: () => diarizer.initialize(() => {}),
+      prepare: () => diarizer.initialize(),
     });
   }
 

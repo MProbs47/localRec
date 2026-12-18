@@ -252,13 +252,12 @@ describe("importAudio() — phases, language and source opener", () => {
   it("walks decoding then transcribing, and transcribes in the language the import was given", async () => {
     const phases: string[] = [];
     const pcm = new Float32Array(4);
-    const onProgress = vi.fn();
     const { controller, engine } = makeController({
       runPass: async (_blob, deps) => {
         phases.push(controller.getSnapshot().processing.phase);
         deps.onPhase?.("transcribing");
         phases.push(controller.getSnapshot().processing.phase);
-        await deps.transcription?.transcribeFile(pcm, { onProgress });
+        await deps.transcription?.transcribeFile(pcm);
         return passWith();
       },
     });
@@ -269,13 +268,12 @@ describe("importAudio() — phases, language and source opener", () => {
     expect(engine.transcribeFileCalls).toEqual([{ pcm, language: "fr" }]);
   });
 
-  it("opens the source through the injected opener, with the scan-progress hook passed on", async () => {
-    const hook = vi.fn();
+  it("opens the source through the injected opener", async () => {
     const openSource = vi.fn(async () => ({}) as PcmRangeSource);
     const { controller } = makeController({
       openSource,
       runPass: async (blob, deps) => {
-        await deps.openSource(blob, { onScanProgress: hook });
+        await deps.openSource(blob);
         return passWith();
       },
     });
@@ -283,6 +281,6 @@ describe("importAudio() — phases, language and source opener", () => {
     await controller.importAudio(new Blob(["audio"]), "de");
 
     expect(openSource).toHaveBeenCalledTimes(1);
-    expect(openSource.mock.calls[0]).toEqual([expect.any(Blob), { onScanProgress: hook }]);
+    expect(openSource.mock.calls[0]).toEqual([expect.any(Blob)]);
   });
 });

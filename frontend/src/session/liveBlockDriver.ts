@@ -40,7 +40,7 @@ export function pruneBuffer(
 }
 
 export interface LiveBlockDriverDeps {
-  /** KTD-W3: production binds `{ language: 'de', task: 'transcribe' }`, the same call the import driver makes. */
+  /** KTD-W3: production binds `{ language: 'de' }`, the same call the import driver makes. */
   transcribe: (pcm: Float32Array, opts?: TranscribeOptions) => Promise<TranscriptSegment[]>;
   emitBlock: (block: FinalSegment) => void;
   sampleRate?: number;

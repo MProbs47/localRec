@@ -1,11 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { AudioDecodeError } from "./audioDecode";
-import {
-  createScanProgressListener,
-  DIAGNOSTIC_HEAD_BYTES,
-  MAX_DURATION_SEC,
-  sniffContainerHead,
-} from "./fileRangeReader";
+import { DIAGNOSTIC_HEAD_BYTES, MAX_DURATION_SEC, sniffContainerHead } from "./fileRangeReader";
 import {
   failureOf,
   fakeInput,
@@ -35,24 +30,6 @@ function trackedBlob(bytes: Uint8Array): { blob: Blob; slices: { start: number; 
   } as unknown as Blob;
   return { blob, slices };
 }
-
-describe("createScanProgressListener", () => {
-  it("turns byte reads into a monotonic 0..1 fraction", () => {
-    const seen: number[] = [];
-    const listen = createScanProgressListener(1000, (f) => seen.push(f));
-    listen({ start: 0, end: 100 });
-    listen({ start: 100, end: 400 });
-    listen({ start: 0, end: 50 }); // a backwards seek must not rewind the bar
-    listen({ start: 400, end: 1000 });
-    expect(seen).toEqual([0.1, 0.4, 1]);
-  });
-
-  it("reports nothing when the size is unknown", () => {
-    const seen: number[] = [];
-    createScanProgressListener(0, (f) => seen.push(f))({ start: 0, end: 100 });
-    expect(seen).toEqual([]);
-  });
-});
 
 describe("sniffContainerHead", () => {
   it("identifies the container from the head slice alone", async () => {

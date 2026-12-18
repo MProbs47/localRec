@@ -12,7 +12,7 @@ import type { SpeakerTimeline } from "../diarization/types";
 
 export interface DiarizationRunDeps {
   /** Downloads/loads the diarization models, reporting 0..1. */
-  initialize: (onProgress: (fraction: number) => void) => Promise<void>;
+  initialize: () => Promise<void>;
   /** Taking a thunk, not audio, lets an import reuse its transcription pass (R2) while a meeting runs a second (R17). */
   runPass: (options: FinishDiarizationOptions) => Promise<SpeakerTimeline>;
 }
@@ -58,10 +58,9 @@ export function resolveFinishOptions(
 export async function runDiarization(
   input: DiarizationRunInput,
   deps: DiarizationRunDeps,
-  onProgress: (fraction: number) => void = () => {},
 ): Promise<DiarizationRunResult> {
   try {
-    await deps.initialize(onProgress);
+    await deps.initialize();
     const timeline = await deps.runPass(resolveFinishOptions(input));
     return diarizationResult(input.segments, timeline);
   } catch (error) {

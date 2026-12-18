@@ -2,8 +2,6 @@
  * One range in, its new segments routed out; `postHocRun.ts` drives it per range.
  * Seams (lead-in, dedup, defer window): `rangeWindowing.ts`, ADR-0009.
  * Reuses `RecordingCoordinator` instead of a parallel writer path: ADR-0009.
- * `signal` is forwarded to `transcribeFile`, which has no mid-call cancellation,
- * so it is honoured once per range, before the call starts.
  */
 
 import type { PcmRange } from "../audio/pcmRangeSource";
@@ -24,19 +22,15 @@ export interface ImportPipelineCoordinator {
 }
 
 export interface RangeTranscriberDeps {
-  transcribeFile: (
-    pcm: Float32Array,
-    opts?: { onProgress?: (fraction: number) => void; signal?: AbortSignal },
-  ) => Promise<TranscriptSegment[]>;
+  transcribeFile: (pcm: Float32Array) => Promise<TranscriptSegment[]>;
   coordinator: Pick<ImportPipelineCoordinator, "handleFinal">;
   onSegment?: (segment: FinalSegment) => void;
   overlapMs?: number;
   sampleRate?: number;
-  signal?: AbortSignal;
 }
 
 export interface RangeTranscriber {
-  transcribeRange(range: PcmRange, onProgress?: (fraction: number) => void): Promise<void>;
+  transcribeRange(range: PcmRange): Promise<void>;
   /** C1(c): the caller MUST call this once after the last range, or the withheld final segment is lost. */
   flush(): Promise<void>;
 }
@@ -98,12 +92,11 @@ export function createRangeTranscriber(deps: RangeTranscriberDeps): RangeTranscr
   };
 
   return {
-    async transcribeRange(range: PcmRange, onProgress?: (fraction: number) => void): Promise<void> {
+    async transcribeRange(range: PcmRange): Promise<void> {
       if (range.pcm.length === 0) {
         // Neighbours are no longer adjacent: no lead-in, and nobody will re-hear a withheld segment.
         await emitPending(deps, state);
         state.tail = new Float32Array(0);
-        onProgress?.(1);
         return;
       }
 
@@ -118,7 +111,7 @@ export function createRangeTranscriber(deps: RangeTranscriberDeps): RangeTranscr
       // `range.pcm`; reading the tail afterwards would hand the next range an empty lead-in.
       const seam = seamGeometry(range, overlapMs, sampleRate);
 
-      const local = await deps.transcribeFile(buffer, { onProgress, signal: deps.signal });
+      const local = await deps.transcribeFile(buffer);
       const global = offsetSegments(local, bufferStartMs);
       const committed = commitSegments(global, state.committedUntilMs, seam);
       state.committedUntilMs = committed.committedUntilMs;

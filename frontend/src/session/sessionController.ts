@@ -146,7 +146,7 @@ export class SessionController {
       reportGaps: (pass) => reportPassGaps(pass, deps.onProblem),
       clearProblem: deps.clearProblem,
       runPass: (blob, passDeps) => this.#runPass(blob, passDeps),
-      openSource: (blob, hooks) => this.#openSource(blob, hooks),
+      openSource: (blob) => this.#openSource(blob),
     });
   }
 
@@ -260,11 +260,8 @@ export class SessionController {
     return (this.#deps.runPass ?? ((b, d) => postHocRun(b, d)))(blob, deps);
   }
 
-  #openSource(
-    blob: Blob,
-    hooks: { onScanProgress: (fraction: number) => void },
-  ): Promise<PcmRangeSource> {
-    return (this.#deps.openSource ?? ((b, h) => openProductionRangeSource(b, h)))(blob, hooks);
+  #openSource(blob: Blob): Promise<PcmRangeSource> {
+    return (this.#deps.openSource ?? openProductionRangeSource)(blob);
   }
 
   /** Deliberately does not assign `#outputSink`. */
@@ -413,10 +410,9 @@ export class SessionController {
     const diarization = this.#speakers.beginAnnotation(autoAnnotate, token);
 
     return this.#runPass(blob, {
-      openSource: (source, hooks) => this.#openSource(source, hooks),
+      openSource: (source) => this.#openSource(source),
       transcription: {
-        transcribeFile: (pcm, opts) =>
-          this.#deps.engine.transcribeFile(pcm, opts?.onProgress, this.#language),
+        transcribeFile: (pcm) => this.#deps.engine.transcribeFile(pcm, this.#language),
         coordinator: this.#coordinator,
       },
       onSegment: (segment) => {

@@ -74,11 +74,8 @@ export class FakeEngine implements EngineLike {
   onStartLive: () => void = () => {};
   /** Test hook: the overridable async body of `stopLive` — a `Deferred` here is what holds the stop-ordering/race windows open. */
   stopLiveImpl: () => Promise<void> = async () => {};
-  transcribeFileImpl: (
-    pcm: Float32Array,
-    onProgress?: (fraction: number) => void,
-    language?: string,
-  ) => Promise<TranscriptSegment[]> = async () => [];
+  transcribeFileImpl: (pcm: Float32Array, language?: string) => Promise<TranscriptSegment[]> =
+    async () => [];
   /** One handle for the whole fake Engine, like the real one's construct-once-reuse. */
   readonly diarizerHandle = fakeDiarizer();
   diarizerCalls = 0;
@@ -118,13 +115,9 @@ export class FakeEngine implements EngineLike {
     return this.stopLiveImpl();
   }
 
-  async transcribeFile(
-    pcm: Float32Array,
-    onProgress?: (fraction: number) => void,
-    language?: string,
-  ): Promise<TranscriptSegment[]> {
+  async transcribeFile(pcm: Float32Array, language?: string): Promise<TranscriptSegment[]> {
     this.transcribeFileCalls.push({ pcm, language });
-    return this.transcribeFileImpl(pcm, onProgress, language);
+    return this.transcribeFileImpl(pcm, language);
   }
 }
 

@@ -22,12 +22,6 @@ export interface TranscriptSegment {
 export interface TranscribeOptions {
   /** Source language for Whisper. Required: Whisper has no language detection here. */
   language: TranscriptionLanguage;
-  /**
-   * Best-effort progress hook for a single long-form `transcribe()` call.
-   * NOT a guarantee of smooth 0..1 ticks — see `whisperEngine.ts` for why
-   * transformers.js' long-form path cannot report real per-chunk progress.
-   */
-  onProgress?: (fraction: number) => void;
 }
 
 export type LoadProgressCallback = (fraction: number) => void;

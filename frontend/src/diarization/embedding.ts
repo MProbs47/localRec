@@ -21,7 +21,6 @@ export interface OrtSessionLike {
 export type CreateFloat32Tensor = (data: Float32Array, dims: number[]) => OrtTensorLike;
 
 export interface EmbedderLike {
-  embed(pcmSegment: Float32Array): Promise<Float32Array>;
   /** One model call for all segments (roadmap 1a); one embedding per input, in input order. */
   embedBatch(pcmSegments: readonly Float32Array[]): Promise<Float32Array[]>;
 }
@@ -40,10 +39,6 @@ export class WeSpeakerEmbedder implements EmbedderLike {
     this.#session = session;
     this.#createTensor = createTensor;
     this.#fbankConfig = fbankConfig;
-  }
-
-  async embed(pcmSegment: Float32Array): Promise<Float32Array> {
-    return (await this.embedBatch([pcmSegment]))[0];
   }
 
   async embedBatch(pcmSegments: readonly Float32Array[]): Promise<Float32Array[]> {

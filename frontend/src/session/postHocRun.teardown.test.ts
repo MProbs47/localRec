@@ -78,59 +78,6 @@ describe("postHocRun: a refused write does not end the run", () => {
   });
 });
 
-describe("postHocRun: progress", () => {
-  it("sweeps 0..1 across the ranges, monotonically, ending at 1 exactly once", async () => {
-    const events: Event[] = [];
-    const { source } = fakeSource(events, 4);
-    const coordinator = fakeCoordinator(events);
-    const seen: number[] = [];
-
-    await postHocRun(FILE, {
-      ...deps(events, source, coordinator, {
-        transcribeFile: async (
-          _pcm: Float32Array,
-          opts?: { onProgress?: (fraction: number) => void },
-        ): Promise<TranscriptSegment[]> => {
-          opts?.onProgress?.(0.5);
-          opts?.onProgress?.(1);
-          return [];
-        },
-      }),
-      onPhase: () => {},
-      onProgress: (f: number) => seen.push(f),
-    });
-
-    const transcribing = seen.slice(seen.lastIndexOf(0));
-    for (let i = 1; i < transcribing.length; i++) {
-      expect(transcribing[i]).toBeGreaterThanOrEqual(transcribing[i - 1]);
-    }
-    expect(transcribing[transcribing.length - 1]).toBe(1);
-    expect(transcribing.filter((f) => f === 1)).toHaveLength(1);
-  });
-
-  it("reports the duration scan while the file is being opened", async () => {
-    const events: Event[] = [];
-    const { source } = fakeSource(events, 1);
-    const coordinator = fakeCoordinator(events);
-    const seen: number[] = [];
-
-    await postHocRun(FILE, {
-      ...deps(events, source, coordinator, {
-        openSource: async (_blob: Blob, hooks: { onScanProgress: (f: number) => void }) => {
-          events.push("open");
-          hooks.onScanProgress(0.25);
-          hooks.onScanProgress(0.75);
-          return source;
-        },
-      }),
-      onProgress: (f: number) => seen.push(f),
-    });
-
-    // 0, the two scan reports, then the transcription sweep restarts at 0.
-    expect(seen.slice(0, 4)).toEqual([0, 0.25, 0.75, 0]);
-  });
-});
-
 describe("postHocRun: teardown survives every failure", () => {
   it("stops the coordinator and disposes the reader when a range dies mid-run", async () => {
     const events: Event[] = [];

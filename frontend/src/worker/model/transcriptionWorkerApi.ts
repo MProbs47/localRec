@@ -36,9 +36,5 @@ export interface WorkerApi {
    * main thread, where `importPipeline.ts` routes each one to the
    * `RecordingCoordinator`/on-screen store (KTD16, shared output pipeline).
    */
-  transcribeFile(
-    pcm: Float32Array,
-    onProgress?: (fraction: number) => void,
-    language?: TranscriptionLanguage,
-  ): Promise<TranscriptSegment[]>;
+  transcribeFile(pcm: Float32Array, language?: TranscriptionLanguage): Promise<TranscriptSegment[]>;
 }

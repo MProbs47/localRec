@@ -245,14 +245,9 @@ export class Engine {
 
   transcribeFile(
     pcm: Float32Array,
-    onProgress?: (fraction: number) => void,
     language?: TranscriptionLanguage,
   ): Promise<TranscriptSegment[]> {
-    return this.#transcriptionApi.transcribeFile(
-      Comlink.transfer(pcm, [pcm.buffer]),
-      onProgress ? Comlink.proxy(onProgress) : undefined,
-      language,
-    );
+    return this.#transcriptionApi.transcribeFile(Comlink.transfer(pcm, [pcm.buffer]), language);
   }
 
   diarizer(): Diarizer {

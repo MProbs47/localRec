@@ -39,7 +39,7 @@ describe("WeSpeakerEmbedder", () => {
 
     const pcm = new Float32Array(16000); // 1s → 98 frames
     for (let i = 0; i < pcm.length; i++) pcm[i] = Math.sin(i / 5) * 0.3;
-    const out = await embedder.embed(pcm);
+    const out = (await embedder.embedBatch([pcm]))[0];
 
     expect(session.lastFeats?.dims).toEqual([1, 98, 80]);
     expect(out).toEqual(embedding);
@@ -50,7 +50,7 @@ describe("WeSpeakerEmbedder", () => {
     // A model that names its tensors differently again — the embedder must still work.
     const session = fakeSession(embedding, { input: "feats", output: "embs" });
     const embedder = new WeSpeakerEmbedder(session, tensor);
-    const out = await embedder.embed(new Float32Array(16000));
+    const out = (await embedder.embedBatch([new Float32Array(16000)]))[0];
     expect(session.lastFeats).toBeDefined();
     expect(out).toEqual(embedding);
   });
@@ -58,7 +58,7 @@ describe("WeSpeakerEmbedder", () => {
   it("copies the embedding out of the session-owned buffer (no aliasing)", async () => {
     const modelBuffer = new Float32Array(WESPEAKER_EMBEDDING_DIM).fill(1);
     const embedder = new WeSpeakerEmbedder(fakeSession(modelBuffer), tensor);
-    const out = await embedder.embed(new Float32Array(16000));
+    const out = (await embedder.embedBatch([new Float32Array(16000)]))[0];
     expect(out).not.toBe(modelBuffer);
     modelBuffer[0] = 999; // mutating the model buffer must not affect the returned copy
     expect(out[0]).toBe(1);
@@ -70,7 +70,7 @@ describe("WeSpeakerEmbedder", () => {
       { run, inputNames: ["input_features"], outputNames: ["embeddings"] },
       tensor,
     );
-    const out = await embedder.embed(new Float32Array(100)); // < one 400-sample frame
+    const out = (await embedder.embedBatch([new Float32Array(100)]))[0]; // < one 400-sample frame
     expect(run).not.toHaveBeenCalled();
     expect(out).toEqual(new Float32Array(WESPEAKER_EMBEDDING_DIM));
   });
@@ -84,7 +84,7 @@ describe("WeSpeakerEmbedder", () => {
       },
     };
     const embedder = new WeSpeakerEmbedder(badSession, tensor);
-    await expect(embedder.embed(new Float32Array(16000))).rejects.toThrow(/embeddings/);
+    await expect(embedder.embedBatch([new Float32Array(16000)])).rejects.toThrow(/embeddings/);
   });
 });
 
@@ -160,14 +160,5 @@ describe("WeSpeakerEmbedder.embedBatch", () => {
     expect(out[1]).toEqual(new Float32Array(WESPEAKER_EMBEDDING_DIM)); // the sub-frame member → zeros
     expect(out[0][0]).toBe(0); // real members keep their input slots (0 and 2)
     expect(out[2][0]).toBe(1);
-  });
-
-  it("embed() delegates to embedBatch (single-item convenience)", async () => {
-    const session = fakeBatchSession(WESPEAKER_EMBEDDING_DIM);
-    const embedder = new WeSpeakerEmbedder(session, tensor);
-    const out = await embedder.embed(new Float32Array(16000));
-    expect(session.runCalls).toBe(1);
-    expect(session.lastFeats?.dims).toEqual([1, 98, 80]);
-    expect(out[0]).toBe(0);
   });
 });

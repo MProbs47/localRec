@@ -76,7 +76,7 @@ describe("Engine default ports: the Comlink hand-off and teardown", () => {
 
   it("drives the diarization worker over Comlink: initialize() posts to the second worker only", () => {
     const engine = new Engine();
-    void engine.diarizer().initialize(() => {});
+    void engine.diarizer().initialize();
 
     expect(StubWorker.instances[1].postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ type: "APPLY", path: ["initialize"] }),

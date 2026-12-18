@@ -4,8 +4,8 @@ import type { EmbedderLike } from "./embedding";
 import { PyannoteSegmenter, type RunSegmentation } from "./segmentation";
 
 export interface DiarizationModelLoaders {
-  loadSegmentation(onFileProgress: (fraction: number) => void): Promise<RunSegmentation>;
-  loadEmbedder(onFileProgress: (fraction: number) => void): Promise<EmbedderLike>;
+  loadSegmentation(): Promise<RunSegmentation>;
+  loadEmbedder(): Promise<EmbedderLike>;
 }
 
 export class PyannoteWeSpeakerEngine implements DiarizationEngine {
@@ -17,28 +17,9 @@ export class PyannoteWeSpeakerEngine implements DiarizationEngine {
     this.#loaders = loaders;
   }
 
-  /** Combined progress is monotonic, the two models weighted equally; segmentation loads first. */
-  async load(onProgress: (fraction: number) => void): Promise<void> {
-    let segFraction = 0;
-    let embFraction = 0;
-    let highWater = 0;
-    const report = () => {
-      highWater = Math.max(highWater, (segFraction + embFraction) / 2);
-      onProgress(Math.min(1, highWater));
-    };
-
-    const run = await this.#loaders.loadSegmentation((f) => {
-      segFraction = f;
-      report();
-    });
-    this.#segmenter = new PyannoteSegmenter(run);
-
-    this.#embedder = await this.#loaders.loadEmbedder((f) => {
-      embFraction = f;
-      report();
-    });
-
-    onProgress(1);
+  async load(): Promise<void> {
+    this.#segmenter = new PyannoteSegmenter(await this.#loaders.loadSegmentation());
+    this.#embedder = await this.#loaders.loadEmbedder();
   }
 
   async segment(pcm: Float32Array): Promise<LocalSpeechSegment[]> {

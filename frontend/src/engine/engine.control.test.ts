@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { createDiagnosticsJournal } from "../diagnostics/journal";
 import { buildEngine, fakeDiarizationApi, fakeTranscriptionApi } from "./engine.harness";
 
@@ -58,27 +58,18 @@ describe("Engine live control + stop-ordering invariant", () => {
 });
 
 describe("Engine live control + stop-ordering invariant", () => {
-  it("transcribeFile forwards pcm + progress and returns the api result", async () => {
+  it("transcribeFile forwards pcm and returns the api result", async () => {
     const transcriptionApi = fakeTranscriptionApi();
     const segments = [{ text: "a", startMs: 0, endMs: 1 }];
     transcriptionApi.transcribeFile.mockResolvedValue(segments);
     const { engine } = buildEngine({ transcriptionApi });
 
-    const onProgress = vi.fn();
     const pcm = new Float32Array([1, 2]);
-    const result = await engine.transcribeFile(pcm, onProgress);
+    const result = await engine.transcribeFile(pcm);
 
     expect(result).toBe(segments);
     expect(transcriptionApi.transcribeFile).toHaveBeenCalledTimes(1);
     expect(transcriptionApi.transcribeFile.mock.calls[0][0]).toBe(pcm);
-    expect(typeof transcriptionApi.transcribeFile.mock.calls[0][1]).toBe("function");
-  });
-
-  it("transcribeFile without onProgress passes undefined", async () => {
-    const transcriptionApi = fakeTranscriptionApi();
-    const { engine } = buildEngine({ transcriptionApi });
-    await engine.transcribeFile(new Float32Array([1]));
-    expect(transcriptionApi.transcribeFile.mock.calls[0][1]).toBeUndefined();
   });
 
   /**
@@ -141,15 +132,6 @@ describe("Engine diarizer()", () => {
     const a = engine.diarizer();
     const b = engine.diarizer();
     expect(a).toBe(b);
-  });
-
-  it("initialize proxies the progress callback through to the remote", async () => {
-    const diarizationApi = fakeDiarizationApi();
-    const { engine } = buildEngine({ diarizationApi });
-    const onProgress = vi.fn();
-    await engine.diarizer().initialize(onProgress);
-    expect(diarizationApi.initialize).toHaveBeenCalledTimes(1);
-    expect(typeof diarizationApi.initialize.mock.calls[0][0]).toBe("function");
   });
 
   it("the ranged trio forwards each range and returns the clustered timeline", async () => {

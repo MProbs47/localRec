@@ -30,23 +30,6 @@ describe("readPcmRanges", () => {
     expect(emitted.length).toBeGreaterThan(10);
     expect(emitted.every((sample) => sample.closed === 1)).toBe(true);
   });
-
-  it("reports progress once per range and reaches 1 exactly once", async () => {
-    const { read } = fakeReader({ totalFrames: 40 * RATE, sampleRate: RATE, packetFrames: 1024 });
-    const seen: number[] = [];
-
-    await collect(
-      readPcmRanges({
-        durationMs: 40_000,
-        read,
-        rangeLengthSec: 10,
-        onProgress: (f) => seen.push(f),
-      }),
-    );
-
-    expect(seen).toEqual([0.25, 0.5, 0.75, 1]);
-    expect(seen.filter((f) => f === 1)).toHaveLength(1);
-  });
 });
 
 describe("readPcmRanges", () => {

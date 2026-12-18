@@ -84,47 +84,6 @@ describe("openFileRangeSource: reading ranges", () => {
 describe("openFileRangeSource: reading ranges", () => {
   const file = new Blob([mp4Head(64) as unknown as BlobPart]);
 
-  it("reports progress reaching 1 exactly once, after the last range", async () => {
-    const { input } = fakeInput(fakeTrack({ computeDuration: async () => 30 }));
-    const { read } = sampleReader(30);
-    const seen: number[] = [];
-    const source = await open(file, {
-      openInput: () => input,
-      createSampleReader: () => read,
-      rangeLengthSec: 10,
-      onProgress: (f) => seen.push(f),
-    });
-
-    await collect(source.ranges());
-    expect(seen).toEqual([1 / 3, 2 / 3, 1]);
-  });
-
-  it("reports scan progress while the duration is being established", async () => {
-    let readListener: ((range: { start: number; end: number }) => void) | undefined;
-    const { input } = fakeInput(fakeTrack(), {
-      getSizeOrNull: async () => 1000,
-      onRead: (listener) => {
-        readListener = listener;
-        return () => {};
-      },
-    });
-    const seen: number[] = [];
-    const { read } = sampleReader(30);
-
-    await open(file, {
-      openInput: () => input,
-      createSampleReader: () => read,
-      onScanProgress: (f) => seen.push(f),
-    });
-
-    readListener?.({ start: 0, end: 500 });
-    expect(seen).toEqual([0.5]);
-  });
-});
-
-describe("openFileRangeSource: reading ranges", () => {
-  const file = new Blob([mp4Head(64) as unknown as BlobPart]);
-
   /**
    * R19, owner decision: a read failure inside one range no longer ends the
    * run. What this layer still owes is the pasteable diagnostic (R6) — and it

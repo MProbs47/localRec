@@ -22,11 +22,7 @@ export interface EngineLike {
   feedAudio: (pcm: Float32Array) => void;
   startLive(language?: string): void;
   stopLive(): Promise<void>;
-  transcribeFile(
-    pcm: Float32Array,
-    onProgress?: (fraction: number) => void,
-    language?: string,
-  ): Promise<TranscriptSegment[]>;
+  transcribeFile(pcm: Float32Array, language?: string): Promise<TranscriptSegment[]>;
   diarizer(): Diarizer;
 }
 
@@ -76,8 +72,5 @@ export interface SessionControllerDeps {
     options: { onChunk: (chunk: Blob) => void },
   ) => RecorderHandle | null;
   runPass?: (blob: Blob, deps: PostHocRunDeps) => Promise<PostHocRunResult>;
-  openSource?: (
-    blob: Blob,
-    hooks: { onScanProgress: (fraction: number) => void },
-  ) => Promise<PcmRangeSource>;
+  openSource?: (blob: Blob) => Promise<PcmRangeSource>;
 }

@@ -7,11 +7,7 @@
  * offline, WeSpeaker on the WASM EP.
  */
 
-import {
-  AutoModelForAudioFrameClassification,
-  AutoProcessor,
-  type ProgressCallback,
-} from "@huggingface/transformers";
+import { AutoModelForAudioFrameClassification, AutoProcessor } from "@huggingface/transformers";
 import * as Comlink from "comlink";
 // MUST stay `onnxruntime-web/webgpu`, transformers.js' own specifier: a bare import is a second ORT
 // runtime with its own `env`, so the pin below would miss it (see ADR-0008).
@@ -60,25 +56,11 @@ interface PyannoteProcessorLike {
   ): Array<Array<{ id: number; start: number; end: number; confidence: number }>>;
 }
 
-function toFileFraction(onFileProgress: (fraction: number) => void): ProgressCallback {
-  return (info) => {
-    if (
-      "progress" in info &&
-      typeof info.progress === "number" &&
-      "file" in info &&
-      String(info.file).endsWith(".onnx")
-    ) {
-      onFileProgress(Math.min(1, info.progress / 100));
-    }
-  };
-}
-
 const engine = new PyannoteWeSpeakerEngine({
-  async loadSegmentation(onFileProgress) {
+  async loadSegmentation() {
     const model = (await AutoModelForAudioFrameClassification.from_pretrained(
       PYANNOTE_SEGMENTATION_MODEL_ID,
       {
-        progress_callback: toFileFraction(onFileProgress),
         revision: PYANNOTE_SEGMENTATION_MODEL_REVISION,
       },
     )) as unknown as PyannoteModelLike;
@@ -96,7 +78,7 @@ const engine = new PyannoteWeSpeakerEngine({
     };
   },
 
-  async loadEmbedder(onFileProgress) {
+  async loadEmbedder() {
     const url = buildHfResolveUrl(
       WESPEAKER_MODEL_ID,
       WESPEAKER_ONNX_PATH,
@@ -108,8 +90,6 @@ const engine = new PyannoteWeSpeakerEngine({
       warn: (_message, error, code) => self.postMessage(diagnosticMessage(code, error)),
     });
     const session = await ort.InferenceSession.create(modelBytes, { executionProviders: ["wasm"] });
-    // `InferenceSession.create` has no progress hook: report complete once ready.
-    onFileProgress(1);
     const createTensor = (data: Float32Array, dims: number[]): OrtTensorLike =>
       new ort.Tensor("float32", data, dims) as unknown as OrtTensorLike;
     return new WeSpeakerEmbedder(session as unknown as OrtSessionLike, createTensor);
@@ -133,9 +113,9 @@ let rangedRun = createRangedDiarizer(engine, {}, postSpeakerPassStats);
 const runs = createRunTokenGate();
 
 const api: DiarizationWorkerApi = {
-  async initialize(onProgress) {
+  async initialize() {
     try {
-      await engine.load(onProgress);
+      await engine.load();
     } catch (error) {
       throw stageError("initialize", error);
     }

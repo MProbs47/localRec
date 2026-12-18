@@ -115,7 +115,7 @@ describe("Engine diarization worker: failure paths around the prefetch and the h
     expect(engine.getSnapshot()).toEqual({ status: "ready", progress: 0, error: null });
 
     diarizationApi.initialize.mockRejectedValueOnce(new Error("still offline"));
-    await expect(engine.diarizer().initialize(() => {})).rejects.toThrow("still offline");
+    await expect(engine.diarizer().initialize()).rejects.toThrow("still offline");
     expect(diarizationApi.initialize).toHaveBeenCalledTimes(2);
     expect(engine.getSnapshot().status).toBe("ready");
   });

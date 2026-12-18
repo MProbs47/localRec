@@ -203,7 +203,7 @@ describe("annotate() — retrying and what the pass is handed", () => {
     const { controller } = await reachParkedAudio({
       openSource,
       runPass: async (blob, deps) => {
-        opened.push(await deps.openSource(blob, { onScanProgress: () => {} }));
+        opened.push(await deps.openSource(blob));
         return PASS_WITH_TIMELINE;
       },
     });

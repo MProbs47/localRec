@@ -56,10 +56,7 @@ export function fakeCoordinator(
 
 interface DepsExtra {
   transcribeFile?: (pcm: Float32Array) => Promise<TranscriptSegment[]>;
-  openSource?: (
-    blob: Blob,
-    hooks: { onScanProgress: (fraction: number) => void },
-  ) => Promise<PcmRangeSource>;
+  openSource?: (blob: Blob) => Promise<PcmRangeSource>;
 }
 
 export function deps(

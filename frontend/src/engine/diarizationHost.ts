@@ -80,9 +80,8 @@ export class DiarizationHost {
     if (this.#prefetched) return;
     this.#prefetched = true;
 
-    // No progress: a second bar would suggest the app is not usable yet.
     this.handle()
-      .initialize(() => {})
+      .initialize()
       .catch((error: unknown) => {
         this.#journal?.append("MODEL_PREFETCH_FAILED", reasonMessage(error));
       });
@@ -98,8 +97,7 @@ export class DiarizationHost {
       worker.addEventListener("message", this.#onMessage);
       const remote = this.#wrapApi(worker);
       this.#diarizer = {
-        initialize: (onProgress) =>
-          this.#watch(remote.initialize(Comlink.proxy(onProgress)), this.#watchdogMs),
+        initialize: () => this.#watch(remote.initialize(), this.#watchdogMs),
         beginRangedDiarization: (options) => {
           if (this.#busy) {
             // Localised: this message goes straight on screen (`annotationProblem` → `StoppedScreen`).
