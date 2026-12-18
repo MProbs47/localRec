@@ -445,11 +445,7 @@ body {
   right: 6px;
 }
 .panel__hint {
-  position: absolute;
-  bottom: -64px;
-  left: 6px;
-  right: 6px;
-  margin: 0;
+  margin: 72px 6px 0;
   font-size: 0.75rem;
   text-align: center;
   color: var(--ink);
@@ -461,10 +457,6 @@ body {
 .device[data-state="stopped"] .panel__engraving {
   bottom: auto;
   top: -26px;
-}
-.device[data-state="stopped"] .panel__hint {
-  bottom: auto;
-  top: -64px;
 }
 
 /* ── Display content: demo loop (ready) / live transcript (recording) ────── */

@@ -153,9 +153,9 @@ export const it: Record<StringKey, string> = {
 
   "clear.withRefresh": "Cancella e ricarica",
   "clear.withRefreshHint":
-    "Elimina le registrazioni memorizzate localmente, scarica di nuovo l’app dal server e ricarica la pagina. I file nella cartella scelta e i modelli scaricati restano.",
+    "Elimina le registrazioni in cache e ricarica l’app. I file in una cartella scelta e i modelli restano.",
   "clear.withRefreshHintFallback":
-    "Elimina le registrazioni memorizzate localmente e il risultato conservato solo in questo browser, scarica di nuovo l’app dal server e ricarica la pagina. I modelli scaricati restano.",
+    "Elimina le registrazioni in cache e il risultato conservato solo in questo browser, e ricarica l’app. I modelli restano.",
   "clear.confirm": "Cancellare davvero?",
 
   "vu.label": "IN",

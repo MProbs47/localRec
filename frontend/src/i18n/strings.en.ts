@@ -153,9 +153,9 @@ export const en = {
   "clear.withRefresh": "Clear with refresh",
   // Must spell out what survives: exported files and downloaded models.
   "clear.withRefreshHint":
-    "Deletes the locally cached recordings, fetches the app fresh from the server and reloads. The files in your chosen folder and the downloaded models stay.",
+    "Deletes the cached recordings and reloads the app. Files in a chosen folder and the models stay.",
   "clear.withRefreshHintFallback":
-    "Deletes the locally cached recordings and the result that is kept only in this browser, fetches the app fresh from the server and reloads. The downloaded models stay.",
+    "Deletes the cached recordings and the result that is kept only in this browser, and reloads the app. The models stay.",
   "clear.confirm": "Really clear?",
 
   "vu.label": "IN",

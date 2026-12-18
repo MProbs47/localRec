@@ -157,9 +157,9 @@ export const fr: Record<StringKey, string> = {
 
   "clear.withRefresh": "Effacer et recharger",
   "clear.withRefreshHint":
-    "Supprime les enregistrements mis en cache localement, récupère une version fraîche de l’application et recharge la page. Les fichiers du dossier choisi et les modèles téléchargés restent.",
+    "Supprime les enregistrements en cache et recharge l’application. Les fichiers d’un dossier choisi et les modèles restent.",
   "clear.withRefreshHintFallback":
-    "Supprime les enregistrements mis en cache localement et le résultat conservé uniquement dans ce navigateur, récupère une version fraîche de l’application et recharge la page. Les modèles téléchargés restent.",
+    "Supprime les enregistrements en cache et le résultat conservé uniquement dans ce navigateur, et recharge l’application. Les modèles restent.",
   "clear.confirm": "Vraiment effacer ?",
 
   "vu.label": "IN",

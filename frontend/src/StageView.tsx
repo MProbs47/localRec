@@ -143,6 +143,7 @@ function RestControls({ wiring, actions, onOpenInfo }: StageProps) {
       <button
         type="button"
         className="panel__engraving panel__clear"
+        onMouseLeave={() => setConfirming(false)}
         onClick={
           fallback && !confirming ? () => setConfirming(true) : actions.handleClearAndRefresh
         }
