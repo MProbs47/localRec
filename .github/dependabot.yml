@@ -5,13 +5,18 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # Mirrors min-release-age=7 in frontend/.npmrc.
+    cooldown:
+      default-days: 7
+    ignore:
+      # Follows the exact pin of @huggingface/transformers; never bumped on its own.
+      - dependency-name: "onnxruntime-web"
     commit-message:
       prefix: "chore"
     groups:
       speech-runtime:
         patterns:
           - "@huggingface/transformers"
-          - "onnxruntime-web"
       minor-and-patch:
         update-types:
           - minor

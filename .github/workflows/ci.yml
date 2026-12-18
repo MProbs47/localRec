@@ -2,6 +2,7 @@ name: CI
 
 on:
   push:
+    branches-ignore: ["dependabot/**"]
   pull_request:
 
 permissions:
@@ -19,7 +20,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - run: npm install -g rust-just@1.59.0
+      - run: npm install -g --ignore-scripts rust-just@1.59.0
       - run: just setup
       - run: just check
       - run: npm run build
