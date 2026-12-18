@@ -95,6 +95,7 @@ export class SessionController {
       sessionStore: deps.sessionStore,
       wakeLock: deps.wakeLock,
       onPersistenceFailure: ({ what }) => {
+        this.#publish({ saveFailed: true });
         // No `detail`: persistence errors may carry filesystem paths, and the report is built for public pasting.
         deps.onProblem(
           problemOf(what === "audio" ? "AUDIO_WRITE_FAILED" : "TRANSCRIPT_WRITE_FAILED"),
@@ -144,6 +145,7 @@ export class SessionController {
     this.#runSequence += 1;
     this.#runToken = `run-${this.#runSequence}`;
     this.#speakers.begin();
+    this.#publish({ saveFailed: false });
     return this.#runToken;
   }
 
@@ -165,10 +167,9 @@ export class SessionController {
     };
   }
 
-  // Synchronous re-entrancy guard: without it a double-tap could fire two concurrent
-  // starts or race a stop against a restart, since `deviceState` only flips after the
-  // async work resolves. Not the whole guard: `start()` also holds a phase precondition,
-  // because `App`'s derived `deviceState` catches up one commit after `busy` clears.
+  // Synchronous re-entrancy guard against a double-tap or a stop racing a restart, since
+  // `deviceState` only flips after the async work resolves. `start()` also holds a phase
+  // precondition: `App`'s derived `deviceState` catches up one commit after `busy` clears.
   async #runExclusive<T>(fn: () => Promise<T>, whenBusy: T): Promise<T> {
     if (this.#transitioning) return whenBusy;
     this.#transitioning = true;

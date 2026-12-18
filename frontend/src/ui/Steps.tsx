@@ -11,6 +11,8 @@ interface StepsProps {
   output: SessionSnapshot["output"];
   mode: Mode;
   annotation: "idle" | "running" | "done" | "skipped";
+  /** A write failure was reported in this Run: step 02 says so and nothing claims "saved". */
+  saveFailed: boolean;
 }
 
 /**
@@ -25,6 +27,7 @@ export function Steps({
   output,
   mode,
   annotation,
+  saveFailed,
 }: StepsProps) {
   if (deviceState === "stopped") {
     return (
@@ -33,6 +36,7 @@ export function Steps({
         output={output}
         isImport={mode === "import"}
         annotation={annotation}
+        saveFailed={saveFailed}
       />
     );
   }
@@ -41,22 +45,25 @@ export function Steps({
   );
 }
 
+function outputSavedLabel(output: SessionSnapshot["output"]): string {
+  if (output.isFallback) return t("steps.savedFallback");
+  return output.name ? t("steps.savedIn", { folder: output.name }) : t("steps.saved");
+}
+
 function StoppedSteps({
   finalizing,
   output,
   isImport,
   annotation,
+  saveFailed,
 }: {
   finalizing: boolean;
   output: SessionSnapshot["output"];
   isImport: boolean;
   annotation: StepsProps["annotation"];
+  saveFailed: boolean;
 }) {
-  const savedLabel = output.isFallback
-    ? t("steps.savedFallback")
-    : output.name
-      ? t("steps.savedIn", { folder: output.name })
-      : t("steps.saved");
+  const savedLabel = saveFailed ? t("steps.saveFailed") : outputSavedLabel(output);
   // Step 03 reflects the annotate stage, so it never shows "Fertig ✓" while
   // diarization runs. The trailing ellipsis is this list's own typography,
   // appended here, not in the shared `annotation.detecting` key (`StoppedScreen`
@@ -66,7 +73,9 @@ function StoppedSteps({
       ? { label: `${t("annotation.detecting")} …`, done: false, active: true }
       : annotation === "done"
         ? { label: t("steps.speakersDetected"), done: true, active: false }
-        : { label: t("steps.finishedSaved"), done: !finalizing, active: false };
+        : saveFailed
+          ? null
+          : { label: t("steps.finishedSaved"), done: !finalizing, active: false };
   return (
     <div className="steps" aria-hidden="true">
       <StepRow
@@ -77,10 +86,12 @@ function StoppedSteps({
       <StepRow
         num="02"
         label={finalizing ? t("steps.saving") : savedLabel}
-        done={!finalizing}
+        done={!finalizing && !saveFailed}
         active={finalizing}
       />
-      <StepRow num="03" label={step03.label} done={step03.done} active={step03.active} />
+      {step03 && (
+        <StepRow num="03" label={step03.label} done={step03.done} active={step03.active} />
+      )}
     </div>
   );
 }

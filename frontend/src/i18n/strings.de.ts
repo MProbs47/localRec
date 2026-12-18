@@ -117,6 +117,7 @@ export const de: Record<StringKey, string> = {
   "steps.savedIn": "Gespeichert in {folder}",
   "steps.saved": "Gespeichert",
   "steps.saving": "Wird gespeichert …",
+  "steps.saveFailed": "Nicht vollständig gespeichert",
   "steps.speakersDetected": "Sprecher erkannt",
   "steps.finishedSaved": "Fertig — Transkript gespeichert",
   "steps.modelLoaded": "Modell geladen",
@@ -138,8 +139,7 @@ export const de: Record<StringKey, string> = {
   "stopped.correctSpeakerCount": "Anzahl Sprecher korrigieren:",
   "stopped.speakerCountLabel": "Anzahl Sprecher:",
   "stopped.autoChip": "Auto",
-  "stopped.detectionUnavailable":
-    "Sprecher-Erkennung nicht möglich: {error} — das Transkript ist vollständig gespeichert.",
+  "stopped.detectionUnavailable": "Sprecher-Erkennung nicht möglich: {error}.",
 
   "clear.withRefresh": "Löschen & neu laden",
   "clear.withRefreshHint":

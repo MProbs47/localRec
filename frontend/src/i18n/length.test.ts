@@ -27,6 +27,7 @@ const LAYOUT_CRITICAL_KEYS: readonly StringKey[] = [
   "steps.savedIn",
   "steps.saved",
   "steps.saving",
+  "steps.saveFailed",
   "steps.speakersDetected",
   "steps.finishedSaved",
   "steps.modelLoaded",

@@ -44,6 +44,7 @@ function makeSession(
     busy: false,
     phase: "idle",
     finalizing: false,
+    saveFailed: false,
     processing: { phase: "decoding", ...overrides.processing },
     output: { chosen: false, name: null, isFallback: false, ...overrides.output },
     annotation: {

@@ -125,6 +125,7 @@ export const en = {
   "steps.savedIn": "Saved in {folder}",
   "steps.saved": "Saved",
   "steps.saving": "Saving …",
+  "steps.saveFailed": "Not fully saved",
   "steps.speakersDetected": "Speakers detected",
   "steps.finishedSaved": "Done — transcript saved",
   "steps.modelLoaded": "Model loaded",
@@ -147,8 +148,7 @@ export const en = {
   "stopped.correctSpeakerCount": "Correct number of speakers:",
   "stopped.speakerCountLabel": "Number of speakers:",
   "stopped.autoChip": "Auto",
-  "stopped.detectionUnavailable":
-    "Speaker detection not possible: {error} — the transcript is fully saved.",
+  "stopped.detectionUnavailable": "Speaker detection not possible: {error}.",
 
   "clear.withRefresh": "Clear with refresh",
   // Must spell out what survives: exported files and downloaded models.

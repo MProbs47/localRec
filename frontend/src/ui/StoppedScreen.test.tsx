@@ -39,6 +39,7 @@ function makeSession(annotation: Partial<AnnotationState> = {}): SessionSnapshot
     busy: false,
     phase: "finished",
     finalizing: false,
+    saveFailed: false,
     processing: { phase: "decoding" },
     output: { chosen: false, name: null, isFallback: false },
     annotation: {

@@ -62,6 +62,7 @@ export function DeviceFoot({
           output={session.output}
           mode={mode}
           annotation={session.annotation.status}
+          saveFailed={session.saveFailed}
         />
       </div>
       <div className="foot__right">

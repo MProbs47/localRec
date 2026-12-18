@@ -130,6 +130,7 @@ export const fr: Record<StringKey, string> = {
   "steps.savedIn": "Sauvegardé dans {folder}",
   "steps.saved": "Sauvegardé",
   "steps.saving": "Sauvegarde …",
+  "steps.saveFailed": "Pas entièrement sauvegardé",
   "steps.speakersDetected": "Locuteurs détectés",
   "steps.finishedSaved": "Terminé — transcription sauvegardée",
   "steps.modelLoaded": "Modèle chargé",
@@ -152,8 +153,7 @@ export const fr: Record<StringKey, string> = {
   "stopped.speakerCountLabel": "Nombre de locuteurs :",
   // Kept as "Auto" — a shared root with the German original, not a forgotten translation.
   "stopped.autoChip": "Auto",
-  "stopped.detectionUnavailable":
-    "Détection des locuteurs impossible : {error} — la transcription est entièrement enregistrée.",
+  "stopped.detectionUnavailable": "Détection des locuteurs impossible : {error}.",
 
   "clear.withRefresh": "Effacer et recharger",
   "clear.withRefreshHint":

@@ -31,6 +31,7 @@ function renderSteps(props: {
   finalizing?: boolean;
   output?: Output;
   annotation?: Annotation;
+  saveFailed?: boolean;
 }): string {
   const { container } = render(
     <Steps
@@ -40,6 +41,7 @@ function renderSteps(props: {
       finalizing={props.finalizing ?? false}
       output={props.output ?? NO_FOLDER}
       annotation={props.annotation ?? "idle"}
+      saveFailed={props.saveFailed ?? false}
     />,
   );
   return container.textContent ?? "";
@@ -243,6 +245,31 @@ describe("Steps — stopped, step 03", () => {
     } as const;
     expect(renderSteps({ ...base, modelReady: true })).toBe(
       renderSteps({ ...base, modelReady: false }),
+    );
+  });
+});
+
+describe("Steps — stopped after a write failure", () => {
+  // A reported TRANSCRIPT_WRITE_FAILED / AUDIO_WRITE_FAILED in this Run: no
+  // row after the headline may carry a ✓ or a "saved" claim; step 02 names the
+  // failure instead (`steps.saveFailed`, de: "Nicht vollständig gespeichert").
+  it.each<[string, Output]>([
+    ["a chosen folder", FOLDER],
+    ["the browser fallback", FALLBACK],
+  ])("%s: step 02 shows the failure, nothing is checked as saved", (_name, output) => {
+    const text = renderSteps({
+      deviceState: "stopped",
+      mode: "record",
+      output,
+      annotation: "skipped",
+      saveFailed: true,
+    });
+    const afterHeadline = text.replace("01Aufnahme gestoppt✓", "");
+    expect(text.startsWith("01Aufnahme gestoppt✓")).toBe(true);
+    expect(afterHeadline).toContain("02Nicht vollständig gespeichert");
+    expect(afterHeadline).not.toContain("✓");
+    expect(afterHeadline).not.toMatch(
+      /Gespeichert in|Transkript gespeichert|Im Browser gespeichert/,
     );
   });
 });
