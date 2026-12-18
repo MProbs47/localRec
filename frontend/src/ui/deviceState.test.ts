@@ -24,6 +24,10 @@ const ROWS: Row[] = [
   ["ready", "failed", false, "error"],
   ["failed", "idle", false, "error"],
   ["failed", "recording", true, "error"],
+  ["failed", "processing", false, "error"],
+  ["failed", "finished", false, "error"],
+  ["failed", "failed", false, "error"],
+  ["failed", "idle", true, "error"],
 ];
 
 describe("projectDeviceState", () => {

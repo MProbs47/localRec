@@ -72,6 +72,15 @@ describe("checkI18nBoundary", () => {
 });
 
 describe("checkI18nBoundary", () => {
+  it("matches a deeper i18n import specifier (../i18n/strings.en, not just the bare module)", () => {
+    const deepImport: ScannedI18nFile[] = [
+      ...clean,
+      { path: "src/session/importPipeline.ts", text: "import { en } from '../i18n/strings.en';" },
+    ];
+    const problems = checkI18nBoundary(deepImport);
+    expect(problems.some((p) => p.includes("importPipeline.ts"))).toBe(true);
+  });
+
   // NB-2 (code review fix round): the pattern used to be pinned to exactly
   // one `../` — a file one directory deeper (`src/session/foo/bar.ts`)
   // reaching for i18n as `../../i18n` would have escaped the guard entirely.
