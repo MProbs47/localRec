@@ -4,6 +4,7 @@ import type { PickedAudioFile } from "./input/audioFileSource";
 import { deleteFallbackArtifacts } from "./output/fileSink";
 import { clearAppShellCache } from "./storage/appShellCache";
 import type { SessionStore } from "./storage/sessionStore";
+import { mayStart } from "./ui/deviceState";
 import type { Mode } from "./ui/ModeToggle";
 import type { SessionWiring } from "./useSessionWiring";
 import { DEFAULT_LANGUAGE, type TranscriptionLanguage } from "./worker/model/transcriptionLanguage";
@@ -91,9 +92,7 @@ function useStartRecording({
   setSetupHint,
   setMeetingHint,
 }: StartInputs) {
-  // Not `canRecord`: model readiness is Engine's concern, not the session's;
-  // `canRecord` also folds in the output-target check.
-  const startable = deviceState === "ready" || deviceState === "stopped";
+  const startable = mayStart(deviceState);
 
   return useCallback(async () => {
     // Cleared before dispatch, not from the outcome, so they clear the

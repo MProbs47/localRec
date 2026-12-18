@@ -43,6 +43,11 @@ export function projectDeviceState(input: {
   return "ready";
 }
 
+/** Not `canRecord`: model readiness is Engine's concern; the output-target check is not part of it. */
+export function mayStart(deviceState: DeviceState): boolean {
+  return deviceState === "ready" || deviceState === "stopped";
+}
+
 /** Already recording, or a folder is chosen (folder-first rule, KTD-M6). */
 export function canRecord(input: {
   deviceState: DeviceState;
@@ -50,10 +55,7 @@ export function canRecord(input: {
   outputChosen: boolean;
 }): boolean {
   const { deviceState, recording, outputChosen } = input;
-  return (
-    (deviceState === "ready" || deviceState === "stopped" || deviceState === "recording") &&
-    (recording || outputChosen)
-  );
+  return (mayStart(deviceState) || deviceState === "recording") && (recording || outputChosen);
 }
 
 /** True for `idle`/`ready`/`stopped` only: a download, recording, import or recovery must not be interrupted by a reload. */
