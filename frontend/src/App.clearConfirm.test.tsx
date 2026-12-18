@@ -18,13 +18,13 @@ import {
 } from "./App.main.harness";
 import { t } from "./i18n";
 
-vi.mock("./engine/engine", () => import("./App.main.fakes.harness"));
-vi.mock("./audio/liveCapture", () => import("./App.main.fakes.harness"));
-vi.mock("./session/recordingCoordinator", () => import("./App.main.fakes.harness"));
-vi.mock("./storage/sessionStore", () => import("./App.main.fakes.harness"));
-vi.mock("./storage/recovery", () => import("./App.main.fakes.harness"));
-vi.mock("./runtime/wakeLock", () => import("./App.main.fakes.harness"));
-vi.mock("./output/fileSink", () => import("./App.main.fakes.harness"));
+vi.mock("./engine/engine", () => import("./App.fakes.harness"));
+vi.mock("./audio/liveCapture", () => import("./App.fakes.harness"));
+vi.mock("./session/recordingCoordinator", () => import("./App.fakes.harness"));
+vi.mock("./storage/sessionStore", () => import("./App.fakes.harness"));
+vi.mock("./storage/recovery", () => import("./App.fakes.harness"));
+vi.mock("./runtime/wakeLock", () => import("./App.fakes.harness"));
+vi.mock("./output/fileSink", () => import("./App.fakes.harness"));
 vi.mock("./audio/systemAudio", async (importOriginal) => {
   // Keep the REAL `SystemAudioError`: App does `instanceof` checks on it.
   const actual = await importOriginal<typeof import("./audio/systemAudio")>();
@@ -34,11 +34,11 @@ vi.mock("./audio/systemAudio", async (importOriginal) => {
     captureSystemAudio: vi.fn(async () => ({ id: "system-stream" }) as unknown as MediaStream),
   };
 });
-vi.mock("./audio/recorder", () => import("./App.main.fakes.harness"));
-vi.mock("./session/postHocRun", () => import("./App.main.fakes.harness"));
-vi.mock("./session/diarizationRun", () => import("./App.main.fakes.harness"));
-vi.mock("./input/audioFileSource", () => import("./App.main.fakes.harness"));
-vi.mock("./output/writeSpeakerTranscripts", () => import("./App.main.fakes.harness"));
+vi.mock("./audio/recorder", () => import("./App.fakes.harness"));
+vi.mock("./session/postHocRun", () => import("./App.fakes.harness"));
+vi.mock("./session/diarizationRun", () => import("./App.fakes.harness"));
+vi.mock("./input/audioFileSource", () => import("./App.fakes.harness"));
+vi.mock("./output/writeSpeakerTranscripts", () => import("./App.fakes.harness"));
 
 const CLEAR = "Löschen & neu laden";
 const CONFIRM = "Wirklich löschen?";

@@ -27,13 +27,13 @@ import { AudioDecodeError } from "./audio/audioDecode";
 import type { Problem } from "./diagnostics/problem";
 import { reportPassGaps } from "./session/sessionController";
 
-vi.mock("./engine/engine", () => import("./App.problems.fakes.harness"));
-vi.mock("./audio/liveCapture", () => import("./App.problems.fakes.harness"));
-vi.mock("./session/recordingCoordinator", () => import("./App.problems.fakes.harness"));
-vi.mock("./storage/sessionStore", () => import("./App.problems.fakes.harness"));
-vi.mock("./storage/recovery", () => import("./App.problems.fakes.harness"));
-vi.mock("./runtime/wakeLock", () => import("./App.problems.fakes.harness"));
-vi.mock("./output/fileSink", () => import("./App.problems.fakes.harness"));
+vi.mock("./engine/engine", () => import("./App.fakes.harness"));
+vi.mock("./audio/liveCapture", () => import("./App.fakes.harness"));
+vi.mock("./session/recordingCoordinator", () => import("./App.fakes.harness"));
+vi.mock("./storage/sessionStore", () => import("./App.fakes.harness"));
+vi.mock("./storage/recovery", () => import("./App.fakes.harness"));
+vi.mock("./runtime/wakeLock", () => import("./App.fakes.harness"));
+vi.mock("./output/fileSink", () => import("./App.fakes.harness"));
 vi.mock("./output/transcriptStore", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./output/transcriptStore")>();
   class TranscriptStore extends actual.TranscriptStore {
@@ -57,11 +57,11 @@ vi.mock("./audio/systemAudio", async (importOriginal) => {
   };
 });
 
-vi.mock("./audio/recorder", () => import("./App.problems.fakes.harness"));
-vi.mock("./session/postHocRun", () => import("./App.problems.fakes.harness"));
-vi.mock("./session/diarizationRun", () => import("./App.problems.fakes.harness"));
-vi.mock("./input/audioFileSource", () => import("./App.problems.fakes.harness"));
-vi.mock("./output/writeSpeakerTranscripts", () => import("./App.problems.fakes.harness"));
+vi.mock("./audio/recorder", () => import("./App.fakes.harness"));
+vi.mock("./session/postHocRun", () => import("./App.fakes.harness"));
+vi.mock("./session/diarizationRun", () => import("./App.fakes.harness"));
+vi.mock("./input/audioFileSource", () => import("./App.fakes.harness"));
+vi.mock("./output/writeSpeakerTranscripts", () => import("./App.fakes.harness"));
 
 beforeEach(setUpAppHarness);
 afterEach(tearDownAppHarness);

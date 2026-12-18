@@ -16,18 +16,18 @@ import {
   tearDownAppHarness,
 } from "./App.clock.harness";
 
-vi.mock("./engine/engine", () => import("./App.clock.fakes.harness"));
-vi.mock("./audio/liveCapture", () => import("./App.clock.fakes.harness"));
-vi.mock("./session/recordingCoordinator", () => import("./App.clock.fakes.harness"));
-vi.mock("./storage/sessionStore", () => import("./App.clock.fakes.harness"));
-vi.mock("./storage/recovery", () => import("./App.clock.fakes.harness"));
-vi.mock("./runtime/wakeLock", () => import("./App.clock.fakes.harness"));
-vi.mock("./output/fileSink", () => import("./App.clock.fakes.harness"));
-vi.mock("./audio/recorder", () => import("./App.clock.fakes.harness"));
-vi.mock("./session/postHocRun", () => import("./App.clock.fakes.harness"));
-vi.mock("./session/diarizationRun", () => import("./App.clock.fakes.harness"));
-vi.mock("./input/audioFileSource", () => import("./App.clock.fakes.harness"));
-vi.mock("./output/writeSpeakerTranscripts", () => import("./App.clock.fakes.harness"));
+vi.mock("./engine/engine", () => import("./App.fakes.harness"));
+vi.mock("./audio/liveCapture", () => import("./App.fakes.harness"));
+vi.mock("./session/recordingCoordinator", () => import("./App.fakes.harness"));
+vi.mock("./storage/sessionStore", () => import("./App.fakes.harness"));
+vi.mock("./storage/recovery", () => import("./App.fakes.harness"));
+vi.mock("./runtime/wakeLock", () => import("./App.fakes.harness"));
+vi.mock("./output/fileSink", () => import("./App.fakes.harness"));
+vi.mock("./audio/recorder", () => import("./App.fakes.harness"));
+vi.mock("./session/postHocRun", () => import("./App.fakes.harness"));
+vi.mock("./session/diarizationRun", () => import("./App.fakes.harness"));
+vi.mock("./input/audioFileSource", () => import("./App.fakes.harness"));
+vi.mock("./output/writeSpeakerTranscripts", () => import("./App.fakes.harness"));
 
 beforeEach(setUpAppHarness);
 afterEach(tearDownAppHarness);

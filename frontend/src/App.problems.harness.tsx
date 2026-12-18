@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { act } from "react";
 import { expect, vi } from "vitest";
 import App, { type AppProps } from "./App";
-import { findCrashCandidates } from "./App.problems.fakes.harness";
+import { listActiveSessions } from "./App.fakes.harness";
 import { LiveCapture } from "./audio/liveCapture";
 import { Engine } from "./engine/engine";
 import type { Clock } from "./runtime/clock";
@@ -47,7 +47,7 @@ export function latestCoordinator(): FakeCoordinatorInstance {
   return instances[instances.length - 1];
 }
 
-export const findCrashCandidatesMock = vi.mocked(findCrashCandidates);
+export const findCrashCandidatesMock = vi.mocked(listActiveSessions);
 export const runDiarizationMock = vi.mocked(runDiarization);
 export const postHocRunMock = vi.mocked(postHocRun);
 

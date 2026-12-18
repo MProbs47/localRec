@@ -21,13 +21,13 @@ import {
 } from "./App.recovery.harness";
 import type { SessionRecord } from "./storage/sessionStore";
 
-vi.mock("./engine/engine", () => import("./App.recovery.fakes.harness"));
-vi.mock("./audio/liveCapture", () => import("./App.recovery.fakes.harness"));
-vi.mock("./session/recordingCoordinator", () => import("./App.recovery.fakes.harness"));
-vi.mock("./storage/sessionStore", () => import("./App.recovery.fakes.harness"));
-vi.mock("./storage/recovery", () => import("./App.recovery.fakes.harness"));
-vi.mock("./runtime/wakeLock", () => import("./App.recovery.fakes.harness"));
-vi.mock("./output/fileSink", () => import("./App.recovery.fakes.harness"));
+vi.mock("./engine/engine", () => import("./App.fakes.harness"));
+vi.mock("./audio/liveCapture", () => import("./App.fakes.harness"));
+vi.mock("./session/recordingCoordinator", () => import("./App.fakes.harness"));
+vi.mock("./storage/sessionStore", () => import("./App.fakes.harness"));
+vi.mock("./storage/recovery", () => import("./App.fakes.harness"));
+vi.mock("./runtime/wakeLock", () => import("./App.fakes.harness"));
+vi.mock("./output/fileSink", () => import("./App.fakes.harness"));
 vi.mock("./audio/systemAudio", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./audio/systemAudio")>();
   return {

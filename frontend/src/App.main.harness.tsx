@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { act } from "react";
 import { expect, vi } from "vitest";
 import App, { type AppProps } from "./App";
-import { findCrashCandidates } from "./App.main.fakes.harness";
+import { listActiveSessions } from "./App.fakes.harness";
 import { LiveCapture } from "./audio/liveCapture";
 import { Engine } from "./engine/engine";
 import { createFileSink, deleteFallbackArtifacts } from "./output/fileSink";
@@ -75,7 +75,7 @@ export function latestTranscriptStore(): TranscriptStore {
   return instances[instances.length - 1];
 }
 
-export const findCrashCandidatesMock = vi.mocked(findCrashCandidates);
+export const findCrashCandidatesMock = vi.mocked(listActiveSessions);
 export const recoverSessionMock = vi.mocked(recoverSession);
 export const postHocRunMock = vi.mocked(postHocRun);
 export const runDiarizationMock = vi.mocked(runDiarization);

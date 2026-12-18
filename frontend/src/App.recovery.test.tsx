@@ -7,7 +7,7 @@ import "@testing-library/jest-dom/vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SessionStore } from "./App.recovery.fakes.harness";
+import { SessionStore } from "./App.fakes.harness";
 import {
   candidate,
   deferred,
@@ -25,13 +25,13 @@ import {
 import { recoverSession } from "./storage/recovery";
 import type { SessionRecord } from "./storage/sessionStore";
 
-vi.mock("./engine/engine", () => import("./App.recovery.fakes.harness"));
-vi.mock("./audio/liveCapture", () => import("./App.recovery.fakes.harness"));
-vi.mock("./session/recordingCoordinator", () => import("./App.recovery.fakes.harness"));
-vi.mock("./storage/sessionStore", () => import("./App.recovery.fakes.harness"));
-vi.mock("./storage/recovery", () => import("./App.recovery.fakes.harness"));
-vi.mock("./runtime/wakeLock", () => import("./App.recovery.fakes.harness"));
-vi.mock("./output/fileSink", () => import("./App.recovery.fakes.harness"));
+vi.mock("./engine/engine", () => import("./App.fakes.harness"));
+vi.mock("./audio/liveCapture", () => import("./App.fakes.harness"));
+vi.mock("./session/recordingCoordinator", () => import("./App.fakes.harness"));
+vi.mock("./storage/sessionStore", () => import("./App.fakes.harness"));
+vi.mock("./storage/recovery", () => import("./App.fakes.harness"));
+vi.mock("./runtime/wakeLock", () => import("./App.fakes.harness"));
+vi.mock("./output/fileSink", () => import("./App.fakes.harness"));
 vi.mock("./audio/systemAudio", async (importOriginal) => {
   const actual = await importOriginal<typeof import("./audio/systemAudio")>();
   return {

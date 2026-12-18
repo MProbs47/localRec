@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { act } from "react";
 import { expect, vi } from "vitest";
 import App, { type AppProps } from "./App";
-import { findCrashCandidates } from "./App.recovery.fakes.harness";
+import { listActiveSessions } from "./App.fakes.harness";
 import { Engine } from "./engine/engine";
 import type { Clock } from "./runtime/clock";
 import type { SessionRecord } from "./storage/sessionStore";
@@ -18,7 +18,7 @@ export function latestEngine(): FakeEngineInstance {
   return instances[instances.length - 1];
 }
 
-export const findCrashCandidatesMock = vi.mocked(findCrashCandidates);
+export const findCrashCandidatesMock = vi.mocked(listActiveSessions);
 
 function fakeStream(id = "stream"): MediaStream {
   return { id, getTracks: () => [] } as unknown as MediaStream;
