@@ -31,7 +31,7 @@ function useImportActions(
   setSetupHint: (hint: boolean) => void,
   setMicDenied: (denied: boolean) => void,
 ) {
-  const { controller, session, recoveryConsumedRef } = wiring;
+  const { controller, session } = wiring;
   // A ref, not state: nothing renders from it, and it must survive the folder
   // picker's await without re-rendering the screen being clicked through.
   const parkedImportRef = useRef<PickedAudioFile | null>(null);
@@ -47,11 +47,10 @@ function useImportActions(
       const parked = parkedImportRef.current;
       parkedImportRef.current = null;
       if (parked) {
-        recoveryConsumedRef.current = true;
         void controller.importAudio(parked.blob, language);
       }
     });
-  }, [controller, language, recoveryConsumedRef]);
+  }, [controller, language]);
 
   const prepareRecording = useCallback(async () => {
     const { chosen } = await controller.chooseOutputTarget();
@@ -68,10 +67,9 @@ function useImportActions(
         parkedImportRef.current = file;
         return;
       }
-      recoveryConsumedRef.current = true;
       void controller.importAudio(file.blob, language);
     },
-    [session.output.chosen, controller, language, recoveryConsumedRef],
+    [session.output.chosen, controller, language],
   );
   return { handleChooseImportFolder, prepareRecording, handleFileSelected };
 }
@@ -86,7 +84,7 @@ interface StartInputs {
 }
 
 function useStartRecording({
-  wiring: { controller, recoveryConsumedRef, deviceState },
+  wiring: { controller, deviceState },
   mode,
   language,
   setMicDenied,
@@ -106,8 +104,6 @@ function useStartRecording({
     } else {
       setMeetingHint(null);
     }
-    // Latch set at dispatch, not from the outcome.
-    recoveryConsumedRef.current = true;
     const outcome = await controller.start({
       mode: mode === "meeting" ? "meeting" : "record",
       language,
@@ -131,16 +127,7 @@ function useStartRecording({
     }
     // 'capture-failed'
     setMeetingHint(t("meeting.captureFailedHint"));
-  }, [
-    controller,
-    mode,
-    language,
-    startable,
-    recoveryConsumedRef,
-    setMicDenied,
-    setSetupHint,
-    setMeetingHint,
-  ]);
+  }, [controller, mode, language, startable, setMicDenied, setSetupHint, setMeetingHint]);
 }
 
 /**

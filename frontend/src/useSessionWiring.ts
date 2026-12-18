@@ -21,17 +21,12 @@ function useStoresAndEngine(journal: DiagnosticsJournal | undefined) {
     wakeLockRef.current = provider ? new WakeLockController(provider) : null;
   }
 
-  // Set at dispatch regardless of outcome; checked by the mount scan in
-  // `useRecoveryOffer` before it lands a recovery offer.
-  const recoveryConsumedRef = useRef(false);
-
   const engineRef = useRef<Engine | null>(null);
   engineRef.current ??= new Engine({ journal });
   return {
     transcriptStore: transcriptStoreRef.current,
     sessionStore: sessionStoreRef.current,
     wakeLock: wakeLockRef.current,
-    recoveryConsumedRef,
     engine: engineRef.current,
   };
 }
@@ -64,8 +59,7 @@ function useSessionEffects(
  * to their snapshots; exposes the projected device state.
  */
 export function useSessionWiring(journal: DiagnosticsJournal | undefined) {
-  const { transcriptStore, sessionStore, wakeLock, recoveryConsumedRef, engine } =
-    useStoresAndEngine(journal);
+  const { transcriptStore, sessionStore, wakeLock, engine } = useStoresAndEngine(journal);
   const engineSnapshot = useSyncExternalStore(engine.subscribe, engine.getSnapshot);
 
   const { problems, reportProblem, clearProblem, dismissLineProblem } = useProblemChannel(journal);
@@ -91,7 +85,6 @@ export function useSessionWiring(journal: DiagnosticsJournal | undefined) {
     sessionStore,
     controller,
     reportProblem,
-    recoveryConsumedRef,
   );
   useSessionEffects(controller, engineSnapshot, reportProblem, wakeLock);
 
@@ -107,7 +100,6 @@ export function useSessionWiring(journal: DiagnosticsJournal | undefined) {
     session,
     transcriptStore,
     sessionStore,
-    recoveryConsumedRef,
     problems,
     dismissLineProblem,
     recoveryCandidate,

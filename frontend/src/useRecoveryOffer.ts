@@ -1,19 +1,17 @@
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type Problem, problemOf } from "./diagnostics/problem";
 import type { SessionController } from "./session/sessionController";
 import { recoverSession } from "./storage/recovery";
 import type { SessionRecord, SessionStore } from "./storage/sessionStore";
 
 /**
- * The crash-recovery offer: scan on mount, offer, resolve. `recoveryConsumedRef`
- * is the one-shot guard, set by the caller at dispatch regardless of outcome and
- * checked by the scan before it lands an offer.
+ * The crash-recovery offer: scan on mount, offer, resolve. The scan
+ * lands no offer once the controller has begun a Run.
  */
 export function useRecoveryOffer(
   store: SessionStore | null,
   controller: SessionController,
   reportProblem: (p: Problem) => void,
-  recoveryConsumedRef: RefObject<boolean>,
 ) {
   const [recoveryCandidate, setRecoveryCandidate] = useState<SessionRecord | null>(null);
   const inFlightRef = useRef(false);
@@ -26,7 +24,7 @@ export function useRecoveryOffer(
       .listActiveSessions()
       .then((candidates) => {
         if (cancelled || candidates.length === 0) return;
-        if (recoveryConsumedRef.current) return;
+        if (controller.hasBegunRun) return;
         // Arrival guard: the async lookup can resolve after a recording has
         // already begun. The latch and this guard defend different facts:
         // the latch says "this user has already started something", the
@@ -45,8 +43,8 @@ export function useRecoveryOffer(
     return () => {
       cancelled = true;
     };
-    // All four identities are stable, so this still runs once per mount.
-  }, [store, reportProblem, controller, recoveryConsumedRef]);
+    // All three identities are stable, so this still runs once per mount.
+  }, [store, reportProblem, controller]);
 
   const resolveRecovery = useCallback(
     async (action: "recover" | "discard") => {

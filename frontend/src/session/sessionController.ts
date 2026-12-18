@@ -148,6 +148,11 @@ export class SessionController {
   }
 
   /** Synchronous, so a pass of the previous session is stale from the first instant of the new one. */
+  /** True once any entry point has begun a Run in this app session; never unset. */
+  get hasBegunRun(): boolean {
+    return this.#runSequence > 0;
+  }
+
   #beginSession(): RunToken {
     this.#runSequence += 1;
     this.#runToken = `run-${this.#runSequence}`;
