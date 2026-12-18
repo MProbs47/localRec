@@ -22,8 +22,8 @@ right sees only 16 kHz mono Ranges. What its comments state:
   `audioDecode.ts` is pruned deliberately and not owned here, `AUDIO_EMPTY_FILE` is for duration at or
   below zero, and `AUDIO_RANGE_READ_FAILED` is for a Range dying mid-run.
 - **Duration is the precise one** (`computeDuration()`), since Range arithmetic depends on it. On the app's
-  own `.webm` (no Cues) establishing it is a full cluster walk, so `onScanProgress` reports a fraction that
-  is monotonic: the demuxer seeks backwards, and a bar that goes backwards reads as a fault.
+  own `.webm` (no Cues) establishing it is a full cluster walk, so the scan reports no fraction: the demuxer
+  seeks backwards, and a bar that goes backwards reads as a fault. The UI shows the phase, "range x of N" and elapsed time.
 - **Named-codec diagnostics (R6).** `canDecode()` returns `false` instead of throwing; the failure then
   names the codec the reader reported. The report sniffs only a bounded head (`DIAGNOSTIC_HEAD_BYTES`,
   1 MiB), so it can still be built when a whole-blob allocation is what failed, and never throws, because

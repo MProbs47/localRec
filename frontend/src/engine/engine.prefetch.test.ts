@@ -170,19 +170,3 @@ describe("Engine diarization worker: crash message fallback and a stale handle a
     expect(diarizationWorkers).toHaveLength(2);
   });
 });
-
-describe("Engine diarization model prefetch: progress", () => {
-  it("swallows the prefetch's progress ticks — the snapshot never moves for them", async () => {
-    const diarizationApi = fakeDiarizationApi();
-    diarizationApi.initialize.mockImplementation(async (onProgress: (fraction: number) => void) => {
-      onProgress(0.5);
-    });
-    const { engine } = buildEngine({ diarizationApi });
-
-    engine.load();
-    for (let i = 0; i < 5; i++) await Promise.resolve();
-
-    expect(diarizationApi.initialize).toHaveBeenCalledTimes(1);
-    expect(engine.getSnapshot()).toEqual({ status: "ready", progress: 0, error: null });
-  });
-});

@@ -8,10 +8,8 @@ import type { FinishDiarizationOptions } from "../diarization/diarize";
 import { DEFAULT_CLUSTER_THRESHOLD } from "../diarization/diarize";
 import type { SpeakerTimeline } from "../diarization/types";
 
-/* `min_cluster_size` is deliberately NOT set: see ADR-0006. */
-
 export interface DiarizationRunDeps {
-  /** Downloads/loads the diarization models, reporting 0..1. */
+  /** Downloads/loads the diarization models. */
   initialize: () => Promise<void>;
   /** Taking a thunk, not audio, lets an import reuse its transcription pass (R2) while a meeting runs a second (R17). */
   runPass: (options: FinishDiarizationOptions) => Promise<SpeakerTimeline>;

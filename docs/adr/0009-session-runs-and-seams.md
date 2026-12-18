@@ -107,7 +107,7 @@ stated before they were shortened. ADR-0001 covers the recording lifecycle, ADR-
   types allowed a transcriber without a coordinator or the reverse; one optional pair makes the invalid
   combination unspeakable.
 - **One progress sweep across both phases**: decoding and transcribing have unrelated units, and a shared
-  bar would have to lie about one of them.
+  bar would have to lie about one of them; no screen consumed a fraction, so the UI shows the phase, "range x of N" and elapsed time.
 - **A parallel writer path for an import**: the import would lack the live path's exports and
   crash-recoverable mirror.
 
