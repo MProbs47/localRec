@@ -35,7 +35,7 @@ export interface RecordingCoordinatorDeps {
 
 const DEFAULT_HEARTBEAT_INTERVAL_MS = 15_000;
 
-/** The one place a Run's base name is built: `transkript-YYYY-MM-DD-HHMM`, LOCAL time. All of a Run's files (also the `-sprecher.*` ones) share it. */
+/** The one place a Run's base name is built: `transkript-YYYY-MM-DD-HHMM`, LOCAL time. All of a Run's files (also the `-sprecher.*` ones) share it. Keep in step with `RUN_FILE_NAME` in fileSink.ts. */
 function runBaseName(startedAtMs: number): string {
   const d = new Date(startedAtMs);
   const two = (n: number) => String(n).padStart(2, "0");

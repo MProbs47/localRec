@@ -155,7 +155,7 @@ _Avoid_: upload (implies leaving the device — it never does)
 ### The run
 
 **Recording**:
-The audio material of one sitting, from its first second to its last, however it reached the device. It is the unit every output file belongs to: a new Recording's transcript, subtitles and speaker export *replace* the previous one's rather than joining them. Distinct from the Recording Session (the live act of capturing) and from Local Recording (a Capture Mode).
+The audio material of one sitting, from its first second to its last, however it reached the device. It is the unit every output file belongs to: each Run writes its own transcript, subtitles and speaker export next to the earlier Runs' files rather than replacing or joining them. Distinct from the Recording Session (the live act of capturing) and from Local Recording (a Capture Mode).
 _Avoid_: the file, the audio (neither says what owns the exports)
 
 **Run**:

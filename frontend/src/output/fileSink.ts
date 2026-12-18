@@ -269,14 +269,17 @@ async function defaultFallbackFileOpener(name: string): Promise<FallbackFileHand
   return root.getFileHandle(name, { create: true });
 }
 
-/** OPFS half of "Alle Aufnahmen löschen" ("delete all recordings"): every Run's files, whatever minute it started (ADR-0003). */
+/** Name format: see `runBaseName` in recordingCoordinator.ts. OPFS half of "Alle Aufnahmen löschen" ("delete all recordings"): every Run's files, whatever minute it started (ADR-0003). */
 const RUN_FILE_NAME = /^transkript(-\d{4}-\d{2}-\d{2}-\d{4})?(-sprecher)?\.(txt|srt|webm)$/;
 
 export async function deleteFallbackArtifacts(): Promise<void> {
   try {
     const root = await getOpfsStorage().getDirectory();
+    const names: string[] = [];
     for await (const name of root.keys()) {
-      if (!RUN_FILE_NAME.test(name)) continue;
+      if (RUN_FILE_NAME.test(name)) names.push(name);
+    }
+    for (const name of names) {
       try {
         await root.removeEntry(name);
       } catch {

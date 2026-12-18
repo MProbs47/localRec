@@ -47,8 +47,7 @@ used in this repo. The equivalent prior art lives in two places, neither of whic
 substitute — read them rather than reporting the directory as missing:
 
 - **`review-flaggen.md`** — a report with an explicit *anti-flags* section: findings that were
-  examined and deliberately **not** actioned (resampler duplication in the worklet, the
-  `DEFAULT_BASE_NAME` duplicate, the unbounded `maximumFileSizeToCacheInBytes`, the threefold CSP).
+  examined and deliberately **not** actioned (resampler duplication in the worklet, the unbounded `maximumFileSizeToCacheInBytes`, the threefold CSP).
   A request that matches one of these has already been rejected. It lives in the private
   `MProbs47/recordz` repository and is not part of this repository.
 - **`CONTEXT.md`** — the `_Avoid_` lines and the `SD-`/`KTD` principles record decisions that a

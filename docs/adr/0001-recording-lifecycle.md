@@ -15,7 +15,8 @@ App state projects from `phase` instead of tracking booleans of its own.
   the gap. A second `stop()` is a no-op. `stopped` is distinct from `idle` for UI projection and allows a
   fresh `start()` (the coordinator is reused).
 - **Start order.** The sink is opened first, because `showDirectoryPicker()` inside `createSink` must still
-  see the user gesture. Every file opens `{ truncate: true }`: the base name is fixed, so append mode would
+  see the user gesture. Every file opens `{ truncate: true }`: the base name is per Run (ADR-0003, "One base
+  name per Run"), but two Runs in the same minute share it, so append mode would
   grow a recording onto the previous one, and `readRecordedAudio` would read back the wrong `.webm` (a
   demuxer reads only the first WebM document). The `.webm` writer exists only once a recorder started, so a
   transcript-only recording leaves no empty `.webm`. The Wake Lock is optional durability: a rejection is
