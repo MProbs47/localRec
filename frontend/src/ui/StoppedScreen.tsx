@@ -54,6 +54,7 @@ export function StoppedScreen({
   onRenameSpeaker,
 }: StoppedScreenProps) {
   const { aligned, canRun, speakerCount, status } = session.annotation;
+  const [renames, setRenames] = useState(0);
   const actionLabel =
     status === "skipped"
       ? t("stopped.retryDetection")
@@ -63,7 +64,7 @@ export function StoppedScreen({
 
   return (
     <>
-      <DownloadSection collectDownloads={collectDownloads} annotation={status} />
+      <DownloadSection collectDownloads={collectDownloads} annotation={status} key={renames} />
       {/* Hybrid timing: for live/meeting the diarization is on demand — the
           transcript is already saved; this button runs the slow speaker step
           when the user is ready. After a done run the same row stays available
@@ -129,7 +130,14 @@ export function StoppedScreen({
         </p>
       )}
       {aligned ? (
-        <SpeakerView segments={aligned} onRenameSpeaker={onRenameSpeaker} />
+        <SpeakerView
+          segments={aligned}
+          onRenameSpeaker={(speaker, name) => {
+            onRenameSpeaker?.(speaker, name);
+            // Remount: the fresh collect waits for the rewrite, so it carries the new name.
+            setRenames((n) => n + 1);
+          }}
+        />
       ) : (
         <LiveTranscript store={store} />
       )}

@@ -283,6 +283,7 @@ export class SessionController {
 
   // Reads the SAME sink the post-hoc `-sprecher.*` files go through; deliberately not cached.
   collectDownloads = async (): Promise<Map<string, Blob>> => {
+    await this.#speakers.rewriteSettled();
     const sink = this.#coordinator.sink;
     if (!sink) return new Map();
     if (sink.kind === "fallback") return (sink as FallbackSink).collectDownloads();

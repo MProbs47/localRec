@@ -150,7 +150,7 @@ export class SpeakerStage {
       return;
     }
     this.#speakerRewriteInFlight = true;
-    void (async () => {
+    this.#speakerRewrite = (async () => {
       try {
         do {
           this.#speakerRewriteQueued = false;
@@ -162,6 +162,12 @@ export class SpeakerStage {
     })();
   }
 
+  /** Settles once the in-flight rewrite loop is done; never rejects (`#rewriteSpeakerTranscripts` handles its own errors). */
+  rewriteSettled(): Promise<void> {
+    return this.#speakerRewrite;
+  }
+
+  #speakerRewrite: Promise<void> = Promise.resolve();
   #speakerRewriteInFlight = false;
   #speakerRewriteQueued = false;
   #speakerRewriteToken: RunToken = "";

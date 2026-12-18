@@ -12,6 +12,11 @@ function controllerOverRealOutput() {
   // LOCAL wall-clock time, so the expected base names are literals in every time zone.
   let clock = new Date(2026, 11, 18, 14, 30).getTime();
   const opfs = fakeFallbackFileOpener();
+  const slow = { on: false };
+  const opener: typeof opfs.opener = async (name) => {
+    if (slow.on) await new Promise((resolve) => setTimeout(resolve, 5));
+    return opfs.opener(name);
+  };
   let emitChunk: (chunk: Blob) => void = () => {};
   const harness = makeController({
     createCoordinator: (deps) =>
@@ -22,7 +27,7 @@ function controllerOverRealOutput() {
         setIntervalImpl: () => 1,
         clearIntervalImpl: () => {},
       }),
-    createSink: async () => new FallbackSink(opfs.opener),
+    createSink: async () => new FallbackSink(opener),
     startRecorder: (_stream, { onChunk }) => {
       emitChunk = onChunk;
       return { stop() {} };
@@ -38,7 +43,7 @@ function controllerOverRealOutput() {
     await harness.controller.stop();
   };
   const opfsText = (name: string) => decode(opfs.handles.get(name)?.bytes ?? new Uint8Array());
-  return { ...harness, recordRun, opfsText };
+  return { ...harness, recordRun, opfsText, slow };
 }
 
 describe("SessionController — the current Run's files", () => {
@@ -75,5 +80,19 @@ describe("SessionController — the current Run's files", () => {
     expect(firstSpeakerText).toContain("Sprecher 1: Erster Lauf");
     expect(h.opfsText("transkript-2026-12-18-1430-sprecher.txt")).toBe(firstSpeakerText);
     expect(h.opfsText("transkript-2026-12-18-1431-sprecher.txt")).toContain("Anna: Zweiter Lauf");
+  });
+
+  it("downloads collected right after a rename already carry the new name, even when the rewrite is slow", async () => {
+    const h = controllerOverRealOutput();
+    await h.recordRun(14, 30, "Hallo Welt");
+    await h.controller.annotate();
+
+    h.slow.on = true;
+    h.controller.renameSpeaker(0, "Anna");
+    const downloads = await h.controller.collectDownloads();
+
+    const speakerFile = downloads.get("transkript-2026-12-18-1430-sprecher.txt");
+    const bytes = new Uint8Array((await speakerFile?.arrayBuffer()) ?? new ArrayBuffer(0));
+    expect(decode(bytes)).toContain("Anna: Hallo Welt");
   });
 });
