@@ -7,108 +7,7 @@ import {
   probeCodecSupport,
   sniffContainer,
 } from "./audioDiagnostics";
-import {
-  ascii,
-  audioSpecificConfig,
-  buildMp4,
-  esds,
-  mvhd,
-  sampleEntry,
-  trak,
-  u32,
-  visualSampleEntry,
-} from "./audioDiagnostics.harness";
-
-/**
- * The support case this whole module exists for turned on ONE number the
- * report didn't carry: the duration. 95.2 MB said nothing — a Teams recording's
- * bitrate varies tenfold, so the same file size is 15 minutes or three hours,
- * and only the duration says whether a whole-file decode can fit in memory at
- * all. It sits in `mvhd`, a box the walk already passes.
- */
-describe("sniffContainer: duration from mvhd", () => {
-  it("reads a version-0 duration as seconds (duration / timescale)", () => {
-    // 2:40:11 at a 1000-tick timescale — the real interview from the report.
-    const bytes = buildMp4("isom", [trak([sampleEntry("mp4a")])], {
-      moovExtras: mvhd(1000, 9_611_000),
-    });
-
-    expect(sniffContainer(bytes).durationSeconds).toBeCloseTo(9611, 3);
-  });
-
-  it("reads a version-1 (64-bit) duration, where the fields shift by eight bytes", () => {
-    const bytes = buildMp4("isom", [trak([sampleEntry("mp4a")])], {
-      moovExtras: mvhd(48000, 48000 * 3600, 1),
-    });
-
-    expect(sniffContainer(bytes).durationSeconds).toBeCloseTo(3600, 3);
-  });
-
-  it('ignores the "unknown duration" sentinel instead of reporting 49 days', () => {
-    // 0xffffffff is what a fragmented/still-being-written mp4 puts here. Taken
-    // literally it would produce a nonsense estimate and a false rejection.
-    const bytes = buildMp4("isom", [trak([sampleEntry("mp4a")])], {
-      moovExtras: mvhd(1000, 0xffffffff),
-    });
-
-    expect(sniffContainer(bytes).durationSeconds).toBeUndefined();
-  });
-
-  it("leaves the duration absent when there is no mvhd at all", () => {
-    expect(
-      sniffContainer(buildMp4("isom", [trak([sampleEntry("mp4a")])])).durationSeconds,
-    ).toBeUndefined();
-  });
-
-  it("never divides by a zero timescale", () => {
-    const bytes = buildMp4("isom", [trak([sampleEntry("mp4a")])], { moovExtras: mvhd(0, 1000) });
-
-    expect(sniffContainer(bytes).durationSeconds).toBeUndefined();
-  });
-});
-
-describe("sniffContainer: audio channel count and sample rate", () => {
-  it("reads the channel count and sample rate from the audio sample entry", () => {
-    const bytes = buildMp4("M4A ", [
-      trak([
-        sampleEntry("mp4a", esds(0x40, audioSpecificConfig(2)), { channels: 2, sampleRate: 44100 }),
-      ]),
-    ]);
-
-    const info = sniffContainer(bytes);
-
-    expect(info.audioChannels).toBe(2);
-    expect(info.audioSampleRate).toBe(44100);
-  });
-
-  it("does not mistake a video entry’s width for a channel count", () => {
-    // avc1 keeps width/height where an audio entry keeps channelcount/samplerate.
-    // A 1920-channel track would blow the decode estimate out by three orders.
-    const bytes = buildMp4("isom", [
-      trak([visualSampleEntry("avc1", 1920, 1080)]),
-      trak([
-        sampleEntry("mp4a", esds(0x40, audioSpecificConfig(2)), { channels: 1, sampleRate: 16000 }),
-      ]),
-    ]);
-
-    const info = sniffContainer(bytes);
-
-    expect(info.sampleFormats).toEqual(["avc1", "mp4a"]);
-    expect(info.audioChannels).toBe(1);
-    expect(info.audioSampleRate).toBe(16000);
-  });
-
-  it("leaves both absent when the values are implausible rather than reporting them", () => {
-    const bytes = buildMp4("isom", [
-      trak([sampleEntry("mp4a", [], { channels: 0, sampleRate: 0 })]),
-    ]);
-
-    const info = sniffContainer(bytes);
-
-    expect(info.audioChannels).toBeUndefined();
-    expect(info.audioSampleRate).toBeUndefined();
-  });
-});
+import { ascii, u32 } from "./audioDiagnostics.harness";
 
 describe("sniffContainer: other containers and non-audio input", () => {
   it.each([
@@ -224,12 +123,6 @@ describe("describeThrown", () => {
 const container: ContainerInfo = {
   container: "mp4",
   brand: "M4A ",
-  sampleFormats: ["mp4a"],
-  objectTypeIndication: 0x40,
-  audioObjectType: 42,
-  durationSeconds: 9611,
-  audioChannels: 2,
-  audioSampleRate: 44100,
   notes: ["moov appears after mdat"],
 };
 
@@ -252,44 +145,12 @@ describe("formatDiagnosticsReport", () => {
       "code: AUDIO_DECODE_REJECTED",
       "cause: EncodingError: Unable to decode audio data",
       "file: .m4a | 78.0 MB | audio/mp4",
-      "container: mp4 | brand M4A | tracks mp4a | 2 ch @ 44100 Hz | oti 0x40 | aot 42 (xHE-AAC/USAC (not decodable by Chromium))",
-      "duration: 2:40:11",
+      "container: mp4 | brand M4A",
       "note: moov appears after mdat",
       "audio context: 16000 Hz, state suspended",
       "codecs: aac-lc=yes ac-3=no",
       "browser: Mozilla/5.0 Edg/141.0.0.0",
     ]);
-  });
-
-  it("says the duration is unknown when the container never revealed one", () => {
-    const report = formatDiagnosticsReport({
-      code: "AUDIO_DECODE_REJECTED",
-      cause: null,
-      container: { container: "mp4", sampleFormats: ["mp4a"], notes: [] },
-    });
-
-    expect(report).toContain("duration: unknown");
-  });
-
-  /**
-   * Finding #6b: the report used to print a "decode needs ~X peak" cost
-   * estimate (`estimateDecodeBytes`) here — deleted along with the function,
-   * because it modelled a whole-file `decodeAudioData` path `audioDecode.ts`
-   * no longer has. The duration line survives; the estimate does not.
-   */
-});
-
-describe("formatDiagnosticsReport", () => {
-  it("the duration line carries no decode-cost estimate", () => {
-    const report = formatDiagnosticsReport({
-      code: "AUDIO_DECODE_REJECTED",
-      cause: null,
-      container: { container: "mp4", sampleFormats: ["mp4a"], durationSeconds: 3600, notes: [] },
-    });
-
-    expect(report).toContain("duration: 1:00:00");
-    expect(report).not.toMatch(/decode needs/);
-    expect(report).not.toMatch(/peak/);
   });
 
   it("still produces a usable report when almost nothing could be collected", () => {
@@ -303,19 +164,6 @@ describe("formatDiagnosticsReport", () => {
     expect(report).toContain("cause: (none)");
     expect(report).toContain("file: (no extension) | 0 bytes | (no MIME type)");
   });
-});
-
-describe("formatDiagnosticsReport", () => {
-  it("prints an audio object type without a parenthetical when it has no human name", () => {
-    const report = formatDiagnosticsReport({
-      code: "AUDIO_DECODE_REJECTED",
-      cause: null,
-      container: { container: "mp4", sampleFormats: ["mp4a"], audioObjectType: 7, notes: [] },
-    });
-
-    expect(report).toContain("container: mp4 | tracks mp4a | aot 7\n");
-    expect(report).not.toContain("aot 7 (");
-  });
 
   it("omits the tracks part and the codecs line when no track format or probe result exists", () => {
     const report = formatDiagnosticsReport({
@@ -324,7 +172,7 @@ describe("formatDiagnosticsReport", () => {
       fileExtension: ".wav",
       fileSize: 5 * 1024 ** 3,
       fileType: "audio/wav",
-      container: { container: "wav", sampleFormats: [], notes: [] },
+      container: { container: "wav", notes: [] },
     });
 
     expect(report.split("\n")).toEqual([
@@ -333,7 +181,6 @@ describe("formatDiagnosticsReport", () => {
       "cause: null",
       "file: .wav | 5.00 GB | audio/wav",
       "container: wav",
-      "duration: unknown",
     ]);
   });
 });

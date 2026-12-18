@@ -5,21 +5,10 @@
  * `collectAudioDecodeDiagnostics()`.
  */
 
-/** What `sniffContainer` found; every field except `container`/`notes` is absent when not carried or the parse gave up. */
+/** What `sniffContainer` found from the first bytes. */
 export interface ContainerInfo {
   container: string;
   brand?: string;
-  /** Sample-entry fourccs of every `stsd`, in file order — the codec truth that extension and MIME type cannot tell. */
-  sampleFormats?: string[];
-  objectTypeIndication?: number;
-  /** MPEG-4 audio object type from `esds`; Chromium decodes 2/5/29 and not 42 (xHE-AAC). */
-  audioObjectType?: number;
-  /** Seconds from `mvhd`. Load-bearing: decode memory scales with duration, not file size (ADR-0005). */
-  durationSeconds?: number;
-  audioChannels?: number;
-  /** Informational: the decoded buffer comes back at the decoding context's rate, not this one. */
-  audioSampleRate?: number;
-  /** Parse oddities, reported rather than swallowed: a truncated or misdeclared box is itself a finding. */
   notes: string[];
 }
 
@@ -29,184 +18,8 @@ function fourcc(view: DataView, offset: number): string {
   return out;
 }
 
-/** The only boxes the walk descends into; everything else (notably `mdat`) is skipped by declared size. */
-const MP4_CONTAINER_BOXES = new Set([
-  "moov",
-  "trak",
-  "mdia",
-  "minf",
-  "stbl",
-  "edts",
-  "mvex",
-  "moof",
-  "traf",
-]);
-
-/** Skips an MPEG-4 descriptor's size field (≤4 bytes); only fixed offsets from the payload are read after it. */
-function afterDescriptorLength(view: DataView, offset: number, end: number): number {
-  let next = offset;
-  for (let i = 0; i < 4 && next < end; i++) {
-    const byte = view.getUint8(next);
-    next++;
-    if ((byte & 0x80) === 0) break;
-  }
-  return next;
-}
-
-/** `esds` → `objectTypeIndication` and AAC object type: tells "`mp4a`, looks fine" from xHE-AAC, which Chromium rejects. */
-function parseEsds(view: DataView, start: number, end: number, info: ContainerInfo): void {
-  let offset = start + 4; // FullBox version + flags
-  if (offset >= end || view.getUint8(offset) !== 0x03) return; // ES_DescrTag
-  offset = afterDescriptorLength(view, offset + 1, end);
-  if (offset + 3 > end) return;
-  const esFlags = view.getUint8(offset + 2);
-  offset += 3; // ES_ID (2) + flags/streamPriority (1)
-  if (esFlags & 0x80) offset += 2; // dependsOn_ES_ID
-  if (esFlags & 0x40) offset += 1 + view.getUint8(offset); // URL_Flag: length-prefixed URL
-  if (esFlags & 0x20) offset += 2; // OCR_ES_Id
-
-  if (offset >= end || view.getUint8(offset) !== 0x04) return; // DecoderConfigDescrTag
-  offset = afterDescriptorLength(view, offset + 1, end);
-  if (offset >= end) return;
-  info.objectTypeIndication = view.getUint8(offset);
-  offset += 13; // OTI (1) + streamType/bufferSizeDB (4) + maxBitrate (4) + avgBitrate (4)
-
-  if (offset >= end || view.getUint8(offset) !== 0x05) return; // DecSpecificInfoTag
-  offset = afterDescriptorLength(view, offset + 1, end);
-  if (offset >= end) return;
-  const first = view.getUint8(offset);
-  let audioObjectType = first >>> 3; // 5 bits
-  if (audioObjectType === 31 && offset + 1 < end) {
-    // Escape value: 32 + the next 6 bits (AOT 42 = xHE-AAC/USAC arrives this way).
-    audioObjectType = 32 + (((first & 0x07) << 3) | (view.getUint8(offset + 1) >>> 5));
-  }
-  info.audioObjectType = audioObjectType;
-}
-
-/** The fixed AudioSampleEntry fields before `esds` vary by version, so the fourcc is searched for, not computed. */
-function findEsds(view: DataView, start: number, end: number, info: ContainerInfo): void {
-  for (let offset = start; offset + 4 <= end; offset++) {
-    if (fourcc(view, offset) === "esds") {
-      parseEsds(view, offset + 4, end, info);
-      return;
-    }
-  }
-}
-
-/** `mvhd` version 1 widens both times AND the duration to 64 bits; a wrong offset gives a garbage duration, worse than none. */
-function parseMvhd(view: DataView, start: number, end: number, info: ContainerInfo): void {
-  if (start + 4 > end) return;
-  const version = view.getUint8(start);
-  const timescaleOffset = version === 1 ? start + 20 : start + 12;
-  const durationOffset = version === 1 ? start + 24 : start + 16;
-  if ((version === 1 ? durationOffset + 8 : durationOffset + 4) > end) return;
-
-  const timescale = view.getUint32(timescaleOffset);
-  const duration =
-    version === 1
-      ? view.getUint32(durationOffset) * 2 ** 32 + view.getUint32(durationOffset + 4)
-      : view.getUint32(durationOffset);
-
-  // All-ones is the "duration unknown" sentinel of a fragmented mp4: absent is honest, ~49 days is not.
-  const unknown = version === 1 ? duration >= 2 ** 64 - 1 : duration === 0xffffffff;
-  if (timescale > 0 && duration > 0 && !unknown) info.durationSeconds = duration / timescale;
-}
-
-/** A plausibility window, not a fourcc allow-list, tells audio from a VisualSampleEntry (video reads 0 channels), so unlisted audio codecs still work. Layout: reserved(6) dref(2) reserved(8) channelcount(2) samplesize(2) pre_defined(2) reserved(2) samplerate(4, 16.16). */
-function parseAudioSampleEntry(
-  view: DataView,
-  payloadStart: number,
-  end: number,
-  info: ContainerInfo,
-): void {
-  if (payloadStart + 28 > end) return;
-  const channels = view.getUint16(payloadStart + 16);
-  const sampleRate = view.getUint16(payloadStart + 24); // integer part of the 16.16 fixed-point value
-  if (channels < 1 || channels > 32) return;
-  if (sampleRate < 3000 || sampleRate > 384000) return;
-  // First plausible track wins: `decodeAudioData` only ever decodes the first.
-  if (info.audioChannels === undefined) {
-    info.audioChannels = channels;
-    info.audioSampleRate = sampleRate;
-  }
-}
-
-function parseStsd(view: DataView, start: number, end: number, info: ContainerInfo): void {
-  if (start + 8 > end) return;
-  const entryCount = view.getUint32(start + 4);
-  let offset = start + 8;
-  for (let i = 0; i < entryCount && offset + 8 <= end; i++) {
-    const entrySize = view.getUint32(offset);
-    const format = fourcc(view, offset + 4);
-    info.sampleFormats!.push(format);
-    if (entrySize < 8) {
-      info.notes.push(`stsd entry ${i} declares ${entrySize} bytes (invalid)`);
-      return;
-    }
-    const entryEnd = Math.min(offset + entrySize, end);
-    parseAudioSampleEntry(view, offset + 8, entryEnd, info);
-    if (format === "mp4a") findEsds(view, offset + 8, entryEnd, info);
-    offset += entrySize;
-  }
-}
-
-function walkMp4Boxes(ctx: Mp4Walk, start: number, end: number, depth: number): void {
-  let offset = start;
-  while (offset + 8 <= end) {
-    const box = readBoxHeader(ctx, offset, end);
-    if (!box) return;
-    const payloadStart = offset + box.headerSize;
-    const boxEnd = offset + box.size;
-    if (box.type === "stsd") parseStsd(ctx.view, payloadStart, boxEnd, ctx.info);
-    else if (box.type === "mvhd") parseMvhd(ctx.view, payloadStart, boxEnd, ctx.info);
-    else if (MP4_CONTAINER_BOXES.has(box.type) && depth < 8) {
-      walkMp4Boxes(ctx, payloadStart, boxEnd, depth + 1);
-    }
-    offset = boxEnd;
-  }
-}
-
-/** `sliced`: `end` is a bounded head slice, so a box running past it is not corruption — calling it so would be a false claim in a public report. */
-type Mp4Walk = { view: DataView; info: ContainerInfo; sliced: boolean };
-type Mp4Box = { type: string; size: number; headerSize: number };
-
-function readBoxHeader(ctx: Mp4Walk, offset: number, end: number): Mp4Box | undefined {
-  const { view, info } = ctx;
-  let size = view.getUint32(offset);
-  const type = fourcc(view, offset + 4);
-  let headerSize = 8;
-  if (size === 1) {
-    // 64-bit largesize (a >4 GiB `mdat`): handled, or the walk would misread every following box.
-    if (offset + 16 > end) {
-      info.notes.push(`64-bit header of box '${type}' is truncated`);
-      return undefined;
-    }
-    size = view.getUint32(offset + 8) * 2 ** 32 + view.getUint32(offset + 12);
-    headerSize = 16;
-  } else if (size === 0) size = end - offset; // "extends to end of file"
-  if (size < headerSize) {
-    // Invalid whether or not `end` is sliced: never explained by "we only read the head".
-    info.notes.push(`box '${type}' declares an invalid size (${size} bytes)`);
-    return undefined;
-  }
-  if (offset + size > end) {
-    // Sliced: a head slice ending mid-box is not corruption; otherwise it is what an aborted writer leaves.
-    info.notes.push(
-      ctx.sliced
-        ? `box '${type}' (declared ${size} bytes) extends past the sniffed head slice — not read, not necessarily truncated`
-        : `box '${type}' claims ${size} bytes, ${end - offset} left (truncated or misdeclared)`,
-    );
-    return undefined;
-  }
-  return { type, size, headerSize };
-}
-
-/**
- * Magic-byte container sniff, plus the mp4 box walk for per-track codec
- * fourccs. Total: never throws, every giving-up point becomes a note.
- * `sliced` must be true for a head slice (ADR-0005).
- */
-export function sniffContainer(bytes: Uint8Array, sliced = false): ContainerInfo {
+/** Magic-byte container sniff. Total: never throws, every giving-up point becomes a note (ADR-0005). */
+export function sniffContainer(bytes: Uint8Array): ContainerInfo {
   const info: ContainerInfo = { container: "unknown", notes: [] };
   try {
     if (bytes.byteLength < 12) {
@@ -218,11 +31,6 @@ export function sniffContainer(bytes: Uint8Array, sliced = false): ContainerInfo
     if (fourcc(view, 4) === "ftyp") {
       info.container = "mp4";
       info.brand = fourcc(view, 8);
-      info.sampleFormats = [];
-      walkMp4Boxes({ view, info, sliced }, 0, bytes.byteLength, 0);
-      if (info.sampleFormats.length === 0) {
-        info.notes.push("no stsd sample entry found — moov missing or unreadable");
-      }
       return info;
     }
     if (head === "RIFF" && fourcc(view, 8) === "WAVE") info.container = "wav";
@@ -287,21 +95,6 @@ function formatBytes(size: number): string {
   return size >= 1024 * 1024 ? `${(size / (1024 * 1024)).toFixed(1)} MB` : `${size} bytes`;
 }
 
-/** `h:mm:ss`, as a player shows it. */
-function formatDuration(seconds: number): string {
-  const total = Math.round(seconds);
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  return `${hours}:${String(minutes).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
-}
-
-const AUDIO_OBJECT_TYPE_NAMES: Record<number, string> = {
-  2: "AAC-LC",
-  5: "HE-AAC",
-  29: "HE-AACv2",
-  42: "xHE-AAC/USAC (not decodable by Chromium)",
-};
-
 export interface DiagnosticsInput {
   code: string;
   cause: unknown;
@@ -335,27 +128,9 @@ function fileLines(input: DiagnosticsInput): string[] {
 
 function containerLines(container: ContainerInfo): string[] {
   return [
-    `container: ${containerParts(container).join(" | ")}`,
-    `duration: ${container.durationSeconds !== undefined ? formatDuration(container.durationSeconds) : "unknown"}`,
+    `container: ${[container.container, ...(container.brand ? [`brand ${container.brand.trim()}`] : [])].join(" | ")}`,
     ...container.notes.map((note) => `note: ${note}`),
   ];
-}
-
-function containerParts(container: ContainerInfo): string[] {
-  const parts = [container.container];
-  if (container.brand) parts.push(`brand ${container.brand.trim()}`);
-  if (container.sampleFormats?.length) parts.push(`tracks ${container.sampleFormats.join(",")}`);
-  if (container.audioChannels !== undefined) {
-    parts.push(`${container.audioChannels} ch @ ${container.audioSampleRate} Hz`);
-  }
-  if (container.objectTypeIndication !== undefined) {
-    parts.push(`oti 0x${container.objectTypeIndication.toString(16)}`);
-  }
-  if (container.audioObjectType !== undefined) {
-    const name = AUDIO_OBJECT_TYPE_NAMES[container.audioObjectType];
-    parts.push(`aot ${container.audioObjectType}${name ? ` (${name})` : ""}`);
-  }
-  return parts;
 }
 
 function codecLines(codecSupport: DiagnosticsInput["codecSupport"]): string[] {
@@ -432,43 +207,26 @@ export function fileExtensionOf(name: string | undefined): string | undefined {
   return KNOWN_AUDIO_EXTENSIONS.has(candidate) ? candidate : undefined;
 }
 
-/**
- * Production collector, wired into `App.tsx`'s decode seam. Prefers the
- * container the caller already sniffed (a bounded head slice): re-reading the
- * whole file is what may have just failed.
- */
+/** Production collector, wired into `App.tsx`'s decode seam. The caller passes the container it sniffed from a bounded head slice. */
 export async function collectAudioDecodeDiagnostics(
   blob: Blob,
   failure: {
     code: string;
     cause: unknown;
-    container?: ContainerInfo;
+    container: ContainerInfo;
     /** Supplied by the reader — see the note above `DiagnosticsEnvLike`. */
     audioContext?: string;
   },
 ): Promise<string> {
   const env = globalThis as unknown as DiagnosticsEnvLike;
-  let container = failure.container;
-  if (!container) {
-    try {
-      container = sniffContainer(new Uint8Array(await blob.arrayBuffer()));
-    } catch (error) {
-      container = {
-        container: "unreadable",
-        notes: [`re-reading the file failed: ${describeThrown(error)}`],
-      };
-    }
-  }
-  // Closed-allowlist extension only, never free text from the name (C-3).
-  const fileExtension = fileExtensionOf((blob as Blob & { name?: string }).name);
-
   return formatDiagnosticsReport({
     code: failure.code,
     cause: failure.cause,
-    fileExtension,
+    // Closed-allowlist extension only, never free text from the name (C-3).
+    fileExtension: fileExtensionOf((blob as Blob & { name?: string }).name),
     fileSize: blob.size,
     fileType: blob.type,
-    container,
+    container: failure.container,
     codecSupport: probeCodecSupport(env),
     audioContext: failure.audioContext,
     userAgent: env.navigator?.userAgent,

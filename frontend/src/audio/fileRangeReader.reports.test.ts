@@ -61,6 +61,22 @@ describe("openFileRangeSource: codec line in the report", () => {
     expect(failures[0].notes).toContain("reader reports codec aac (mp4a.40.2)");
   });
 
+  it("names duration, channels and sample rate of the track in the report", async () => {
+    const { input } = fakeInput(
+      fakeTrack({
+        canDecode: async () => false,
+        computeDuration: async () => 3725,
+        numberOfChannels: 2,
+        sampleRate: 44100,
+      }),
+    );
+    const { diagnose, failures } = recordingDiagnose();
+
+    await failureOf(input, { diagnose });
+
+    expect(failures[0].notes).toContain("reader reports duration 1:02:05, 2 channels, 44100 Hz");
+  });
+
   it("names the bare codec when the reader has no parameter string", async () => {
     const { input } = fakeInput(
       fakeTrack({ canDecode: async () => false, getCodecParameterString: async () => null }),

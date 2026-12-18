@@ -75,13 +75,7 @@ describe("formatProblemReport", () => {
       cause: null,
       fileExtension: ".m4a",
       fileSize: 148_200_000,
-      container: {
-        container: "mp4",
-        brand: "isom",
-        audioChannels: 1,
-        audioSampleRate: 48000,
-        notes: [],
-      },
+      container: { container: "mp4", brand: "isom", notes: [] },
     };
 
     it("is present for an AUDIO_* code, after a separator", () => {
@@ -89,7 +83,7 @@ describe("formatProblemReport", () => {
       const report = formatProblemReport(problem, env, audio);
       expect(report).toContain("--- audio ---");
       expect(report).toContain("file: .m4a | 141.3 MB | (no MIME type)");
-      expect(report).toContain("container: mp4 | brand isom | 1 ch @ 48000 Hz");
+      expect(report).toContain("container: mp4 | brand isom");
       const audioIndex = report.indexOf("--- audio ---");
       const browserIndex = report.indexOf("browser:");
       expect(audioIndex).toBeGreaterThan(browserIndex); // appendix comes after the head, not inside it

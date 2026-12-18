@@ -33,7 +33,7 @@ export type AudioDecodeDiagnose = (
     code: AudioDecodeErrorCode;
     cause: unknown;
     /** Sniffed by the reader from a bounded head, so the collector need not re-read the whole file. */
-    container?: import("./audioDiagnostics").ContainerInfo;
+    container: import("./audioDiagnostics").ContainerInfo;
     audioContext?: string;
   },
 ) => Promise<string>;

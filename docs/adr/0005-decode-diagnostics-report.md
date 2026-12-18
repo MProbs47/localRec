@@ -16,27 +16,18 @@
   `audio context:` line is built by the reader (`fileRangeReader.ts`), because only it knows the context
   that actually decodes, and is passed in as `failure.audioContext`. It is not looked up here again: a line
   describing a context nothing uses is worse than none.
-- **Sniff the bytes, not `File.type`.** A remuxed track keeps its original codec: an `.m4a` whose `stsd`
-  says `ac-3` still reports `audio/mp4`. `moov` may sit at the end of the file (ffmpeg without
-  `+faststart`), so a whole-buffer walk is used when the blob is re-read. The caller prefers the container
-  it already sniffed from a bounded head slice, so the whole file is not re-read in the very case where the
-  whole-file allocation failed.
-- **A sliced walk is not corruption.** `sliced` marks that `end` is only the end of the head slice. A box
-  running past it may just be the `mdat` of a fine file, so it is noted as "not read, not necessarily
-  truncated"; calling it corruption would be a false claim in the support report. An invalid declared size
-  is reported in both cases. A 64-bit `largesize` (a >4 GiB `mdat`) is handled, or every following box
-  would be misread.
-- **Duration is the most load-bearing number.** A whole-file `decodeAudioData` costs memory proportional to
-  the duration, and file size says nothing about it (bitrate varies tenfold). Without it the report cannot
-  tell "codec unsupported" from "too long to fit in memory", which cost one support case several rounds.
-  `mvhd` version 1 widens both times and the duration to 64 bits; a wrong offset yields a garbage
-  duration, worse than none. The all-ones "unknown" sentinel of a fragmented or still-written mp4 reads as
-  about 49 days and is left absent instead.
-- **Channels and sample rate by plausibility, not allow-list.** A `VisualSampleEntry` overlaps the audio
-  fields; a plausibility window (video reads 0 channels) tells them apart, so audio codecs nobody listed
-  still work. The first plausible track wins, since `decodeAudioData` decodes only the first.
-- **Codec truth from `esds`.** The object type separates "`mp4a`, looks fine" from xHE-AAC (AOT 42), which
-  Chromium does not decode.
+- **Sniff the first bytes, not `File.type`.** A remuxed track keeps its original codec, so the type can
+  disagree with the container. `sniffContainer` reads only the magic bytes (and the brand of an mp4); the
+  caller (`sniffContainerHead`) always passes it a bounded head slice, so the whole file is never read in
+  the very case where reading it may have just failed.
+- **Codec, duration, channels and sample rate come from the reader.** mediabunny has already parsed the
+  track when a file opens, so the reader puts `reader reports codec …` and `reader reports duration …,
+  … channels, … Hz` into the report notes. An earlier hand-written MP4 box walk (`stsd`, `esds`, `mvhd`)
+  duplicated those facts to serve a whole-file `decodeAudioData` whose memory scaled with duration;
+  ADR-0004 removed that path, and the branch that re-read the file was unreachable in production (both
+  callers pass `container`). The walk is gone. Accepted loss: the "moov missing or unreadable" hint for an
+  mp4 mediabunny cannot open; such a report still names the container and brand and carries the demuxer's
+  own error as the cause.
 - **`MediaSource.isTypeSupported` is the codec probe.** A throwing probe counts as "no".
 - **No file name, ever (C-3).** The report is pasted into a public issue. Only a dot-prefixed extension
   from a closed allowlist (`KNOWN_AUDIO_EXTENSIONS`) is reported, lowercased; an unknown real extension
@@ -65,20 +56,18 @@
   failed decode never produced.
 - **JSON output**: the report is pasted into an e-mail or chat by someone who cannot open a console, and
   it has to survive that trip readable.
-- **A fourcc allow-list to tell audio from video sample entries**: the plausibility window above does the
-  discriminating, so audio codecs nobody listed still work.
+- **A hand-written MP4 box walk in the report**: it re-derived what the reader already knows (see above).
 - **A shape-pattern check for the extension** (short, alphanumeric): nothing about its shape tells a short
   surname (`notes.Meier`) from a real extension; the closed allowlist can only emit known strings.
-- **A header peek instead of a whole-buffer walk**: `moov` may sit at the end of the file.
 - **Trusting `File.type`**: a remuxed track keeps its original codec, so the type can disagree with the
-  bytes (see "Sniff the bytes").
+  bytes (see "Sniff the first bytes").
 
 ## Enforced by
 
-`audioDiagnostics.test.ts`. The real `MediaSource` and browser decode errors cannot run under Node and are a
+`audioDiagnostics.sniff.test.ts` and `fileRangeReader.reports.test.ts`. The real `MediaSource` and browser decode errors cannot run under Node and are a
 manual milestone.
 
 ## Measure
 
-A support report for a failed import shows container, codec tracks and duration without a follow-up
+A support report for a failed import shows container, codec and duration without a follow-up
 question, and contains no file name.
