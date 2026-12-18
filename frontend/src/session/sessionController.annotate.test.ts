@@ -13,7 +13,7 @@ import {
   START_RECORD,
 } from "./sessionController.pass.harness";
 
-describe("annotate() — the speaker pass", () => {
+describe("annotate() — offering and running the speaker pass", () => {
   it("a live stop parks the audio and offers the pass, but does not run it (hybrid timing)", async () => {
     const runPass = vi.fn(async () => PASS_WITH_TIMELINE);
     const { controller } = await reachParkedAudio({ runPass });
@@ -55,7 +55,9 @@ describe("annotate() — the speaker pass", () => {
       "transkript-2026-12-18-1430-sprecher.srt",
     ]);
   });
+});
 
+describe("annotate() — a failing speaker pass", () => {
   // SD-3, verbatim: the speaker half failing is a degradation, never a failure
   // of the session. The plain transcript stays exactly where it was.
   it('a failed pass sets the stage to "skipped", reports DIARIZATION_SKIPPED, and leaves the transcript standing', async () => {

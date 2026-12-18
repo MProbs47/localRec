@@ -16,7 +16,7 @@ import {
  * already written (post-hoc, once) by the time a rename can happen, so
  * honoring the promise means rewriting them.
  */
-describe("renameSpeaker()", () => {
+describe("renameSpeaker() — rewriting the speaker files", () => {
   it("a rename after a completed pass rewrites both speaker files with the new name", async () => {
     const output = fakeWritableSink();
     const { controller, coordinator } = await reachParkedAudio({
@@ -53,7 +53,9 @@ describe("renameSpeaker()", () => {
       "Anna: Hallo Welt",
     );
   });
+});
 
+describe("renameSpeaker() — a failing or replacing rewrite", () => {
   // Bug fix: a failed rewrite write must reach the user, not just the console.
   it("a rename whose rewrite write fails reports TRANSCRIPT_WRITE_FAILED, without throwing", async () => {
     const { controller, coordinator, onProblem } = await reachParkedAudio({
