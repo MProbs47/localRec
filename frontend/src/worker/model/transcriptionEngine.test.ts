@@ -43,6 +43,8 @@ class FakeTranscriptionEngine implements TranscriptionEngine {
   }
 }
 
+const LANG = { language: "de" } as const;
+
 describe("TranscriptionEngine (KTD1: implementation-agnostic contract, KTD-W3: one call for both drivers)", () => {
   it("drives a Whisper-free fake engine through the full lifecycle with the expected state transitions", async () => {
     const canned: TranscriptSegment[] = [
@@ -61,7 +63,7 @@ describe("TranscriptionEngine (KTD1: implementation-agnostic contract, KTD-W3: o
     expect(fake.warmedUp).toBe(true);
 
     // One `transcribe()` serves live windows and imported files alike (KTD-W3).
-    const segments = await engine.transcribe(new Float32Array(16000));
+    const segments = await engine.transcribe(new Float32Array(16000), LANG);
     expect(segments).toEqual(canned);
 
     expect(fake.disposed).toBe(false);
@@ -72,7 +74,7 @@ describe("TranscriptionEngine (KTD1: implementation-agnostic contract, KTD-W3: o
   it("rejects out-of-order lifecycle calls instead of silently proceeding in a broken state", async () => {
     const notWarmedUp: TranscriptionEngine = new FakeTranscriptionEngine();
     await notWarmedUp.load(() => {});
-    await expect(notWarmedUp.transcribe(new Float32Array(160))).rejects.toThrow();
+    await expect(notWarmedUp.transcribe(new Float32Array(160), LANG)).rejects.toThrow();
 
     const notLoaded: TranscriptionEngine = new FakeTranscriptionEngine();
     await expect(notLoaded.warmup()).rejects.toThrow();
@@ -94,7 +96,7 @@ describe("TranscriptionEngine (KTD1: implementation-agnostic contract, KTD-W3: o
     await engine.load(() => {});
     await engine.warmup();
 
-    await expect(engine.transcribe(new Float32Array(8000))).resolves.toEqual(canned);
-    await expect(engine.transcribe(new Float32Array(0))).resolves.toEqual([]);
+    await expect(engine.transcribe(new Float32Array(8000), LANG)).resolves.toEqual(canned);
+    await expect(engine.transcribe(new Float32Array(0), LANG)).resolves.toEqual([]);
   });
 });

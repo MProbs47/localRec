@@ -45,10 +45,6 @@ export class PyannoteWeSpeakerEngine implements DiarizationEngine {
     return this.#requireSegmenter().segment(pcm);
   }
 
-  async embed(pcmSegment: Float32Array): Promise<Float32Array> {
-    return this.#requireEmbedder().embed(pcmSegment);
-  }
-
   async embedBatch(pcmSegments: readonly Float32Array[]): Promise<Float32Array[]> {
     return this.#requireEmbedder().embedBatch(pcmSegments);
   }
@@ -66,7 +62,7 @@ export class PyannoteWeSpeakerEngine implements DiarizationEngine {
 
   #requireEmbedder(): EmbedderLike {
     if (!this.#embedder)
-      throw new Error("PyannoteWeSpeakerEngine: load() must complete before embed()");
+      throw new Error("PyannoteWeSpeakerEngine: load() must complete before embedBatch()");
     return this.#embedder;
   }
 }

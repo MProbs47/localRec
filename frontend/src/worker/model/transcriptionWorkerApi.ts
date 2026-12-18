@@ -1,5 +1,6 @@
 /** The transcription worker's contract, kept apart from the entry file so callers need not import the entry. */
 import type { LoadProgressCallback, TranscriptSegment } from "./transcriptionEngine";
+import type { TranscriptionLanguage } from "./transcriptionLanguage";
 
 /**
  * The one message shape the transcription worker posts to the main thread: a finalized
@@ -12,8 +13,8 @@ export type TranscriptMessage = { type: "final"; text: string; startMs: number; 
 export interface WorkerApi {
   /** Loads the model and runs warm-up. Rejects if either step fails. */
   initialize(onProgress: LoadProgressCallback): Promise<void>;
-  /** Begins a new live pseudo-live block session (`LiveBlockDriver`). No-op if one is already running. `language` is a Whisper code (see `TranscribeOptions.language` for the legacy `'auto'` caveat); omitted → the engine's default. */
-  start(language?: string): void;
+  /** Begins a new live pseudo-live block session (`LiveBlockDriver`). No-op if one is already running. Omitted `language` → `DEFAULT_LANGUAGE`. */
+  start(language?: TranscriptionLanguage): void;
   /**
    * Pushes one windowed chunk of 16 kHz mono PCM audio (from the main
    * thread's ring-buffer read loop, see `App.tsx`) into the active live
@@ -38,6 +39,6 @@ export interface WorkerApi {
   transcribeFile(
     pcm: Float32Array,
     onProgress?: (fraction: number) => void,
-    language?: string,
+    language?: TranscriptionLanguage,
   ): Promise<TranscriptSegment[]>;
 }

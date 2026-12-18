@@ -20,9 +20,6 @@ function fakeEngine(
     async segment() {
       return segments;
     },
-    async embed(slice) {
-      return embedOne(slice);
-    },
     async embedBatch(slices) {
       return slices.map(embedOne);
     },

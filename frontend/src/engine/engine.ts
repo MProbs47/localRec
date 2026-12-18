@@ -10,6 +10,7 @@ import type { DiarizationWorkerApi } from "../diarization/diarizationWorkerApi";
 import { t } from "../i18n";
 import { isDiagnosticMessage } from "../worker/model/diagnosticMessage";
 import type { TranscriptSegment } from "../worker/model/transcriptionEngine";
+import type { TranscriptionLanguage } from "../worker/model/transcriptionLanguage";
 import type { TranscriptMessage, WorkerApi } from "../worker/model/transcriptionWorkerApi";
 import { DiarizationHost, type Diarizer, reasonMessage } from "./diarizationHost";
 import type { WorkerLike } from "./workerLike";
@@ -215,8 +216,8 @@ export class Engine {
     };
   }
 
-  /** A failed `start()` publishes `failed`, so the engine never looks alive while hearing nothing. `'auto'` is a legacy sentinel that ends up as English (`TranscribeOptions.language`). */
-  startLive(language?: string): void {
+  /** A failed `start()` publishes `failed`, so the engine never looks alive while hearing nothing. */
+  startLive(language?: TranscriptionLanguage): void {
     this.#feedAudioErrorJournaled = false;
     this.#transcriptionApi.start(language).catch((error: unknown) => {
       this.#publish({
@@ -245,7 +246,7 @@ export class Engine {
   transcribeFile(
     pcm: Float32Array,
     onProgress?: (fraction: number) => void,
-    language?: string,
+    language?: TranscriptionLanguage,
   ): Promise<TranscriptSegment[]> {
     return this.#transcriptionApi.transcribeFile(
       Comlink.transfer(pcm, [pcm.buffer]),

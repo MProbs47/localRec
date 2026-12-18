@@ -12,6 +12,7 @@ import type {
   TranscriptionEngine,
   TranscriptSegment,
 } from "./transcriptionEngine";
+import { DEFAULT_LANGUAGE, type TranscriptionLanguage } from "./transcriptionLanguage";
 
 const MODEL_ID = "onnx-community/whisper-large-v3-turbo";
 
@@ -39,9 +40,8 @@ interface AsrCallOptions {
   chunk_length_s: number;
   stride_length_s: number;
   return_timestamps: true;
-  /** `null` = `'auto'`; CAUTION: no language detection exists, `null` falls back to `<|en|>` and effectively translates non-English speech. */
-  language: string | null;
-  task: "transcribe" | "translate";
+  language: TranscriptionLanguage;
+  task: "transcribe";
 }
 
 export interface AsrPipelineLike {
@@ -124,32 +124,27 @@ export class WhisperEngine implements TranscriptionEngine {
       chunk_length_s: this.#safeChunkLengthS(),
       stride_length_s: STRIDE_LENGTH_S,
       return_timestamps: true,
-      language: "de",
+      language: DEFAULT_LANGUAGE,
       task: "transcribe",
     });
   }
 
-  async transcribe(pcm: Float32Array, opts?: TranscribeOptions): Promise<TranscriptSegment[]> {
+  async transcribe(pcm: Float32Array, opts: TranscribeOptions): Promise<TranscriptSegment[]> {
     // Before the pipeline is touched: callers may probe with an empty buffer before `load()`.
     if (pcm.length === 0) return [];
-
-    // Pre-call abort is all that is possible: one opaque `await`, no mid-flight cancellation in transformers.js 4.2.0.
-    if (opts?.signal?.aborted) return [];
 
     const asr = this.#requirePipeline("transcribe");
 
     // Progress is 0 before and 1 after: no per-chunk hook exists in 4.2.0, and a fake mid tick would lie.
-    // 'auto' → null is NOT language detection (see `AsrCallOptions`); hence App.tsx defaults to 'de'.
-    const language = opts?.language ?? "de";
-    opts?.onProgress?.(0);
+    opts.onProgress?.(0);
     const out = await asr(pcm, {
       chunk_length_s: this.#safeChunkLengthS(),
       stride_length_s: STRIDE_LENGTH_S,
       return_timestamps: true,
-      language: language === "auto" ? null : language,
-      task: opts?.task ?? "transcribe",
+      language: opts.language,
+      task: "transcribe",
     });
-    opts?.onProgress?.(1);
+    opts.onProgress?.(1);
 
     return mapOutputToSegments(out);
   }

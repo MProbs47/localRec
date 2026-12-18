@@ -35,12 +35,11 @@ describe("PyannoteWeSpeakerEngine", () => {
     for (let i = 1; i < ticks.length; i++) expect(ticks[i]).toBeGreaterThanOrEqual(ticks[i - 1]);
   });
 
-  it("segment() maps the loaded runner output; embed() delegates to the embedder", async () => {
+  it("segment() maps the loaded runner output; embedBatch() delegates to the embedder", async () => {
     const engine = new PyannoteWeSpeakerEngine(fakeLoaders());
     await engine.load(() => {});
 
     expect(await engine.segment(new Float32Array(16000))).toEqual([{ startMs: 0, endMs: 1000 }]);
-    expect(await engine.embed(new Float32Array(16000))).toEqual(new Float32Array([1, 0]));
     expect(await engine.embedBatch([new Float32Array(16000), new Float32Array(16000)])).toEqual([
       new Float32Array([1, 0]),
       new Float32Array([1, 0]),
@@ -50,7 +49,9 @@ describe("PyannoteWeSpeakerEngine", () => {
   it("throws if used before load() completes", async () => {
     const engine = new PyannoteWeSpeakerEngine(fakeLoaders());
     await expect(engine.segment(new Float32Array(1))).rejects.toThrow(/load\(\) must complete/);
-    await expect(engine.embed(new Float32Array(1))).rejects.toThrow(/load\(\) must complete/);
+    await expect(engine.embedBatch([new Float32Array(1)])).rejects.toThrow(
+      /load\(\) must complete/,
+    );
   });
 
   it("dispose() releases the models (subsequent use throws)", async () => {

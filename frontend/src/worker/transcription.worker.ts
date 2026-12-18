@@ -6,6 +6,7 @@ import { LiveBlockDriver } from "../session/liveBlockDriver";
 import { type DiagnosticMessage, diagnosticMessage } from "./model/diagnosticMessage";
 import { pinOrtWasmToLocalAssets } from "./model/ortWasmPaths";
 import type { TranscriptionEngine } from "./model/transcriptionEngine";
+import { DEFAULT_LANGUAGE } from "./model/transcriptionLanguage";
 import type { TranscriptMessage, WorkerApi } from "./model/transcriptionWorkerApi";
 import { WhisperEngine } from "./model/whisperEngine";
 
@@ -33,8 +34,7 @@ const api: WorkerApi = {
   start(language) {
     if (liveDriver) return;
     liveDriver = new LiveBlockDriver({
-      transcribe: (pcm) =>
-        engine.transcribe(pcm, { language: language ?? "de", task: "transcribe" }),
+      transcribe: (pcm) => engine.transcribe(pcm, { language: language ?? DEFAULT_LANGUAGE }),
       emitBlock: (block) =>
         workerScope.postMessage({
           type: "final",
@@ -65,8 +65,7 @@ const api: WorkerApi = {
   // Not through the live driver; `onProgress` is best-effort 0-then-1 (see `WhisperEngine.transcribe`).
   async transcribeFile(pcm, onProgress, language) {
     return await engine.transcribe(pcm, {
-      language: language ?? "de",
-      task: "transcribe",
+      language: language ?? DEFAULT_LANGUAGE,
       onProgress,
     });
   },

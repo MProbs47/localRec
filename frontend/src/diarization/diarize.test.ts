@@ -34,9 +34,6 @@ function fakeEngine(
     async segment() {
       return segments;
     },
-    async embed(slice) {
-      return embedOne(slice);
-    },
     async embedBatch(slices) {
       embedBatchSizes.push(slices.length);
       return slices.map(embedOne);
@@ -170,9 +167,6 @@ function rangedEngine(perRange: { segments: LocalSpeechSegment[]; embedding: Flo
       call += 1;
       segmentCalls.push(pcm.length);
       return perRange[call]?.segments ?? [];
-    },
-    async embed() {
-      return perRange[call].embedding;
     },
     async embedBatch(slices) {
       return slices.map(() => perRange[call].embedding);
@@ -349,9 +343,6 @@ describe("createRangedDiarizer", () => {
       async segment() {
         call += 1;
         return perRangeSegments[call] ?? [];
-      },
-      async embed() {
-        return A;
       },
       embedBatch,
       dispose() {},

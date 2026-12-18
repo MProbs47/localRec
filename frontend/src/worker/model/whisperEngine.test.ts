@@ -48,6 +48,8 @@ function makeFakePipelineFactory(
   };
 }
 
+const LANG = { language: "de" } as const;
+
 describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeline)", () => {
   it("maps known chunk output to correctly ordered, monotonic TranscriptSegments", async () => {
     const { createPipeline } = makeFakePipelineFactory(async () => ({
@@ -60,7 +62,7 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     const engine = new WhisperEngine({ createPipeline });
     await engine.load(() => {});
 
-    const segments = await engine.transcribe(new Float32Array(16000));
+    const segments = await engine.transcribe(new Float32Array(16000), LANG);
 
     expect(segments).toEqual([
       { text: "a", startMs: 0, endMs: 8000 },
@@ -88,7 +90,7 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     const engine = new WhisperEngine({ createPipeline });
     await engine.load(() => {});
 
-    const segments = await engine.transcribe(new Float32Array(16000));
+    const segments = await engine.transcribe(new Float32Array(16000), LANG);
 
     expect(segments[1]).toEqual({ text: "b", startMs: 10000, endMs: 10000 });
     expect(Number.isNaN(segments[1].endMs)).toBe(false);
@@ -106,7 +108,7 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     );
     const engine = new WhisperEngine({ createPipeline });
     await engine.load(() => {});
-    await engine.transcribe(new Float32Array(16000));
+    await engine.transcribe(new Float32Array(16000), LANG);
 
     expect(MAX_CHUNK_LENGTH_S).toBeLessThanOrEqual(29);
     expect(DTYPE_CONFIG.decoder_model_merged).not.toBe("q8");
@@ -156,7 +158,7 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     const engine = new WhisperEngine({ createPipeline });
     await engine.load(() => {});
 
-    const segments = await engine.transcribe(new Float32Array(0));
+    const segments = await engine.transcribe(new Float32Array(0), LANG);
 
     expect(segments).toEqual([]);
     expect(wasCalled()).toBe(false);
@@ -169,7 +171,7 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     const engine = new WhisperEngine({ createPipeline });
     await engine.load(() => {});
 
-    const segments = await engine.transcribe(new Float32Array(16000));
+    const segments = await engine.transcribe(new Float32Array(16000), LANG);
 
     expect(segments).toEqual([{ text: "hallo welt", startMs: 0, endMs: 0 }]);
   });
@@ -179,7 +181,7 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     const engine = new WhisperEngine({ createPipeline });
     await engine.load(() => {});
 
-    const segments = await engine.transcribe(new Float32Array(16000));
+    const segments = await engine.transcribe(new Float32Array(16000), LANG);
 
     expect(segments).toEqual([]);
   });
@@ -196,7 +198,7 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     const engine = new WhisperEngine({ createPipeline });
     await engine.load(() => {});
 
-    const segments = await engine.transcribe(new Float32Array(16000));
+    const segments = await engine.transcribe(new Float32Array(16000), LANG);
 
     expect(segments).toEqual([
       { text: "a", startMs: 0, endMs: 5000 },
@@ -206,30 +208,12 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
 });
 
 describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeline)", () => {
-  it("honors a pre-aborted signal without invoking the pipeline", async () => {
-    const { createPipeline, wasCalled } = makeFakePipelineFactory(async () => ({
-      text: "should not be reached",
-    }));
-    const engine = new WhisperEngine({ createPipeline });
-    await engine.load(() => {});
-
-    const controller = new AbortController();
-    controller.abort();
-
-    const segments = await engine.transcribe(new Float32Array(16000), {
-      signal: controller.signal,
-    });
-
-    expect(segments).toEqual([]);
-    expect(wasCalled()).toBe(false);
-  });
-
   it("rejects transcribe()/warmup() before load()", async () => {
     const { createPipeline } = makeFakePipelineFactory(async () => ({ text: "" }));
     const engine = new WhisperEngine({ createPipeline });
 
     await expect(engine.warmup()).rejects.toThrow();
-    await expect(engine.transcribe(new Float32Array(16000))).rejects.toThrow();
+    await expect(engine.transcribe(new Float32Array(16000), LANG)).rejects.toThrow();
   });
 });
 
@@ -265,7 +249,7 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
 
     await engine.load((fraction) => ticks.push(fraction));
     await expect(engine.warmup()).resolves.toBeUndefined();
-    await expect(engine.transcribe(new Float32Array(16000))).resolves.toEqual([
+    await expect(engine.transcribe(new Float32Array(16000), LANG)).resolves.toEqual([
       { text: "ok", startMs: 0, endMs: 0 },
     ]);
 
@@ -291,7 +275,7 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
     engine.dispose();
 
     expect(disposeCalled).toBe(true);
-    await expect(engine.transcribe(new Float32Array(16000))).rejects.toThrow();
+    await expect(engine.transcribe(new Float32Array(16000), LANG)).rejects.toThrow();
     await expect(engine.warmup()).rejects.toThrow();
   });
 });
@@ -300,28 +284,13 @@ describe("WhisperEngine (KTD-W4 guardrails + chunk->segment mapping, fake pipeli
   describe("language option (owner decision: dropdown + Auto)", () => {
     const emptyOutput = async () => ({ text: "", chunks: [] });
 
-    it("passes an explicit language through, and defaults to 'de' when the caller says nothing", async () => {
+    it("passes the given language through", async () => {
       const fake = makeFakePipelineFactory(emptyOutput);
       const engine = new WhisperEngine({ createPipeline: fake.createPipeline });
       await engine.load(() => {});
 
       await engine.transcribe(new Float32Array(16000), { language: "it" });
       expect(fake.getLastCallOptions()?.language).toBe("it");
-
-      await engine.transcribe(new Float32Array(16000));
-      expect(fake.getLastCallOptions()?.language).toBe("de");
-    });
-
-    it("maps the legacy 'auto' sentinel to a null language token", async () => {
-      const fake = makeFakePipelineFactory(emptyOutput);
-      const engine = new WhisperEngine({ createPipeline: fake.createPipeline });
-      await engine.load(() => {});
-
-      await engine.transcribe(new Float32Array(16000), { language: "auto" });
-      // Exactly null, not undefined/'auto': transformers.js' generation config
-      // has no detection and treats null as English — the mapping only exists
-      // so a stray 'auto' from an old caller degrades predictably.
-      expect(fake.getLastCallOptions()?.language).toBeNull();
     });
   });
 });

@@ -10,6 +10,8 @@
  * whole file — so Whisper's constant RTF applies equally to both.
  */
 
+import type { TranscriptionLanguage } from "./transcriptionLanguage";
+
 /** One piece of transcribed text with its position in the source audio. */
 export interface TranscriptSegment {
   text: string;
@@ -18,25 +20,14 @@ export interface TranscriptSegment {
 }
 
 export interface TranscribeOptions {
-  /**
-   * Source language for Whisper: a code like `'de'`/`'en'`/`'it'`. The
-   * legacy sentinel `'auto'` maps to a null language token — CAUTION: that is
-   * NOT detection; transformers.js defaults null to English (the UI no longer
-   * offers it, see `whisperEngine.transcribe`). Default `'de'` — the
-   * pre-selector behavior, kept so a caller that passes nothing keeps the
-   * calibrated CH-de path.
-   */
-  language?: string;
-  /** Default `'transcribe'` (same-language text). `'translate'` always outputs English. */
-  task?: "transcribe" | "translate";
+  /** Source language for Whisper. Required: Whisper has no language detection here. */
+  language: TranscriptionLanguage;
   /**
    * Best-effort progress hook for a single long-form `transcribe()` call.
    * NOT a guarantee of smooth 0..1 ticks — see `whisperEngine.ts` for why
    * transformers.js' long-form path cannot report real per-chunk progress.
    */
   onProgress?: (fraction: number) => void;
-  /** Optional cancellation. See `whisperEngine.ts` for exactly what this can and can't interrupt. */
-  signal?: AbortSignal;
 }
 
 export type LoadProgressCallback = (fraction: number) => void;
@@ -68,7 +59,7 @@ export interface TranscriptionEngine {
    * timestamps. Serves BOTH drivers (KTD-W3): a live rolling window and a
    * whole imported file are just different-sized inputs to the same call.
    */
-  transcribe(pcm: Float32Array, opts?: TranscribeOptions): Promise<TranscriptSegment[]>;
+  transcribe(pcm: Float32Array, opts: TranscribeOptions): Promise<TranscriptSegment[]>;
 
   /**
    * Releases the loaded model. The engine instance cannot be reused after
