@@ -101,6 +101,14 @@ Static files on Cloudflare Pages, built by the frontend build; security headers 
 - [ADR-0002](adr/0002-diagnostics-journal.md): field faults that are not Problems go into a bounded in-memory Diagnostics Journal.
 - [ADR-0003](adr/0003-persistence-and-fallback-storage.md): output goes through a `FileSink` chosen by feature detection, with a commit-window writer and an OPFS fallback.
 - [ADR-0004](adr/0004-decoding-in-ranges.md): post-hoc audio is decoded in consecutive Ranges by mediabunny and WebCodecs, failing closed before the first Range.
+- [ADR-0005](adr/0005-decode-diagnostics-report.md): a failed decode attaches a plain-text report that never throws and never carries a file name.
+- [ADR-0006](adr/0006-speaker-clustering.md): speakers come from two-phase, duration-guarded average-linkage clustering, corrected by a stated count.
+- [ADR-0007](adr/0007-audio-capture.md): live audio is captured through one bounded graph with fixed-capacity buffering.
+- [ADR-0008](adr/0008-workers-engine-and-speaker-models.md): two model workers behind one Engine; speakers are segmented and embedded per range and clustered once.
+- [ADR-0009](adr/0009-session-runs-and-seams.md): a Run is walked once in Ranges whose Seams are healed by a lead-in and a defer window.
+- [ADR-0010](adr/0010-transcript-output-and-local-storage.md): the transcript store is bounded and append-only; Session Records persist in batched IndexedDB upserts.
+- [ADR-0011](adr/0011-trust-boundaries.md): trust boundaries are enforced by tests and build scans, not by comments.
+- [ADR-0012](adr/0012-device-screen-states.md): the device screen is a pure, ordered projection of engine status, session phase and the recovery offer.
 
 Older decision codes cited in the code (`SD-`, `KTD`, `R…`) are explained in `CONTEXT.md` and will be migrated to ADRs.
 

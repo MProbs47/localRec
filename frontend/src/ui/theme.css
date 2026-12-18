@@ -40,7 +40,6 @@
   --led-size: 14px;
   --mic-gap: 10px;
   --grille-size: clamp(96px, 10vw, 150px);
-  --mic-row-gap: clamp(12px, 1.4vw, 20px);
 
   --panel-gap: clamp(10px, 1.4vw, 20px);
   /* Half the VU block's width as clearance — sized against the wider
@@ -76,7 +75,6 @@ body {
 /* Slashed zero on all mono elements (§2) — load-bearing for the device's
    digit look. */
 .mono,
-.device__mod,
 .device__status,
 .device__timer,
 .device__rec,
@@ -84,7 +82,6 @@ body {
 .jack__label,
 .vu__label,
 .transcript__final,
-.transcript__interim,
 .first-run__progress-label {
   font-family: var(--font-mono);
   font-feature-settings: "zero" 1;
@@ -458,8 +455,7 @@ body {
 
 /* ── Display content: demo loop (ready) / live transcript (recording) ────── */
 .screen__lines,
-.transcript__final,
-.transcript__interim {
+.transcript__final {
   font-family: var(--font-mono);
   font-weight: 500;
   text-transform: uppercase;
@@ -478,8 +474,7 @@ body {
   color: var(--screen-dim);
 }
 
-.screen__cursor,
-.transcript__cursor {
+.screen__cursor {
   display: inline-block;
   width: 0.6em;
   height: 1.05em;
@@ -504,11 +499,6 @@ body {
 }
 .transcript__row {
   white-space: pre-wrap;
-}
-
-.transcript__interim {
-  margin: 0;
-  color: var(--screen-dim);
 }
 
 /* ↓ LIVE — small mono button, shown when auto-scroll is paused (§6). */
@@ -1085,11 +1075,6 @@ body {
   border: var(--hairline) solid var(--screen-text);
 }
 
-.storage-manager {
-  font-family: var(--font-mono);
-  font-feature-settings: "zero" 1;
-}
-
 /* ── U19 mode toggle (net-new, not in the device spec — see
    ModeToggle.tsx's header comment; owner design review still open). Sits
    outside the display, against --bg, hence the inverted color logic vs the
@@ -1230,7 +1215,6 @@ body {
    single declaration so they don't drift apart again as more are added. */
 .setup-view__note,
 .meeting-view__aside,
-.setup-view__aside,
 .meeting-view__hint,
 .consent-note {
   margin: 0;
@@ -1255,8 +1239,7 @@ body {
    incidental (storage-location confirmation, headphone hint, files
    explanation) — none of it needs attention once read. */
 .setup-view__note,
-.meeting-view__aside,
-.setup-view__aside {
+.meeting-view__aside {
   color: var(--screen-dim);
 }
 
@@ -1636,8 +1619,7 @@ body {
 
 /* ── Reduced motion (§9): no blinking, no transitions ─────────────────────── */
 @media (prefers-reduced-motion: reduce) {
-  .screen__cursor,
-  .transcript__cursor {
+  .screen__cursor {
     animation: none;
   }
 
