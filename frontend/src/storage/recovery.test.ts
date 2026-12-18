@@ -14,7 +14,7 @@ function segment(sessionId: string, seq: number): SegmentRecord {
   return { sessionId, seq, text: `segment ${seq}`, startMs: seq * 1000, endMs: seq * 1000 + 500 };
 }
 
-describe("findCrashCandidates (AE2, test scenario 1)", () => {
+describe("listActiveSessions (AE2, test scenario 1)", () => {
   it("a session with no clean close (status still active) is found as a crash candidate on the next start", async () => {
     const store = freshStore();
     await store.createSession("crashed-1", 1000);

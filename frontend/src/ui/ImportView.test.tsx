@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
  * U19/U20b: `ImportView`'s picker wiring — driven entirely through an
- * injected `pickFile` fake (no real file dialog, same DI discipline as
- * `modelCache.test.ts`'s fake `fetchImpl`/`storageGate`). Covers a picked
+ * injected `pickFile` fake (no real file dialog, same DI discipline). Covers a picked
  * file reaching `onFileSelected`; a cancelled/failed pick leaving a clean
  * resting state with no half-open pipeline start; and (U20b) the
  * folder-first gate — `hasOutputTarget=false` withholds the file picker

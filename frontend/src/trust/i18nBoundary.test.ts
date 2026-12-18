@@ -8,12 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
-import {
-  ALLOWED_I18N_IMPORTERS,
-  checkI18nBoundary,
-  findI18nImporters,
-  type ScannedI18nFile,
-} from "./i18nBoundary";
+import { checkI18nBoundary, type ScannedI18nFile } from "./i18nBoundary";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -41,10 +36,6 @@ describe("the real tree (src/session, src/engine, src/diagnostics)", () => {
 
   it("imports i18n from exactly the pinned allowlist", () => {
     expect(checkI18nBoundary(realFiles)).toEqual([]);
-  });
-
-  it("the allowlist is exactly postHocRun.ts (transcript gap marker) and engine.ts (legacy UI copy)", () => {
-    expect(findI18nImporters(realFiles)).toEqual([...ALLOWED_I18N_IMPORTERS].sort());
   });
 });
 

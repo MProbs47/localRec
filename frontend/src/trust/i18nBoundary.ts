@@ -1,5 +1,5 @@
 // Exact allowlist, not a ban: a new import and a removed legacy import both fail (ADR-0011).
-export const ALLOWED_I18N_IMPORTERS = [
+const ALLOWED_I18N_IMPORTERS = [
   // Labels a transcript gap marker: transcript content, not UI copy.
   "src/session/postHocRun.ts",
   // Legacy UI copy still in the engine layer; named, not silently allowed.
@@ -15,7 +15,7 @@ export interface ScannedI18nFile {
 const I18N_IMPORT_PATTERN =
   /(?:from\s+(['"])\.\.(?:\/\.\.)*\/i18n(?:\/[^'"]*)?\1)|(?:import\s*\(\s*(['"])\.\.(?:\/\.\.)*\/i18n(?:\/[^'"]*)?\2\s*\))/;
 
-export function findI18nImporters(files: readonly ScannedI18nFile[]): string[] {
+function findI18nImporters(files: readonly ScannedI18nFile[]): string[] {
   return files
     .filter((file) => I18N_IMPORT_PATTERN.test(file.text))
     .map((file) => file.path)

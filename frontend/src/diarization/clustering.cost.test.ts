@@ -27,6 +27,7 @@ const spread = (count: number, dims: number, axis: number, seed: number) => {
 };
 
 const twoTight = [v(1, 0.01), v(0.99, 0), v(0, 1), v(0.01, 0.99)];
+const small = [v(1, 0, 0), v(0.99, 0.01, 0), v(0.98, 0, 0.01), v(0, 1, 0), v(0, 0, 1)];
 const chain = [v(1, 0), v(0.7, 0.7), v(0, 1)];
 const messy = [
   ...spread(9, 4, 0, 1),
@@ -68,6 +69,11 @@ const cases: [string, number[], () => number[]][] = [
     "chain, tight threshold",
     [0, 1, 2],
     () => clusterEmbeddings(chain, { mode: "auto", distanceThreshold: 0.2 }),
+  ],
+  [
+    "auto mode on the small population",
+    [0, 0, 0, 1, 2],
+    () => clusterEmbeddings(small, { mode: "auto", distanceThreshold: 0.5 }),
   ],
   // The overlapping population, cut at every depth from "barely merged" to
   // "everything is one speaker" — this is where merge order actually decides.
