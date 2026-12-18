@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-/** Ticket 86: «Abschnitt x von N» on the import screen, no bar. */
+/** Ticket 86: «Abschnitt x von N» ("Section x of N") on the import screen, no bar. */
 import { cleanup, render } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { ImportingScreen } from "./FirstRunScreens";

@@ -12,7 +12,7 @@ export interface SessionSnapshot {
     /** Which import step is running. */
     readonly phase: ImportPhase;
     /** Completed Ranges of N, from the pass's own callbacks; absent until the count is known. No fraction bar: Whisper reports only 0→1 within a Range. */
-    readonly ranges?: { readonly done: number; readonly total: number } | null;
+    readonly ranges?: { readonly done: number; readonly total: number };
   };
   readonly output: {
     readonly chosen: boolean;
