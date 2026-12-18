@@ -73,11 +73,13 @@ export function ErrorScreen({
   problem,
   onStartDownload,
   onBack,
+  engineFailed = false,
   journal,
 }: {
   problem: Problem | null;
   onStartDownload: () => void;
   onBack?: () => void;
+  engineFailed?: boolean;
   journal?: Pick<DiagnosticsJournal, "entries">;
 }) {
   // Defensive: `DeviceScreen` routes here only with a non-null `fatalProblem`;
@@ -92,6 +94,7 @@ export function ErrorScreen({
   }
 
   const modelLoadFailed = problem.code === "MODEL_LOAD_FAILED";
+  const retry = modelLoadFailed || engineFailed;
   const headline = modelLoadFailed ? t("problem.MODEL_LOAD_FAILED") : t("problem.IMPORT_FAILED");
 
   // Checked inline, not via a stored boolean, so TS narrowing of `problem.code`
@@ -121,14 +124,13 @@ export function ErrorScreen({
           )
         }
       />
-      {/* A transient model-download blip must not brick the session — offer
-          a retry (only for model-load failures, not import errors). */}
+      {/* Retry while the model load is failed, otherwise back to ready. */}
       <button
         type="button"
         className="first-run__action"
-        onClick={modelLoadFailed ? onStartDownload : onBack}
+        onClick={retry ? onStartDownload : onBack}
       >
-        {modelLoadFailed ? t("common.retry") : t("error.back")}
+        {retry ? t("common.retry") : t("error.back")}
       </button>
     </div>
   );

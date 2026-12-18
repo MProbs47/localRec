@@ -52,7 +52,10 @@ function StageScreen({
         meetingHint={actions.meetingHint}
         micDenied={actions.micDenied}
         setupHint={actions.setupHint}
-        onStartDownload={actions.beginModelLoad}
+        onStartDownload={() => {
+          controller.dismissFailure();
+          actions.beginModelLoad();
+        }}
         onBack={() => controller.dismissFailure()}
         onRecover={() => void resolveRecovery("recover")}
         onDiscard={() => void resolveRecovery("discard")}

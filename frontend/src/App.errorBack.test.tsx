@@ -107,3 +107,38 @@ describe("the error screen after a model-load failure", () => {
     expect(screen.queryByRole("button", { name: "Zurück" })).not.toBeInTheDocument();
   });
 });
+
+describe("the error screen when engine and Run failures meet", () => {
+  async function failImportWhileEngineFails(): Promise<void> {
+    await reachReady();
+    fireEvent.click(screen.getByRole("radio", { name: "Datei laden" }));
+    let rejectRun: (reason: Error) => void = () => {};
+    postHocRunMock.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectRun = reject;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Datei wählen" }));
+    await flush();
+    act(() => latestEngine().setStatus("failed", { error: "network down" }));
+    await act(async () => rejectRun(new Error("irgendein Absturz")));
+  }
+
+  it("an import failure reported last still offers a retry while the engine is failed", async () => {
+    await failImportWhileEngineFails();
+
+    await waitFor(() => expect(deviceState()).toBe("error"));
+    expect(screen.getByRole("button", { name: "Erneut versuchen" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Zurück" })).not.toBeInTheDocument();
+  });
+
+  it("a retry after a model-load failure also leaves the failed session phase", async () => {
+    await failImportWhileEngineFails();
+    await waitFor(() => expect(deviceState()).toBe("error"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Erneut versuchen" }));
+    act(() => latestEngine().setStatus("ready"));
+
+    await waitFor(() => expect(deviceState()).toBe("ready"));
+  });
+});

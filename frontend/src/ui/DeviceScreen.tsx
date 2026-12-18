@@ -86,6 +86,7 @@ export function DeviceScreen(props: DeviceScreenProps) {
         problem={props.fatalProblem}
         onStartDownload={props.onStartDownload}
         onBack={props.onBack}
+        engineFailed={props.engineSnapshot.status === "failed"}
         journal={props.journal}
       />
     );
