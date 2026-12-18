@@ -8,10 +8,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deviceState,
   expectRunStatus,
-  findCrashCandidatesMock,
   flush,
   latestCoordinator,
   latestEngine,
+  listActiveSessionsMock,
   reachReady,
   renderApp,
   runStatusCode,
@@ -91,7 +91,7 @@ describe("background failures with a non-Error cause", () => {
   });
 
   it("a crash-candidate lookup rejected with a string interpolates the string", async () => {
-    findCrashCandidatesMock.mockRejectedValueOnce("idb gone");
+    listActiveSessionsMock.mockRejectedValueOnce("idb gone");
     renderApp();
     await flush();
 

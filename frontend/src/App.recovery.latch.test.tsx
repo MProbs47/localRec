@@ -10,9 +10,9 @@ import {
   candidate,
   deferred,
   deviceState,
-  findCrashCandidatesMock,
   flush,
   getUserMediaMock,
+  listActiveSessionsMock,
   reachReady,
   setUpAppHarness,
   startRecording,
@@ -45,7 +45,7 @@ afterEach(tearDownAppHarness);
 describe("one-shot latch — mic-denied", () => {
   it("a start refused as mic-denied still latches, so a later-resolving offer is refused too", async () => {
     const lookup = deferred<SessionRecord[]>();
-    findCrashCandidatesMock.mockReturnValueOnce(lookup.promise);
+    listActiveSessionsMock.mockReturnValueOnce(lookup.promise);
 
     await reachReady();
     getUserMediaMock.mockRejectedValueOnce(
@@ -76,7 +76,7 @@ describe("one-shot latch — mic-denied", () => {
 describe("one-shot latch — one-way", () => {
   it("after a mic-denied refusal, a full start/stop cycle still never lets the offer through", async () => {
     const lookup = deferred<SessionRecord[]>();
-    findCrashCandidatesMock.mockReturnValueOnce(lookup.promise);
+    listActiveSessionsMock.mockReturnValueOnce(lookup.promise);
 
     await reachReady();
     getUserMediaMock.mockRejectedValueOnce(

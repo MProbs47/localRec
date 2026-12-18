@@ -7,12 +7,12 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deviceState,
-  findCrashCandidatesMock,
   flush,
   getUserMediaMock,
   latestCoordinator,
   latestEngine,
   latestLiveCapture,
+  listActiveSessionsMock,
   reachReady,
   recoverSessionMock,
   renderApp,
@@ -117,7 +117,7 @@ describe("App state machine (U9)", () => {
     };
 
     it('"Fortsetzen" ("Resume") recovers the session and lands on stopped once the model is ready', async () => {
-      findCrashCandidatesMock.mockResolvedValueOnce([candidate]);
+      listActiveSessionsMock.mockResolvedValueOnce([candidate]);
       recoverSessionMock.mockResolvedValueOnce({
         recovered: true,
         session: { ...candidate, status: "closed", heartbeatAt: 6_000 },
@@ -143,7 +143,7 @@ describe("App state machine (U9)", () => {
     });
 
     it('"Verwerfen" ("Discard") discards the crash candidate and lands back at the pre-model landing', async () => {
-      findCrashCandidatesMock.mockResolvedValueOnce([candidate]);
+      listActiveSessionsMock.mockResolvedValueOnce([candidate]);
 
       renderApp();
       await waitFor(() => expect(deviceState()).toBe("recovery"));

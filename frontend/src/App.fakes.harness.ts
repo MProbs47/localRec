@@ -1,11 +1,13 @@
 import { vi } from "vitest";
 import type { LiveCapture as RealLiveCapture } from "./audio/liveCapture";
 import { alignTranscript, type TimedTextSegment } from "./diarization/align";
-import type { SpeakerTimeline } from "./diarization/types";
 import type { EngineStatus, Engine as RealEngine } from "./engine/engine";
 import type { FileSink } from "./output/fileSink";
 import type { WakeLockController as RealWakeLockController } from "./runtime/wakeLock";
-import type { RecordingCoordinator as RealRecordingCoordinator } from "./session/recordingCoordinator";
+import type {
+  RecordingCoordinator as RealRecordingCoordinator,
+  RecordingCoordinatorDeps,
+} from "./session/recordingCoordinator";
 import type { SessionStore as RealSessionStore, SessionRecord } from "./storage/sessionStore";
 
 // Mocks. App does `new Engine()` / `new LiveCapture()` / `new
@@ -15,7 +17,22 @@ import type { SessionStore as RealSessionStore, SessionRecord } from "./storage/
 // `vi.mock(path, () => import("./App.fakes.harness"))`, so they do not
 // close over the test file's own consts.
 
-export class Engine implements Partial<RealEngine> {
+export class Engine
+  implements
+    Pick<
+      RealEngine,
+      | "load"
+      | "subscribe"
+      | "getSnapshot"
+      | "onSegment"
+      | "startLive"
+      | "feedAudio"
+      | "stopLive"
+      | "transcribeFile"
+      | "diarizer"
+      | "dispose"
+    >
+{
   static instances: Engine[] = [];
   #listeners = new Set<() => void>();
   #segmentListeners = new Set<
@@ -76,7 +93,7 @@ export class Engine implements Partial<RealEngine> {
   }
 }
 
-export class LiveCapture implements Partial<RealLiveCapture> {
+export class LiveCapture implements Pick<RealLiveCapture, "start" | "stop" | "getLevel"> {
   static instances: LiveCapture[] = [];
   start = vi.fn(async () => {});
   stop = vi.fn();
@@ -87,14 +104,18 @@ export class LiveCapture implements Partial<RealLiveCapture> {
   }
 }
 
-export class RecordingCoordinator implements Partial<RealRecordingCoordinator> {
+export class RecordingCoordinator
+  implements
+    Pick<
+      RealRecordingCoordinator,
+      "start" | "stop" | "handleFinal" | "readRecordedAudio" | "outputName" | "baseName" | "sink"
+    >
+{
   static instances: RecordingCoordinator[] = [];
   outputName: string | null = "Testordner";
   baseName: string | null = "transkript-2026-12-18-1430";
   sink: FileSink | null = null;
-  deps: {
-    onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
-  };
+  deps: Pick<RecordingCoordinatorDeps, "onPersistenceFailure">;
   // Actually calls `startRecorder`, mirroring the real coordinator's
   // `this.#recorder = startRecorder(...)` (mock fidelity only).
   // `readRecordedAudio` below is what supplies the post-stop audio blob.
@@ -106,15 +127,15 @@ export class RecordingCoordinator implements Partial<RealRecordingCoordinator> {
   readRecordedAudio = vi.fn(
     async (): Promise<Blob | null> => new Blob(["audio"], { type: "audio/webm" }),
   );
-  constructor(deps: {
-    onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
-  }) {
+  constructor(deps: Pick<RecordingCoordinatorDeps, "onPersistenceFailure">) {
     this.deps = deps;
     RecordingCoordinator.instances.push(this);
   }
 }
 
-export class SessionStore implements Partial<RealSessionStore> {
+export class SessionStore
+  implements Pick<RealSessionStore, "closeSession" | "deleteAllSessions" | "listActiveSessions">
+{
   static instances: SessionStore[] = [];
   closeSession = vi.fn(async () => {});
   deleteAllSessions = vi.fn(async () => {});
@@ -129,7 +150,9 @@ export const recoverSession = vi.fn(
   async () => null,
 ) satisfies typeof import("./storage/recovery").recoverSession;
 
-export class WakeLockController implements Partial<RealWakeLockController> {
+export class WakeLockController
+  implements Pick<RealWakeLockController, "start" | "stop" | "handleVisibilityChange">
+{
   start = vi.fn(async () => {});
   stop = vi.fn(async () => {});
   handleVisibilityChange = vi.fn(async () => {});
@@ -183,13 +206,11 @@ export const runDiarization = vi.fn(async () => ({
 export const resolveFinishOptions = vi.fn(() => ({
   clustering: { mode: "auto" as const, distanceThreshold: 0.5 },
 })) satisfies typeof import("./session/diarizationRun").resolveFinishOptions;
-export const diarizationResult = vi.fn(
-  (segments: readonly TimedTextSegment[], timeline: SpeakerTimeline) => ({
-    aligned: alignTranscript(segments, timeline),
-    timeline,
-    diarized: true,
-  }),
-) satisfies typeof import("./session/diarizationRun").diarizationResult;
+export const diarizationResult = vi.fn(() => ({
+  aligned: [],
+  timeline: [],
+  diarized: true,
+})) satisfies typeof import("./session/diarizationRun").diarizationResult;
 // The `error` argument is carried through deliberately: SD-3's whole point is
 // that a skipped speaker step says WHY, and a fake that swallowed the reason
 // would let that regress unnoticed.

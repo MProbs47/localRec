@@ -6,11 +6,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { act, StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
-import { fakeAppendableFile } from "./App.fakes.harness";
+import { Engine, fakeAppendableFile } from "./App.fakes.harness";
 import {
   createFileSinkMock,
   deviceState,
-  type FakeEngineInstance,
   fakeStream,
   flush,
   getUserMediaMock,
@@ -24,7 +23,6 @@ import {
   silentClock,
   tearDownAppHarness,
 } from "./App.main.harness";
-import { Engine } from "./engine/engine";
 
 vi.mock("./engine/engine", () => import("./App.fakes.harness"));
 vi.mock("./audio/liveCapture", () => import("./App.fakes.harness"));
@@ -71,8 +69,8 @@ afterEach(tearDownAppHarness);
  * terminated worker and never resolved. Engine's lifetime is the component's, not the effect's.
  */
 describe("StrictMode double-mount (DEV) — model load must survive the remount", () => {
-  function engineInstances(): FakeEngineInstance[] {
-    return (Engine as unknown as { instances: FakeEngineInstance[] }).instances;
+  function engineInstances() {
+    return Engine.instances;
   }
 
   it("keeps the single Engine (and its transcription worker) alive across the remount", async () => {

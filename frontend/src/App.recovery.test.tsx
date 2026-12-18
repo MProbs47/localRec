@@ -12,9 +12,9 @@ import {
   candidate,
   deferred,
   deviceState,
-  findCrashCandidatesMock,
   flush,
   latestEngine,
+  listActiveSessionsMock,
   reachReady,
   renderApp,
   setUpAppHarness,
@@ -49,7 +49,7 @@ afterEach(tearDownAppHarness);
 describe("positive control", () => {
   it("a candidate that resolves while still idle, before any start, DOES show the recovery screen", async () => {
     const lookup = deferred<SessionRecord[]>();
-    findCrashCandidatesMock.mockReturnValueOnce(lookup.promise);
+    listActiveSessionsMock.mockReturnValueOnce(lookup.promise);
 
     renderApp();
     await flush();
@@ -69,7 +69,7 @@ describe("positive control", () => {
 describe("arrival guard", () => {
   it("an offer that resolves during a running recording is discarded, not shown once the recording stops", async () => {
     const lookup = deferred<SessionRecord[]>();
-    findCrashCandidatesMock.mockReturnValueOnce(lookup.promise);
+    listActiveSessionsMock.mockReturnValueOnce(lookup.promise);
 
     await reachReady();
     await startRecording();
@@ -102,7 +102,7 @@ function runStatusMessage(): string {
 }
 
 async function reachRecoveryOffer() {
-  findCrashCandidatesMock.mockResolvedValueOnce([candidate]);
+  listActiveSessionsMock.mockResolvedValueOnce([candidate]);
   renderApp();
   await waitFor(() => expect(deviceState()).toBe("recovery"));
 }

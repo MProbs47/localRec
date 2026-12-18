@@ -8,11 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   deviceState,
   expectRunStatus,
-  findCrashCandidatesMock,
   flush,
   latestCoordinator,
   latestEngine,
   latestLiveCapture,
+  listActiveSessionsMock,
   postHocRunMock,
   reachMeetingReady,
   reachReady,
@@ -318,7 +318,7 @@ describe("MIC_ENDED / SYSTEM_AUDIO_ENDED", () => {
 
 describe("RECOVERY_SCAN_FAILED", () => {
   it("a failed crash-candidate lookup reports on the status line with the raw error interpolated", async () => {
-    findCrashCandidatesMock.mockRejectedValueOnce(new Error("indexeddb kaputt"));
+    listActiveSessionsMock.mockRejectedValueOnce(new Error("indexeddb kaputt"));
     renderApp();
     await flush();
 

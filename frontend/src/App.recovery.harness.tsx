@@ -3,22 +3,15 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { act } from "react";
 import { expect, vi } from "vitest";
 import App, { type AppProps } from "./App";
-import { listActiveSessions } from "./App.fakes.harness";
-import { Engine } from "./engine/engine";
+import { Engine, listActiveSessions } from "./App.fakes.harness";
 import type { Clock } from "./runtime/clock";
 import type { SessionRecord } from "./storage/sessionStore";
 
-export interface FakeEngineInstance {
-  load: ReturnType<typeof vi.fn>;
-  setStatus: (status: string, patch?: { progress?: number; error?: string | null }) => void;
+export function latestEngine() {
+  return Engine.instances[Engine.instances.length - 1];
 }
 
-export function latestEngine(): FakeEngineInstance {
-  const instances = (Engine as unknown as { instances: FakeEngineInstance[] }).instances;
-  return instances[instances.length - 1];
-}
-
-export const findCrashCandidatesMock = vi.mocked(listActiveSessions);
+export const listActiveSessionsMock = vi.mocked(listActiveSessions);
 
 function fakeStream(id = "stream"): MediaStream {
   return { id, getTracks: () => [] } as unknown as MediaStream;
@@ -118,7 +111,7 @@ export async function stopRecording() {
 }
 
 /** A hand-controlled promise: the test decides exactly when it settles,
- * instead of `findCrashCandidates` resolving during mount like every other
+ * instead of `listActiveSessions` resolving during mount like every other
  * test in this suite lets it. */
 export function deferred<T>() {
   let resolve!: (value: T) => void;

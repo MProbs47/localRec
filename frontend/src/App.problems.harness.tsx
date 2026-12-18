@@ -3,51 +3,22 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { act } from "react";
 import { expect, vi } from "vitest";
 import App, { type AppProps } from "./App";
-import { listActiveSessions } from "./App.fakes.harness";
-import { LiveCapture } from "./audio/liveCapture";
-import { Engine } from "./engine/engine";
+import { Engine, LiveCapture, listActiveSessions, RecordingCoordinator } from "./App.fakes.harness";
 import type { Clock } from "./runtime/clock";
 import { runDiarization } from "./session/diarizationRun";
 import { postHocRun } from "./session/postHocRun";
-import { RecordingCoordinator } from "./session/recordingCoordinator";
 
-export interface FakeEngineInstance {
-  load: ReturnType<typeof vi.fn>;
-  startLive: ReturnType<typeof vi.fn>;
-  stopLive: ReturnType<typeof vi.fn>;
-  diarizer: ReturnType<typeof vi.fn>;
-  setStatus: (status: string, patch?: { progress?: number; error?: string | null }) => void;
-  emitSegment: (message: { text: string; startMs: number; endMs: number }) => void;
+export function latestEngine() {
+  return Engine.instances[Engine.instances.length - 1];
 }
-export interface FakeLiveCaptureInstance {
-  start: ReturnType<typeof vi.fn>;
-  stop: ReturnType<typeof vi.fn>;
+export function latestLiveCapture() {
+  return LiveCapture.instances[LiveCapture.instances.length - 1];
 }
-export interface FakeCoordinatorInstance {
-  start: ReturnType<typeof vi.fn>;
-  stop: ReturnType<typeof vi.fn>;
-  readRecordedAudio: ReturnType<typeof vi.fn>;
-  sink: unknown;
-  deps: {
-    onPersistenceFailure?: (failure: { what: "audio" | "transcript"; error: unknown }) => void;
-  };
+export function latestCoordinator() {
+  return RecordingCoordinator.instances[RecordingCoordinator.instances.length - 1];
 }
 
-export function latestEngine(): FakeEngineInstance {
-  const instances = (Engine as unknown as { instances: FakeEngineInstance[] }).instances;
-  return instances[instances.length - 1];
-}
-export function latestLiveCapture(): FakeLiveCaptureInstance {
-  const instances = (LiveCapture as unknown as { instances: FakeLiveCaptureInstance[] }).instances;
-  return instances[instances.length - 1];
-}
-export function latestCoordinator(): FakeCoordinatorInstance {
-  const instances = (RecordingCoordinator as unknown as { instances: FakeCoordinatorInstance[] })
-    .instances;
-  return instances[instances.length - 1];
-}
-
-export const findCrashCandidatesMock = vi.mocked(listActiveSessions);
+export const listActiveSessionsMock = vi.mocked(listActiveSessions);
 export const runDiarizationMock = vi.mocked(runDiarization);
 export const postHocRunMock = vi.mocked(postHocRun);
 
@@ -95,13 +66,6 @@ export function setUpAppHarness() {
   Object.defineProperty(navigator, "mediaDevices", {
     configurable: true,
     value: { getUserMedia: getUserMediaMock },
-  });
-  postHocRunMock.mockResolvedValue({
-    rangeCount: 0,
-    timeline: null,
-    emptyRanges: 0,
-    failedRanges: 0,
-    diarizationError: null,
   });
 }
 

@@ -8,11 +8,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createFileSinkMock,
   deviceState,
-  findCrashCandidatesMock,
   flush,
   getUserMediaMock,
   latestEngine,
   latestSessionStore,
+  listActiveSessionsMock,
   postHocRunMock,
   reachReady,
   reachReadyWithoutFolder,
@@ -91,7 +91,7 @@ describe("U5: info entry point + info pop-up", () => {
   });
 
   it('the "How it works" engraving is absent on the recovery screen', async () => {
-    findCrashCandidatesMock.mockResolvedValueOnce([
+    listActiveSessionsMock.mockResolvedValueOnce([
       {
         id: "sess-crash-info",
         status: "active",
@@ -176,15 +176,13 @@ const crashCandidateRecord: SessionRecord = {
   createdAt: 1_000,
 };
 
-/** `FakeSessionStoreInstance` does not declare `closeSession`; the fake has it, so cast once here. */
-function closeSessionOfLatestStore(): ReturnType<typeof vi.fn> {
-  return (latestSessionStore() as unknown as { closeSession: ReturnType<typeof vi.fn> })
-    .closeSession;
+function closeSessionOfLatestStore() {
+  return latestSessionStore().closeSession;
 }
 
 describe("recovery resolution: what the store and the transcript are told", () => {
   it('"Verwerfen" ("Discard") closes exactly the offered Session Record in the store', async () => {
-    findCrashCandidatesMock.mockResolvedValueOnce([crashCandidateRecord]);
+    listActiveSessionsMock.mockResolvedValueOnce([crashCandidateRecord]);
     renderApp();
     await waitFor(() => expect(deviceState()).toBe("recovery"));
 
@@ -198,7 +196,7 @@ describe("recovery resolution: what the store and the transcript are told", () =
   });
 
   it('"Fortsetzen" ("Resume") does not close the Session Record itself', async () => {
-    findCrashCandidatesMock.mockResolvedValueOnce([crashCandidateRecord]);
+    listActiveSessionsMock.mockResolvedValueOnce([crashCandidateRecord]);
     renderApp();
     await waitFor(() => expect(deviceState()).toBe("recovery"));
 
@@ -209,7 +207,7 @@ describe("recovery resolution: what the store and the transcript are told", () =
   });
 
   it("a crash candidate that cannot be recovered leaves the offer without landing on the stopped screen", async () => {
-    findCrashCandidatesMock.mockResolvedValueOnce([crashCandidateRecord]);
+    listActiveSessionsMock.mockResolvedValueOnce([crashCandidateRecord]);
     recoverSessionMock.mockResolvedValueOnce(null);
     renderApp();
     await waitFor(() => expect(deviceState()).toBe("recovery"));
@@ -225,7 +223,7 @@ describe("recovery resolution: what the store and the transcript are told", () =
 
 describe("recovery resolution: which crash candidate is offered", () => {
   it("with several crash candidates the first one is offered", async () => {
-    findCrashCandidatesMock.mockResolvedValueOnce([
+    listActiveSessionsMock.mockResolvedValueOnce([
       crashCandidateRecord,
       { ...crashCandidateRecord, id: "sess-crash-3" },
     ]);
@@ -284,7 +282,7 @@ describe("File Import: a late crash-candidate lookup", () => {
   it("is refused once an import has been started", async () => {
     // Hand-held promise: this suite has no shared `deferred()` helper.
     let resolveLookup!: (records: SessionRecord[]) => void;
-    findCrashCandidatesMock.mockReturnValueOnce(
+    listActiveSessionsMock.mockReturnValueOnce(
       new Promise<SessionRecord[]>((resolve) => {
         resolveLookup = resolve;
       }),
