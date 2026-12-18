@@ -1,10 +1,11 @@
 /**
  * Landing-page switch between input sources; controlled, no state (`App.tsx`
  * owns `mode`). "Online Meeting" is feature-gated (KTD-M3): hidden, never a
- * dead/disabled button. `radiogroup`/`radio` mirrors native radio semantics;
- * ArrowLeft/Right roves across the offered options.
+ * dead/disabled button. Native radio inputs in a `radiogroup`; ArrowLeft/Right
+ * roves (with wrap-around) across the offered options. Tab reaches only the
+ * checked option, as in any standard radio group.
  */
-import type { KeyboardEvent } from "react";
+import { type KeyboardEvent, useId } from "react";
 import { type StringKey, t } from "../i18n";
 
 export type Mode = "record" | "import" | "meeting";
@@ -25,6 +26,7 @@ const ALL_OPTION_KEYS: { mode: Mode; labelKey: StringKey }[] = [
 ];
 
 export function ModeToggle({ value, onChange, meetingAvailable = false }: ModeToggleProps) {
+  const groupName = useId();
   const optionKeys = meetingAvailable
     ? ALL_OPTION_KEYS
     : ALL_OPTION_KEYS.filter((option) => option.mode !== "meeting");
@@ -49,18 +51,22 @@ export function ModeToggle({ value, onChange, meetingAvailable = false }: ModeTo
       {options.map((option) => {
         const active = option.mode === value;
         return (
-          <button
+          <label
             key={option.mode}
-            type="button"
-            role="radio"
-            aria-checked={active}
             className={
               active ? "mode-toggle__option mode-toggle__option--active" : "mode-toggle__option"
             }
-            onClick={() => onChange(option.mode)}
           >
+            <input
+              type="radio"
+              name={groupName}
+              checked={active}
+              onChange={() => onChange(option.mode)}
+              // React fires no onChange for a re-click of the checked radio.
+              onClick={active ? () => onChange(option.mode) : undefined}
+            />
             {option.label}
-          </button>
+          </label>
         );
       })}
     </div>

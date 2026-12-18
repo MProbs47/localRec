@@ -1118,6 +1118,20 @@ body {
   border: none;
   padding: 8px 18px;
   cursor: pointer;
+  position: relative;
+}
+/* Native radio, visually hidden but focusable and in the accessibility tree. */
+.mode-toggle__option input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+.mode-toggle__option:has(input:focus-visible) {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 .mode-toggle__option + .mode-toggle__option {
   border-left: var(--hairline) solid var(--ink);

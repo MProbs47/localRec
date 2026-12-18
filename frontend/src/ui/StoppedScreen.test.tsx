@@ -233,6 +233,13 @@ describe("StoppedScreen — Firefox/Safari fallback-honesty fix (download sectio
     expect(container.querySelector(".download-section")).toBeNull();
   });
 
+  it("passes the annotation status at mount to collectDownloads (the default, idle)", async () => {
+    const collectDownloads = vi.fn(async (_annotation: AnnotationState["status"]) => new Map());
+    render(<StoppedScreen {...baseProps({ collectDownloads })} />);
+    await waitFor(() => expect(collectDownloads).toHaveBeenCalledTimes(1));
+    expect(collectDownloads).toHaveBeenCalledWith("idle");
+  });
+
   it("renders one download link per collected file, each with a real object URL and a download attribute", async () => {
     const files = new Map<string, Blob>([
       ["transkript.txt", new Blob(["hallo welt"], { type: "text/plain" })],
@@ -266,7 +273,7 @@ describe("StoppedScreen — Firefox/Safari fallback-honesty fix (download sectio
     // adds `-sprecher.txt`/`.srt` to the SAME sink only once diarization is
     // 'done' — a one-shot collect at mount would miss them.
     const collectDownloads = vi
-      .fn<() => Promise<Map<string, Blob>>>()
+      .fn<(annotation: AnnotationState["status"]) => Promise<Map<string, Blob>>>()
       .mockResolvedValueOnce(new Map([["transkript.txt", new Blob(["a"])]]))
       .mockResolvedValueOnce(
         new Map([
@@ -289,6 +296,8 @@ describe("StoppedScreen — Firefox/Safari fallback-honesty fix (download sectio
       expect(getByRole("link", { name: "transkript-sprecher.txt" })).not.toBeNull(),
     );
     expect(collectDownloads).toHaveBeenCalledTimes(2);
+    expect(collectDownloads).toHaveBeenNthCalledWith(1, "running");
+    expect(collectDownloads).toHaveBeenNthCalledWith(2, "done");
   });
 });
 

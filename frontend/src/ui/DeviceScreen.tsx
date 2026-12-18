@@ -5,7 +5,7 @@ import type { EngineSnapshot } from "../engine/engine";
 import { t } from "../i18n";
 import type { PickedAudioFile } from "../input/audioFileSource";
 import type { TranscriptStore } from "../output/transcriptStore";
-import type { SessionSnapshot } from "../session/sessionController";
+import type { AnnotationState, SessionSnapshot } from "../session/sessionController";
 import type { SessionRecord } from "../storage/sessionStore";
 import type { TranscriptionLanguage } from "../worker/model/transcriptionLanguage";
 import { DemoLoop } from "./DemoLoop";
@@ -47,7 +47,7 @@ export interface DeviceScreenProps {
   onAnnotate: () => void;
   onSpeakerCountChange: (count: number | null) => void;
   /** Collects files the session's sink holds that never reached a chosen folder (Firefox/Safari fallback). */
-  collectDownloads?: () => Promise<Map<string, Blob>>;
+  collectDownloads?: (annotation: AnnotationState["status"]) => Promise<Map<string, Blob>>;
   /** SD-2: App wires it to `controller.renameSpeaker`. */
   onRenameSpeaker?: (speaker: number, name: string) => void;
   onLanguageChange: (language: TranscriptionLanguage) => void;

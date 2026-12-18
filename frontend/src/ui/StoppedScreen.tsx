@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { Problem } from "../diagnostics/problem";
 import { t } from "../i18n";
 import type { TranscriptStore } from "../output/transcriptStore";
-import type { SessionSnapshot } from "../session/sessionController";
+import type { AnnotationState, SessionSnapshot } from "../session/sessionController";
 import { formatElapsedShort } from "./format";
 import { LiveTranscript } from "./LiveTranscript";
 import { RecordingDots } from "./RecordingDots";
@@ -29,7 +29,7 @@ export interface StoppedScreenProps {
    * R7); empty renders no section. Called again whenever `annotation` changes:
    * the `-sprecher.txt`/`.srt` files reach the SAME sink only after annotation.
    */
-  collectDownloads?: () => Promise<Map<string, Blob>>;
+  collectDownloads?: (annotation: AnnotationState["status"]) => Promise<Map<string, Blob>>;
   annotationElapsedMs?: number;
   /** SD-2: forwarded to `SpeakerView`; `App.tsx` wires it to `controller.renameSpeaker`. Optional so a caller without persistence (story/test) still renders. */
   onRenameSpeaker?: (speaker: number, name: string) => void;
@@ -149,12 +149,9 @@ function DownloadSection({
   collectDownloads,
   annotation,
 }: {
-  collectDownloads?: () => Promise<Map<string, Blob>>;
-  /** `total` = the Recording's Range count, `done` = Ranges finished; `null` while nothing runs or the count is unknown. */
-  annotationRanges?: { done: number; total: number } | null;
-  annotationElapsedMs?: number;
+  collectDownloads?: (annotation: AnnotationState["status"]) => Promise<Map<string, Blob>>;
   /** Re-run the collection on change: `-sprecher.*` files reach the SAME sink only once this is 'done'. */
-  annotation: "idle" | "running" | "done" | "skipped";
+  annotation: AnnotationState["status"];
 }) {
   const [entries, setEntries] = useState<DownloadEntry[]>([]);
 
@@ -165,7 +162,7 @@ function DownloadSection({
     }
     let cancelled = false;
     let createdUrls: string[] = [];
-    void collectDownloads().then((files) => {
+    void collectDownloads(annotation).then((files) => {
       if (cancelled) return;
       const next = Array.from(files, ([name, blob]) => ({ name, url: URL.createObjectURL(blob) }));
       createdUrls = next.map((entry) => entry.url);

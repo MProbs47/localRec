@@ -15,10 +15,10 @@ afterEach(() => {
 describe("ModeToggle", () => {
   it("marks the current value as checked and the other option as not", () => {
     const { getByRole } = render(<ModeToggle value="record" onChange={() => {}} />);
-    expect(getByRole("radio", { name: "Lokale Aufnahme" }).getAttribute("aria-checked")).toBe(
-      "true",
+    expect((getByRole("radio", { name: "Lokale Aufnahme" }) as HTMLInputElement).checked).toBe(
+      true,
     );
-    expect(getByRole("radio", { name: "Datei laden" }).getAttribute("aria-checked")).toBe("false");
+    expect((getByRole("radio", { name: "Datei laden" }) as HTMLInputElement).checked).toBe(false);
   });
 
   it("fires onChange with the clicked option, never the currently-active one on a re-click", () => {
@@ -38,8 +38,8 @@ describe("ModeToggle", () => {
     fireEvent.click(getByRole("radio", { name: "Datei laden" }));
     // No re-render happened (the fixed onChange above ignores the call), so
     // the component must still show the prop it was given, not flip itself.
-    expect(getByRole("radio", { name: "Lokale Aufnahme" }).getAttribute("aria-checked")).toBe(
-      "true",
+    expect((getByRole("radio", { name: "Lokale Aufnahme" }) as HTMLInputElement).checked).toBe(
+      true,
     );
   });
 
@@ -60,12 +60,14 @@ describe("ModeToggle", () => {
 });
 
 describe("ModeToggle", () => {
-  it("the resting-symbol buttons stay reachable via Tab/Enter with no extra wiring (native <button> semantics)", () => {
+  it("the options are reachable via the keyboard with no extra wiring (native radio semantics)", () => {
     const { getByRole } = render(<ModeToggle value="record" onChange={() => {}} />);
     const recordOption = getByRole("radio", { name: "Lokale Aufnahme" });
     const importOption = getByRole("radio", { name: "Datei laden" });
-    expect(recordOption.tagName).toBe("BUTTON");
-    expect(importOption.tagName).toBe("BUTTON");
+    expect(recordOption.tagName).toBe("INPUT");
+    expect(importOption.tagName).toBe("INPUT");
+    expect((recordOption as HTMLInputElement).type).toBe("radio");
+    expect((importOption as HTMLInputElement).type).toBe("radio");
     expect(recordOption.hasAttribute("disabled")).toBe(false);
     expect(importOption.hasAttribute("disabled")).toBe(false);
   });
@@ -84,7 +86,8 @@ describe("ModeToggle", () => {
       <ModeToggle value="record" onChange={onChange} meetingAvailable />,
     );
     const meeting = getByRole("radio", { name: "Online Meeting" });
-    expect(meeting.tagName).toBe("BUTTON");
+    expect(meeting.tagName).toBe("INPUT");
+    expect((meeting as HTMLInputElement).type).toBe("radio");
     fireEvent.click(meeting);
     expect(onChange).toHaveBeenCalledWith("meeting");
   });
@@ -97,5 +100,33 @@ describe("ModeToggle", () => {
     // record | import | meeting — from import, ArrowRight → meeting.
     fireEvent.keyDown(getByRole("radiogroup"), { key: "ArrowRight" });
     expect(onChange).toHaveBeenLastCalledWith("meeting");
+  });
+});
+
+describe("ModeToggle — native radio inputs", () => {
+  it("all offered options share one radio-group name", () => {
+    const { getAllByRole } = render(
+      <ModeToggle value="record" onChange={() => {}} meetingAvailable />,
+    );
+    const names = getAllByRole("radio").map((option) => (option as HTMLInputElement).name);
+    expect(names).toHaveLength(3);
+    expect(names[0]).not.toBe("");
+    expect(new Set(names).size).toBe(1);
+  });
+
+  it("a click on an inactive option fires onChange exactly once", () => {
+    const onChange = vi.fn();
+    const { getByRole } = render(<ModeToggle value="record" onChange={onChange} />);
+    fireEvent.click(getByRole("radio", { name: "Datei laden" }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith("import");
+  });
+
+  it("a re-click on the already-active option fires onChange exactly once", () => {
+    const onChange = vi.fn();
+    const { getByRole } = render(<ModeToggle value="record" onChange={onChange} />);
+    fireEvent.click(getByRole("radio", { name: "Lokale Aufnahme" }));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange).toHaveBeenCalledWith("record");
   });
 });
