@@ -17,6 +17,8 @@ import { SpeakerView } from "./SpeakerView";
  */
 const SPEAKER_COUNT_CHOICES = [2, 3, 4, 5, 6, 7, 8] as const;
 
+type CollectDownloads = (annotation: AnnotationState["status"]) => Promise<Map<string, Blob>>;
+
 export interface StoppedScreenProps {
   store: TranscriptStore;
   session: SessionSnapshot;
@@ -27,11 +29,11 @@ export interface StoppedScreenProps {
   /**
    * Collects files the sink holds that never reached a real chosen folder (a
    * whole session on the OPFS `FallbackSink`, or a live mirror degraded to it,
-   * R7); empty renders no section. Called again whenever `annotation` changes:
-   * the `-sprecher.txt`/`.srt` files reach the SAME sink only after annotation.
+   * R7); empty renders no section. Called again whenever `annotation` changes
+   * (the `-sprecher.txt`/`.srt` files reach the SAME sink only after annotation) and after a speaker rename.
    * The argument is the annotation status that triggers a re-collection; an implementation may ignore it.
    */
-  collectDownloads?: (annotation: AnnotationState["status"]) => Promise<Map<string, Blob>>;
+  collectDownloads?: CollectDownloads;
   annotationElapsedMs?: number;
   /** SD-2: forwarded to `SpeakerView`; `App.tsx` wires it to `controller.renameSpeaker`. Optional so a caller without persistence (story/test) still renders. */
   onRenameSpeaker?: (speaker: number, name: string) => void;
@@ -65,7 +67,7 @@ export function StoppedScreen({
 
   return (
     <>
-      <DownloadSection collectDownloads={collectDownloads} annotation={status} key={renames} />
+      <DownloadSection collectDownloads={collectDownloads} annotation={status} renames={renames} />
       {/* Hybrid timing: for live/meeting the diarization is on demand — the
           transcript is already saved; this button runs the slow speaker step
           when the user is ready. After a done run the same row stays available
@@ -135,7 +137,7 @@ export function StoppedScreen({
           segments={aligned}
           onRenameSpeaker={(speaker, name) => {
             onRenameSpeaker?.(speaker, name);
-            // Remount: the fresh collect waits for the rewrite, so it carries the new name.
+            // Re-collect: the fresh collect waits for the rewrite, so it carries the new name.
             setRenames((n) => n + 1);
           }}
         />
@@ -158,10 +160,13 @@ interface DownloadEntry {
 function DownloadSection({
   collectDownloads,
   annotation,
+  renames,
 }: {
-  collectDownloads?: (annotation: AnnotationState["status"]) => Promise<Map<string, Blob>>;
+  collectDownloads?: CollectDownloads;
   /** Re-run the collection on change: `-sprecher.*` files reach the SAME sink only once this is 'done'. */
   annotation: AnnotationState["status"];
+  /** Re-run the collection after a rename; the old links stay until the new batch replaces them. */
+  renames: number;
 }) {
   const [entries, setEntries] = useState<DownloadEntry[]>([]);
 
@@ -170,6 +175,7 @@ function DownloadSection({
       setEntries([]);
       return;
     }
+    void renames; // dependency only: a rename re-collects without remounting
     let cancelled = false;
     let createdUrls: string[] = [];
     void collectDownloads(annotation).then((files) => {
@@ -185,7 +191,7 @@ function DownloadSection({
         URL.revokeObjectURL(url);
       });
     };
-  }, [collectDownloads, annotation]);
+  }, [collectDownloads, annotation, renames]);
 
   if (entries.length === 0) return null;
 
