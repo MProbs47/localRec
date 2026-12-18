@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   type ContainerInfo,
+  collectAudioDecodeDiagnostics,
   describeThrown,
   fileExtensionOf,
   formatDiagnosticsReport,
@@ -234,4 +235,20 @@ describe("fileExtensionOf", () => {
       expect(fileExtensionOf(input)).toBe(expected);
     });
   }
+});
+
+describe("collectAudioDecodeDiagnostics: privacy of the cause", () => {
+  it("keeps the file's own name out of the report", async () => {
+    const name = "Kündigungsgespräch Meier.mp4";
+    const file = new File([new Uint8Array(16)], name, { type: "video/mp4" });
+
+    const report = await collectAudioDecodeDiagnostics(file, {
+      code: "AUDIO_DECODE_REJECTED",
+      cause: new Error(`cannot read ${name}`),
+      container: { container: "mp4", notes: [] },
+    });
+
+    for (const secret of ["Kündigungsgespräch", "Meier"]) expect(report).not.toContain(secret);
+    expect(report).toContain("cause: Error: cannot read (file)");
+  });
 });

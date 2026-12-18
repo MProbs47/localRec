@@ -48,8 +48,7 @@ functions are left to the implementing ticket.
 ### Report section
 
 7. The report (`formatProblemReport`) gets the entries as an optional input. When there is at least one
-   entry, the report ends with a section headed `--- diagnostics journal ---`, after the `--- audio ---`
-   appendix when that is present, one line per entry in append order, formatted `+<offsetMs>ms <code> <detail>`
+   entry, the report ends with a section headed `--- diagnostics journal ---`, one line per entry in append order, formatted `+<offsetMs>ms <code> <detail>`
    (no trailing space when `detail` is empty).
 8. When there are no entries (or none is passed) the report is byte-identical to today's. Existing report
    tests stay unchanged.

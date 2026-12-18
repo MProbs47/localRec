@@ -24,3 +24,11 @@ export function isBareFileName(token: string): boolean {
   if (!BARE_FILE_NAME.test(token)) return false;
   return HAS_LETTER.test(token.slice(token.lastIndexOf(".") + 1));
 }
+
+/** Each token that starts like a directory or URL (`/a`, `C:\a`, `blob:…`, `scheme://…`) becomes `(path)`; `video/mp4` and `Mozilla/5.0` stay. */
+export function withoutPaths(text: string): string {
+  return text.replace(
+    /(?<!\S)(?:[A-Za-z]:[\\/]|[\\/]|[A-Za-z][A-Za-z0-9+.-]*:\/\/|blob:)\S*/g,
+    "(path)",
+  );
+}

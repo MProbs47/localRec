@@ -66,3 +66,19 @@ describe("formatProblemReport", () => {
     ).toContain("build: dev");
   });
 });
+
+describe("formatProblemReport: detail privacy", () => {
+  it("replaces paths and URLs in the detail, keeping MIME types and the browser line", () => {
+    const detail =
+      "cause: Error: x /Users/someone/a.mp4 C:\\Users\\someone\\a.mp4 blob:https://h/1 file:///home/a.mp4\nfile: .mp4 | video/mp4";
+    const problem: Problem = { code: "AUDIO_DECODE_REJECTED", severity: "fatal", detail };
+
+    const report = formatProblemReport(problem, [], env);
+
+    for (const secret of ["/Users", "someone", "C:\\", "blob:", "file://", "/home"]) {
+      expect(report).not.toContain(secret);
+    }
+    expect(report).toContain("video/mp4");
+    expect(report).toContain("browser: Mozilla/5.0");
+  });
+});

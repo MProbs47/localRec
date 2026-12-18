@@ -2,9 +2,10 @@
 
 import { buildStamp } from "./build";
 import type { JournalEntry } from "./journal";
+import { withoutPaths } from "./location";
 import type { Problem } from "./problem";
 
-export interface ReportEnv {
+interface ReportEnv {
   build: string;
   userAgent: string;
 }
@@ -35,7 +36,7 @@ export function formatProblemReport(
   }
 
   lines.push(`browser: ${env.userAgent}`);
-  if (problem.detail) lines.push(`detail: ${problem.detail}`);
+  if (problem.detail) lines.push(`detail: ${withoutPaths(problem.detail)}`);
 
   if (journal.length > 0) {
     lines.push("--- diagnostics journal ---");

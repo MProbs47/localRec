@@ -90,6 +90,11 @@ export function describeThrown(error: unknown): string {
   return String(error);
 }
 
+/** The collector knows the file's name, the report is pasted into a PUBLIC issue (C-3): it must not appear in the cause. */
+function withoutFileName(text: string, fileName: string | undefined): string {
+  return fileName ? text.split(fileName).join("(file)") : text;
+}
+
 /** `h:mm:ss`, as a player shows it. */
 export function formatDuration(seconds: number): string {
   const total = Math.round(seconds);
@@ -105,6 +110,8 @@ function formatBytes(size: number): string {
 export interface DiagnosticsInput {
   code: string;
   cause: unknown;
+  /** Only to strip it from `cause`; never written into the report. */
+  fileName?: string;
   /** Dot-prefixed extension, never the file name: the report is pasted into a PUBLIC issue (C-3). */
   fileExtension?: string;
   fileSize?: number;
@@ -116,7 +123,7 @@ export interface DiagnosticsInput {
   userAgent?: string;
 }
 
-/** The audio block, reused as the `AUDIO_*` appendix of `diagnostics/report.ts`. Pure. */
+/** The audio block of the report. Pure. */
 function formatAudioFacts(input: DiagnosticsInput): string[] {
   return [
     ...fileLines(input),
@@ -152,7 +159,7 @@ export function formatDiagnosticsReport(input: DiagnosticsInput): string {
   const lines: string[] = [
     "localRec audio decode report",
     `code: ${input.code}`,
-    `cause: ${describeThrown(input.cause)}`,
+    `cause: ${withoutFileName(describeThrown(input.cause), input.fileName)}`,
   ];
   lines.push(...formatAudioFacts(input));
   if (input.userAgent) lines.push(`browser: ${input.userAgent}`);
@@ -229,6 +236,7 @@ export async function collectAudioDecodeDiagnostics(
   return formatDiagnosticsReport({
     code: failure.code,
     cause: failure.cause,
+    fileName: (blob as Blob & { name?: string }).name,
     // Closed-allowlist extension only, never free text from the name (C-3).
     fileExtension: fileExtensionOf((blob as Blob & { name?: string }).name),
     fileSize: blob.size,
