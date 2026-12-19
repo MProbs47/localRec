@@ -192,7 +192,7 @@ export const en = {
   "import.fallbackNote":
     "No direct folder access in this browser — the files are offered as a download at the end.",
   "steps.locationFallback": "No folder access — kept in the browser",
-  "steps.savedFallback": "Saved in the browser — download below",
+  "steps.savedFallback": "Saved in the browser — files on the display",
   "stopped.downloadsHeading": "Download files",
   "stopped.downloadsNote":
     "This browser has no direct folder access, so nothing was written to disk automatically. The files are ready to download here:",

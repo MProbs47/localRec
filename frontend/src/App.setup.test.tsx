@@ -229,7 +229,7 @@ describe("Firefox/Safari fallback-honesty fix", () => {
     await waitFor(() =>
       expect(screen.getByRole("link", { name: "transkript.txt" })).toBeInTheDocument(),
     );
-    expect(screen.getByText("Im Browser gespeichert — Download unten")).toBeInTheDocument();
+    expect(screen.getByText("Im Browser gespeichert — Dateien im Bildschirm")).toBeInTheDocument();
   });
 });
 

@@ -198,7 +198,7 @@ export const fr: Record<StringKey, string> = {
   "import.fallbackNote":
     "Pas d'accès direct à un dossier dans ce navigateur — les fichiers seront proposés au téléchargement à la fin.",
   "steps.locationFallback": "Pas d'accès au dossier — conservé dans le navigateur",
-  "steps.savedFallback": "Enregistré dans le navigateur — téléchargement ci-dessous",
+  "steps.savedFallback": "Enregistré dans le navigateur — fichiers à l'écran",
   "stopped.downloadsHeading": "Télécharger les fichiers",
   "stopped.downloadsNote":
     "Ce navigateur n'autorise pas l'accès direct à un dossier, rien n'a donc été écrit automatiquement sur le disque. Les fichiers sont prêts au téléchargement ici :",

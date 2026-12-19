@@ -183,7 +183,7 @@ export const de: Record<StringKey, string> = {
   "import.fallbackNote":
     "Kein direkter Ordner-Zugriff in diesem Browser — die Dateien gibt es am Ende als Download.",
   "steps.locationFallback": "Kein Ordner-Zugriff — im Browser gespeichert",
-  "steps.savedFallback": "Im Browser gespeichert — Download unten",
+  "steps.savedFallback": "Im Browser gespeichert — Dateien im Bildschirm",
   "stopped.downloadsHeading": "Dateien herunterladen",
   // Longer than the three above on purpose — `StoppedScreen` shares the
   // larger `.screen` height, so there's room.

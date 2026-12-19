@@ -419,7 +419,11 @@ body {
   bottom: -26px;
   border: none;
   background: none;
-  padding: 0;
+  /* Padding plus the negative margin grows the hit area to at least 44px
+     (WCAG 2.5.8) while the text stays where it was; 15px, because the
+     smaller mobile font would fall under 44 with 14px. */
+  padding: 15px 0;
+  margin: -15px 0;
   font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 400;
@@ -502,6 +506,10 @@ body {
 
 .transcript__final {
   color: var(--screen-text);
+}
+/* The finished transcript keeps its case so it reads the same before and after speaker detection. */
+.device[data-state="stopped"] .transcript__final {
+  text-transform: none;
 }
 .transcript__row {
   white-space: pre-wrap;
@@ -1484,6 +1492,8 @@ body {
   border: var(--hairline) solid var(--screen-dim);
   border-radius: var(--radius-screen);
   padding: 5px 11px;
+  min-height: 44px;
+  min-width: 44px;
   cursor: pointer;
 }
 .annotation-count__chip--active {

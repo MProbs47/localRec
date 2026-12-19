@@ -194,7 +194,7 @@ export const it: Record<StringKey, string> = {
   "import.fallbackNote":
     "Nessun accesso diretto a una cartella in questo browser — i file sono pronti per il download alla fine.",
   "steps.locationFallback": "Nessun accesso alla cartella — salvato nel browser",
-  "steps.savedFallback": "Salvato nel browser — download qui sotto",
+  "steps.savedFallback": "Salvato nel browser — file sul display",
   "stopped.downloadsHeading": "Scarica i file",
   "stopped.downloadsNote":
     "Questo browser non consente l'accesso diretto a una cartella, quindi non è stato scritto nulla automaticamente su disco. I file sono pronti per il download qui:",
