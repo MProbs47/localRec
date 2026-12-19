@@ -158,10 +158,8 @@ function RestControls({ wiring, actions, onOpenInfo }: StageProps) {
   return (
     <>
       {confirming ? (
-        // biome-ignore lint/a11y/useSemanticElements: a fieldset would need UA-style resets; this is not a form.
-        <div
+        <fieldset
           className="panel__confirm"
-          role="group"
           onKeyDown={(e) => {
             if (e.key === "Escape") back();
           }}
@@ -179,7 +177,7 @@ function RestControls({ wiring, actions, onOpenInfo }: StageProps) {
               {t("clear.cancel")}
             </button>
           </div>
-        </div>
+        </fieldset>
       ) : (
         <button
           type="button"
