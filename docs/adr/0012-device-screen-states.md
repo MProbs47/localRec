@@ -30,8 +30,7 @@ state:
 - **Two derived predicates share the module.** `canRecord`: the control is usable while already recording
   or once a folder is chosen (folder-first rule, KTD-M6). `showsRestControls`: the footer's rest controls
   show for exactly `idle`, `ready` and `stopped`, because a download, recording, import or recovery must
-  not be interrupted by a reload. Speaker detection is not a device state, so `StageView` adds the one
-  further guard itself: no rest controls while `annotation.status` is `running` (#98).
+  not be interrupted by a reload.
 - **`DeviceScreen` dispatches directly** on `deviceState`/`mode`, which `App` owns; each screen gets only
   its own props, with no pass-through wrapper. It is deliberately NOT wrapped in `React.memo`: App's locale
   re-render invariant requires every locale switch to reach every mounted `t()` call, and a memo would
