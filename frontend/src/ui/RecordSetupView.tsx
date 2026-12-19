@@ -22,6 +22,7 @@ export function RecordSetupView({
   nextStep?: NextStepTarget | null;
 }) {
   if (!output.chosen) {
+    const cue: NextStepTarget | undefined = nextStep === "folder" ? "folder" : undefined;
     return (
       <div className="setup-view" data-status="needs-folder">
         <p className="setup-view__message">{t("setup.micFolderMessage")}</p>
@@ -30,9 +31,9 @@ export function RecordSetupView({
             type="button"
             className="setup-view__action"
             onClick={onChooseFolder}
-            data-next-step={nextStep === "folder" ? "folder" : undefined}
+            data-next-step={cue}
           >
-            {nextStep === "folder" && <NextStepNumber step="folder" />}
+            <NextStepNumber step={cue} />
             {t("setup.chooseLocation")}
           </button>
           <p className="setup-view__note">{t("setup.writeNote")}</p>

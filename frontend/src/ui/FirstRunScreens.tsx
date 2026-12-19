@@ -16,7 +16,7 @@ export function IdleScreen({
   onStartDownload: () => void;
   nextStep?: NextStepTarget | null;
 }) {
-  const cued = nextStep === "model";
+  const cue: NextStepTarget | undefined = nextStep === "model" ? "model" : undefined;
   return (
     <div className="first-run" data-status="idle">
       <p className="first-run__message">{t("firstRun.idleMessage")}</p>
@@ -24,9 +24,9 @@ export function IdleScreen({
         type="button"
         className="first-run__action"
         onClick={onStartDownload}
-        data-next-step={cued ? "model" : undefined}
+        data-next-step={cue}
       >
-        {cued && <NextStepNumber step="model" />}
+        <NextStepNumber step={cue} />
         {t("firstRun.startDownload")}
       </button>
     </div>

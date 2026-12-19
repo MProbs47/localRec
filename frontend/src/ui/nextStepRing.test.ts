@@ -1,8 +1,9 @@
 /**
  * The "next step" ring in `theme.css`: a static outline that is always there, a pulse only
  * under `prefers-reduced-motion: no-preference`, and ≥ 3:1 against both backgrounds a cued
- * control sits on (WCAG 1.4.11): the display for on-screen buttons, the housing for the
- * record button that punches through the display's edge. jsdom has no layout or cascade,
+ * control sits on (WCAG 1.4.11): the display and the housing for the record button that
+ * punches through the display's edge, and the light fill of on-screen buttons, where the
+ * ring is inset. jsdom has no layout or cascade,
  * so the stylesheet is read as text.
  */
 import { readFileSync } from "node:fs";
@@ -91,11 +92,13 @@ describe("next-step ring", () => {
     }
   });
 
-  it("contrasts at least 3:1 with the display and with the housing", () => {
+  it("contrasts at least 3:1 with the display, the housing and the on-screen button fill", () => {
     const colorVar = baseRing?.body.match(/outline:\s*\d+px solid var\((--[\w-]+)\)/)?.[1];
     expect(colorVar).toBeDefined();
     const ring = customProperty(colorVar as string);
     expect(contrast(ring, customProperty("--screen"))).toBeGreaterThanOrEqual(3);
     expect(contrast(ring, customProperty("--bg"))).toBeGreaterThanOrEqual(3);
+    // Inside the display the ring is inset and sits on the button's own fill.
+    expect(contrast(ring, customProperty("--screen-text"))).toBeGreaterThanOrEqual(3);
   });
 });

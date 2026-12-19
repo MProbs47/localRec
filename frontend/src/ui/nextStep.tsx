@@ -25,7 +25,8 @@ const STEP_NUMBER: Record<NextStepTarget, string> = {
 };
 
 /** The step number shown on the cued control; hidden from the accessible name. */
-export function NextStepNumber({ step }: { step: NextStepTarget }) {
+export function NextStepNumber({ step }: { step?: NextStepTarget | null }) {
+  if (!step) return null;
   return (
     <span className="next-step__num" aria-hidden="true">
       {STEP_NUMBER[step]}

@@ -53,6 +53,7 @@ export function ImportView({
 
   // Step 2 of 2: file picked, folder not yet; choosing it starts the import.
   if (selected && !output.chosen) {
+    const folderCue: NextStepTarget | undefined = nextStep === "folder" ? "folder" : undefined;
     return (
       <div className="import-view" data-status="needs-folder">
         {/* `import.selectedPending`, not `import.selected`: nothing is being
@@ -65,9 +66,9 @@ export function ImportView({
           type="button"
           className="import-view__action"
           onClick={onChooseFolder}
-          data-next-step={nextStep === "folder" ? "folder" : undefined}
+          data-next-step={folderCue}
         >
-          {nextStep === "folder" && <NextStepNumber step="folder" />}
+          <NextStepNumber step={folderCue} />
           {t("setup.chooseLocation")}
         </button>
       </div>
@@ -75,8 +76,9 @@ export function ImportView({
   }
 
   // By owner decision 2026-07-27 an import picks the file first and the folder second, so until
-  // a file is parked "Datei wählen" is the only way to reach the folder picker.
-  const fileCue = (nextStep === "file" || nextStep === "folder") && !picking ? nextStep : undefined;
+  // a file is parked "Datei wählen" ("choose file") is the only way to reach the folder picker.
+  const fileCue: NextStepTarget | undefined =
+    (nextStep === "file" || nextStep === "folder") && !picking ? nextStep : undefined;
   return (
     <div className="import-view" data-status={picking ? "picking" : "idle"}>
       <p className="import-view__message">{t("import.message")}</p>
@@ -90,7 +92,7 @@ export function ImportView({
         disabled={picking}
         data-next-step={fileCue}
       >
-        {fileCue && <NextStepNumber step={fileCue} />}
+        <NextStepNumber step={fileCue} />
         {t("import.pickFile")}
       </button>
       {languageControl}

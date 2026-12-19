@@ -5,7 +5,7 @@
  * nothing (parent keeps it `disabled`); `aria-*` follow `recording` alone.
  */
 import { t } from "../i18n";
-import { NextStepNumber } from "./nextStep";
+import { NextStepNumber, type NextStepTarget } from "./nextStep";
 
 export interface RecordButtonProps {
   recording: boolean;
@@ -23,18 +23,18 @@ export function RecordButton({
   onClick,
   cued = false,
 }: RecordButtonProps) {
-  const showCue = cued && !disabled;
+  const cue: NextStepTarget | undefined = cued && !disabled ? "record" : undefined;
   return (
     <button
       type="button"
       className="record-button"
       onClick={onClick}
       disabled={disabled}
-      data-next-step={showCue ? "record" : undefined}
+      data-next-step={cue}
       aria-pressed={recording}
       aria-label={recording ? t("record.stopLabel") : t("record.startLabel")}
     >
-      {showCue && <NextStepNumber step="record" />}
+      <NextStepNumber step={cue} />
       <span className="record-button__ring">
         {recording || processing ? (
           <span className="record-button__square" />

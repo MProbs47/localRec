@@ -2,6 +2,7 @@ import { t } from "../i18n";
 import type { SessionSnapshot } from "../session/sessionSnapshot";
 import type { DeviceState } from "./deviceState";
 import type { Mode } from "./ModeToggle";
+import { nextStepTarget } from "./nextStep";
 
 interface StepsProps {
   deviceState: DeviceState;
@@ -125,7 +126,7 @@ function SetupSteps({
   // Before the model load starts, show a plain "to do" list: a ✓ on "Speicherort"
   // while the model is unloaded would read as inconsistent.
   const showStatus = deviceState !== "idle";
-  const ready = deviceState === "ready";
+  const target = nextStepTarget(deviceState, mode, output);
   const folderFirst = mode === "import" || mode === "meeting";
   const transcribing = folderFirst && deviceState === "importing";
   const locationSetLabel = output.isFallback ? t("steps.locationFallback") : t("steps.locationSet");
@@ -139,12 +140,12 @@ function SetupSteps({
         num="02"
         label={showStatus && output.chosen ? locationSetLabel : locationTodoLabel}
         done={showStatus && output.chosen}
-        active={ready && !output.chosen}
+        active={target === "folder"}
       />
       <StepRow
         num="03"
         label={setupStep03Label(mode, transcribing)}
-        active={transcribing || (ready && output.chosen)}
+        active={transcribing || target === "file" || target === "record"}
       />
     </div>
   );

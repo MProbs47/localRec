@@ -5,7 +5,7 @@ import { t } from "./i18n";
 import { DeviceScreen } from "./ui/DeviceScreen";
 import { canRecord as projectCanRecord, showsRestControls } from "./ui/deviceState";
 import { ModeToggle } from "./ui/ModeToggle";
-import { nextStepTarget } from "./ui/nextStep";
+import { type NextStepTarget, nextStepTarget } from "./ui/nextStep";
 import { RecordButton } from "./ui/RecordButton";
 import { RunStatus } from "./ui/RunStatus";
 import { VuMeter } from "./ui/VuMeter";
@@ -30,9 +30,9 @@ function StageScreen({
   journal,
   importElapsedMs,
   annotationElapsedMs,
-}: StageProps) {
+  nextStep,
+}: StageProps & { nextStep: NextStepTarget | null }) {
   const { controller, problems, resolveRecovery } = wiring;
-  const nextStep = nextStepTarget(wiring.deviceState, actions.mode, wiring.session.output);
   return (
     <div className="screen__viewport">
       <RunStatus
@@ -118,7 +118,7 @@ export function StageView(props: StageProps) {
                 pattern as `.info-modal__screen`. RunStatus renders
                 alongside DeviceScreen, not instead of it, so both scroll
                 together. */}
-            <StageScreen {...props} />
+            <StageScreen {...props} nextStep={nextStep} />
           </div>
           {/* Disabled on `infoOpen`, otherwise clickable behind the info view. */}
           {/* `processing` is symbol-only. */}

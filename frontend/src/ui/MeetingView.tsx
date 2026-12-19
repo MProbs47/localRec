@@ -24,6 +24,7 @@ export function MeetingView({
   nextStep?: NextStepTarget | null;
 }) {
   if (!output.chosen) {
+    const cue: NextStepTarget | undefined = nextStep === "folder" ? "folder" : undefined;
     return (
       <div className="meeting-view" data-status="needs-folder">
         <p className="meeting-view__message">{t("meeting.needsFolderMessage")}</p>
@@ -31,9 +32,9 @@ export function MeetingView({
           type="button"
           className="meeting-view__action"
           onClick={onChooseFolder}
-          data-next-step={nextStep === "folder" ? "folder" : undefined}
+          data-next-step={cue}
         >
-          {nextStep === "folder" && <NextStepNumber step="folder" />}
+          <NextStepNumber step={cue} />
           {t("setup.chooseFolder")}
         </button>
       </div>
