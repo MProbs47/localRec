@@ -149,14 +149,20 @@ export const it: Record<StringKey, string> = {
   "stopped.speakerCountLabel": "Numero di parlanti:",
   // Kept as "Auto" — a shared root with the German original, not a forgotten translation.
   "stopped.autoChip": "Auto",
+  "stopped.saved": "✓ Fatto — salvato",
+  "stopped.savedIn": "✓ Fatto — salvato in «{folder}»",
+  "stopped.savedFallback": "✓ Fatto — scarica i file qui",
+  "stopped.nextHint":
+    "Facoltativo: rileva i parlanti (richiede qualche minuto). Oppure ● per una nuova registrazione.",
   "stopped.detectionUnavailable": "Rilevamento parlanti non possibile: {error}.",
 
-  "clear.withRefresh": "Cancella e ricarica",
+  "clear.withRefresh": "Ricominciare",
   "clear.withRefreshHint":
     "Elimina le registrazioni in cache e ricarica l’app. I file in una cartella scelta e i modelli restano.",
   "clear.withRefreshHintFallback":
     "Elimina le registrazioni in cache e il risultato conservato solo in questo browser, e ricarica l’app. I modelli restano.",
-  "clear.confirm": "Cancellare davvero?",
+  "clear.delete": "Cancella",
+  "clear.cancel": "Annulla",
 
   "vu.label": "IN",
 
@@ -194,7 +200,7 @@ export const it: Record<StringKey, string> = {
   "import.fallbackNote":
     "Nessun accesso diretto a una cartella in questo browser — i file sono pronti per il download alla fine.",
   "steps.locationFallback": "Nessun accesso alla cartella — salvato nel browser",
-  "steps.savedFallback": "Salvato nel browser — download qui sotto",
+  "steps.savedFallback": "Salvato nel browser — file sul display",
   "stopped.downloadsHeading": "Scarica i file",
   "stopped.downloadsNote":
     "Questo browser non consente l'accesso diretto a una cartella, quindi non è stato scritto nulla automaticamente su disco. I file sono pronti per il download qui:",

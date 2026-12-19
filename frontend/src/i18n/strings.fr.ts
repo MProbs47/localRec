@@ -153,14 +153,20 @@ export const fr: Record<StringKey, string> = {
   "stopped.speakerCountLabel": "Nombre de locuteurs :",
   // Kept as "Auto" — a shared root with the German original, not a forgotten translation.
   "stopped.autoChip": "Auto",
+  "stopped.saved": "✓ Terminé — sauvegardé",
+  "stopped.savedIn": "✓ Terminé — sauvegardé dans « {folder} »",
+  "stopped.savedFallback": "✓ Terminé — télécharger les fichiers ici",
+  "stopped.nextHint":
+    "Facultatif : détecter les locuteurs (quelques minutes). Ou ● pour un nouvel enregistrement.",
   "stopped.detectionUnavailable": "Détection des locuteurs impossible : {error}.",
 
-  "clear.withRefresh": "Effacer et recharger",
+  "clear.withRefresh": "Recommencer",
   "clear.withRefreshHint":
     "Supprime les enregistrements en cache et recharge l’application. Les fichiers d’un dossier choisi et les modèles restent.",
   "clear.withRefreshHintFallback":
     "Supprime les enregistrements en cache et le résultat conservé uniquement dans ce navigateur, et recharge l’application. Les modèles restent.",
-  "clear.confirm": "Vraiment effacer ?",
+  "clear.delete": "Effacer",
+  "clear.cancel": "Annuler",
 
   "vu.label": "IN",
 
@@ -198,7 +204,7 @@ export const fr: Record<StringKey, string> = {
   "import.fallbackNote":
     "Pas d'accès direct à un dossier dans ce navigateur — les fichiers seront proposés au téléchargement à la fin.",
   "steps.locationFallback": "Pas d'accès au dossier — conservé dans le navigateur",
-  "steps.savedFallback": "Enregistré dans le navigateur — téléchargement ci-dessous",
+  "steps.savedFallback": "Enregistré dans le navigateur — fichiers à l'écran",
   "stopped.downloadsHeading": "Télécharger les fichiers",
   "stopped.downloadsNote":
     "Ce navigateur n'autorise pas l'accès direct à un dossier, rien n'a donc été écrit automatiquement sur le disque. Les fichiers sont prêts au téléchargement ici :",

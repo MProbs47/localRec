@@ -1,5 +1,5 @@
 /**
- * «Löschen & neu laden»: drops the app shell and unregisters the service worker (an active one would keep
+ * «Neu beginnen» ("start over"): drops the app shell and unregisters the service worker (an active one would keep
  * answering from its in-memory precache manifest). Models and the WASM backend stay (KTD5). Every step is
  * best-effort, so this never throws.
  */

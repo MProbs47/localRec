@@ -149,14 +149,20 @@ export const es: Record<StringKey, string> = {
   "stopped.speakerCountLabel": "Número de hablantes:",
   // Kept as "Auto" — a shared root with the German original, not a forgotten translation.
   "stopped.autoChip": "Auto",
+  "stopped.saved": "✓ Listo — guardado",
+  "stopped.savedIn": "✓ Listo — guardado en «{folder}»",
+  "stopped.savedFallback": "✓ Listo — descarga los archivos aquí",
+  "stopped.nextHint":
+    "Opcional: detectar hablantes (tarda unos minutos). O ● para una nueva grabación.",
   "stopped.detectionUnavailable": "Detección de hablantes no disponible: {error}.",
 
-  "clear.withRefresh": "Borrar y recargar",
+  "clear.withRefresh": "Empezar de nuevo",
   "clear.withRefreshHint":
     "Elimina las grabaciones en caché y recarga la aplicación. Los archivos de una carpeta elegida y los modelos permanecen.",
   "clear.withRefreshHintFallback":
     "Elimina las grabaciones en caché y el resultado que solo está en este navegador, y recarga la aplicación. Los modelos permanecen.",
-  "clear.confirm": "¿Borrar de verdad?",
+  "clear.delete": "Borrar",
+  "clear.cancel": "Cancelar",
 
   "vu.label": "IN",
 
@@ -194,7 +200,7 @@ export const es: Record<StringKey, string> = {
   "import.fallbackNote":
     "Sin acceso directo a una carpeta en este navegador — los archivos quedan listos para descargar al final.",
   "steps.locationFallback": "Sin acceso a carpeta — guardado en el navegador",
-  "steps.savedFallback": "Guardado en el navegador — descarga abajo",
+  "steps.savedFallback": "Guardado en el navegador — archivos en la pantalla",
   "stopped.downloadsHeading": "Descargar archivos",
   "stopped.downloadsNote":
     "Este navegador no permite el acceso directo a una carpeta, así que no se escribió nada automáticamente en el disco. Los archivos están listos para descargar aquí:",

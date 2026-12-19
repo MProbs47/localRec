@@ -167,7 +167,8 @@ describe("finding 2: a finished recording still has a way back to a fresh storag
 
     // Otherwise the finished screen is a dead end: the red button would append into the FIRST
     // recording's `transkript.*` files.
-    fireEvent.click(screen.getByRole("button", { name: "Löschen & neu laden" }));
+    fireEvent.click(screen.getByRole("button", { name: "Neu beginnen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
     await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
   });
 });
@@ -229,7 +230,7 @@ describe("Firefox/Safari fallback-honesty fix", () => {
     await waitFor(() =>
       expect(screen.getByRole("link", { name: "transkript.txt" })).toBeInTheDocument(),
     );
-    expect(screen.getByText("Im Browser gespeichert — Download unten")).toBeInTheDocument();
+    expect(screen.getByText("Im Browser gespeichert — Dateien im Bildschirm")).toBeInTheDocument();
   });
 });
 

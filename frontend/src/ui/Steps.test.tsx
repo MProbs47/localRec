@@ -180,9 +180,9 @@ describe("Steps — stopped, step 02", () => {
     [
       "the browser fallback wins over any name",
       { ...FALLBACK, name: "x" },
-      "Im Browser gespeichert — Download unten",
+      "Im Browser gespeichert — Dateien im Bildschirm",
     ],
-    ["the fallback without a name", FALLBACK, "Im Browser gespeichert — Download unten"],
+    ["the fallback without a name", FALLBACK, "Im Browser gespeichert — Dateien im Bildschirm"],
     ["no folder and no fallback", NO_FOLDER, "Gespeichert"],
     ["a chosen but unnamed folder", { chosen: true, name: null, isFallback: false }, "Gespeichert"],
   ])("step 02 once saved: %s", (_name, output, label) => {
