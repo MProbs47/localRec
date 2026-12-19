@@ -1,2 +1,2 @@
 # Domains only this project needs, one per line. Rebuild the container after a change.
-
+storage.googleapis.com
