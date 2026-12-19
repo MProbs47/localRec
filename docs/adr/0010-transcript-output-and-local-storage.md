@@ -50,7 +50,7 @@ What the file headers of `output/transcriptStore.ts`, `storage/sessionStore.ts`,
   fetch; only a failed download propagates. A refused `put` is reported through the injected `warn` port
   (default no-op, the caller must inject one) because silent non-persistence would quietly break the
   offline guarantee. The warning codes let a port journal the code without the message, which holds the URL.
-- **Shell wipe keeps models (KTD5).** «Löschen & neu laden» drops the app shell and unregisters the service
+- **Shell wipe keeps models (KTD5).** «Neu beginnen» ("start over") drops the app shell and unregisters the service
   worker (an active worker answers from its in-memory precache manifest) but keeps the model and WASM
   caches: nothing this app has cached should be one click from a re-download.
 

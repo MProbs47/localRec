@@ -84,7 +84,7 @@ describe("App state machine (U9)", () => {
     beforeEach(stubReloadingLocation);
     afterEach(restoreLocationAndCaches);
 
-    it('"Neu beginnen" ("clear with refresh") wipes SessionStore + the OPFS fallback artifacts, then reloads the page', async () => {
+    it('"Neu beginnen" ("start over") wipes SessionStore + the OPFS fallback artifacts, then reloads the page', async () => {
       renderApp();
       await flush();
       fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));

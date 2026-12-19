@@ -112,7 +112,7 @@ describe("start over: no permanent hint", () => {
 });
 
 describe("start over: the first click asks in place", () => {
-  it("with a chosen folder: shows the folder explanation, Löschen and Abbrechen, focuses Abbrechen, deletes nothing", async () => {
+  it('with a chosen folder: shows the folder explanation, "Löschen" ("delete") and "Abbrechen" ("cancel"), focuses "Abbrechen", deletes nothing', async () => {
     await reachStopped(false);
 
     fireEvent.click(screen.getByRole("button", { name: CLEAR }));
@@ -143,31 +143,34 @@ describe("start over: the first click asks in place", () => {
 });
 
 describe("start over: the second step decides", () => {
-  it.each([false, true])("Löschen wipes and reloads (fallback: %s)", async (fallback) => {
-    await reachStopped(fallback);
+  it.each([false, true])(
+    '"Löschen" ("delete") wipes and reloads (fallback: %s)',
+    async (fallback) => {
+      await reachStopped(fallback);
 
-    fireEvent.click(screen.getByRole("button", { name: CLEAR }));
-    fireEvent.click(await waitFor(() => screen.getByRole("button", { name: DELETE })));
+      fireEvent.click(screen.getByRole("button", { name: CLEAR }));
+      fireEvent.click(await waitFor(() => screen.getByRole("button", { name: DELETE })));
 
-    await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
-    expect(latestSessionStore().deleteAllSessions).toHaveBeenCalledTimes(1);
-    expect(deleteFallbackArtifactsMock).toHaveBeenCalledTimes(1);
-  });
+      await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
+      expect(latestSessionStore().deleteAllSessions).toHaveBeenCalledTimes(1);
+      expect(deleteFallbackArtifactsMock).toHaveBeenCalledTimes(1);
+    },
+  );
 
-  it("Abbrechen restores the single button without deleting", async () => {
+  it('"Abbrechen" ("cancel") restores the single button and its focus without deleting', async () => {
     await reachStopped(false);
 
     fireEvent.click(screen.getByRole("button", { name: CLEAR }));
     fireEvent.click(await waitFor(() => screen.getByRole("button", { name: CANCEL })));
     await flush();
 
-    expect(screen.getByRole("button", { name: CLEAR })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: CLEAR })).toHaveFocus();
     expect(screen.queryByRole("button", { name: DELETE })).toBeNull();
     expect(screen.queryByText(t("clear.withRefreshHint"))).toBeNull();
     expectNothingDeleted();
   });
 
-  it("Escape restores the single button without deleting", async () => {
+  it("Escape restores the single button and its focus without deleting", async () => {
     await reachStopped(true);
 
     fireEvent.click(screen.getByRole("button", { name: CLEAR }));
@@ -175,10 +178,24 @@ describe("start over: the second step decides", () => {
     fireEvent.keyDown(cancel, { key: "Escape" });
     await flush();
 
-    expect(screen.getByRole("button", { name: CLEAR })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: CLEAR })).toHaveFocus();
     expect(screen.queryByRole("button", { name: DELETE })).toBeNull();
     expect(screen.queryByText(t("clear.withRefreshHintFallback"))).toBeNull();
     expectNothingDeleted();
+  });
+});
+
+describe("start over: the open question stays until answered", () => {
+  it('the open question takes the whole row: "So funktioniert es" ("how it works") is hidden until it is answered', async () => {
+    await reachStopped(false);
+
+    fireEvent.click(screen.getByRole("button", { name: CLEAR }));
+    await flush();
+    expect(screen.queryByRole("button", { name: INFO })).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: CANCEL }));
+    await flush();
+    expect(screen.getByRole("button", { name: INFO })).toBeInTheDocument();
   });
 
   it("leaving with the mouse does not cancel the question", async () => {
@@ -196,7 +213,7 @@ describe("start over: the second step decides", () => {
 });
 
 describe("start over: hidden while speakers are detected", () => {
-  it("renders neither Neu beginnen nor So funktioniert es while the annotation runs, and both again after it", async () => {
+  it('renders neither "Neu beginnen" ("start over") nor "So funktioniert es" ("how it works") while the annotation runs, and both again after it', async () => {
     await reachStopped(false);
     let resolveDiarization!: (result: DiarizationRunResult) => void;
     runDiarizationMock.mockImplementationOnce(
