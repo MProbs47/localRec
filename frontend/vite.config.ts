@@ -211,6 +211,31 @@ export function checkBuildOutput(files: readonly BuiltFile[]): BuildOutputReport
   return { problems, largest };
 }
 
+/** A script shipped as a `data:` URL; matches what Vite writes when it inlines a `.js` asset. */
+const INLINED_SCRIPT_PATTERN = /data:(?:text|application)\/javascript[;,]/;
+
+/**
+ * Vite inlines assets under 4 KiB as `data:` URLs. For a script that is fatal: the production CSP
+ * allows `script-src 'self' blob:`, no `data:` (ADR-0011), so an inlined AudioWorklet module fails
+ * `addModule` and no recording can start. The dev server always serves the file, so only
+ * `vite preview` and production see it. Returning `false` keeps every `.js` asset a file;
+ * `undefined` leaves all other assets to Vite's default limit.
+ */
+export function keepScriptAssetsAsFiles(filePath: string): false | undefined {
+  return /\.[cm]?js$/.test(filePath) ? false : undefined;
+}
+
+/** The backstop for `keepScriptAssetsAsFiles`: an emitted chunk must not carry a script as a `data:` URL. */
+export function checkNoInlinedScripts(chunks: readonly ScannedFile[]): string[] {
+  return chunks
+    .filter((chunk) => INLINED_SCRIPT_PATTERN.test(chunk.text))
+    .map(
+      (chunk) =>
+        `${chunk.path} carries a script as a data: URL — the production CSP blocks it ` +
+        "(script-src has no data:), so it never runs. Keep the asset a file (keepScriptAssetsAsFiles).",
+    );
+}
+
 /**
  * A string that only the reader's own code contains, used to find which emitted
  * chunk it landed in. A thrown-error message rather than an identifier:
@@ -339,6 +364,10 @@ function buildOutputGuard(outDir = "dist"): Plugin {
       problems.push(
         ...checkReaderIntegrity(resolve(outDir), resolve("node_modules", READER_PACKAGE)),
       );
+      const assetsDir = resolve(outDir, "assets");
+      if (existsSync(assetsDir)) {
+        problems.push(...checkNoInlinedScripts(collectTextFiles(assetsDir, resolve(outDir))));
+      }
 
       if (problems.length > 0) {
         throw new Error(
@@ -415,6 +444,7 @@ export default defineConfig(({ command }) => ({
   // Cloudflare Pages serves the app from the domain root (KTD12).
   base: "/",
   plugins: [react(), VitePWA(pwaOptions), buildOutputGuard()],
+  build: { assetsInlineLimit: keepScriptAssetsAsFiles },
   server: { headers: DEV_PARITY_HEADERS },
   preview: { headers: PREVIEW_HEADERS },
   define:

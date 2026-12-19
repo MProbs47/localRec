@@ -8,6 +8,7 @@ import resolveViteConfig, {
   type BuiltFile,
   CLOUDFLARE_PAGES_MAX_FILE_BYTES,
   checkBuildOutput,
+  checkNoInlinedScripts,
   computeBuildStamp,
   DEV_PARITY_HEADERS,
   PREVIEW_HEADERS,
@@ -351,5 +352,41 @@ describe("build stamp define (vite.config.ts)", () => {
     const build = resolveViteConfig({ command: "build", mode: "production" });
     expect(build.define).toHaveProperty("__LOCALREC_BUILD__");
     expect(() => JSON.parse(build.define!.__LOCALREC_BUILD__ as string)).not.toThrow();
+  });
+});
+
+// The AudioWorklet regression: below Vite's 4 KiB inline limit the worklet shipped as a
+// `data:text/javascript` URL, which the production CSP (`script-src 'self' blob:`) blocks,
+// so a recording could not start under `vite preview` or in production (ADR-0011).
+describe("script assets stay files (vite.config.ts)", () => {
+  it("never inlines a JavaScript asset such as the AudioWorklet module", () => {
+    const build = resolveViteConfig({ command: "build", mode: "production" });
+    const limit = build.build?.assetsInlineLimit;
+    expect(typeof limit).toBe("function");
+    const decide = limit as (filePath: string, content: Buffer) => boolean | undefined;
+    expect(decide("/app/src/audio/worklet-processor.js", Buffer.from("x"))).toBe(false);
+  });
+
+  it("leaves the inlining of non-script assets to Vite", () => {
+    const build = resolveViteConfig({ command: "build", mode: "production" });
+    const decide = build.build?.assetsInlineLimit as (filePath: string, content: Buffer) => unknown;
+    expect(decide("/app/src/icon.svg", Buffer.from("x"))).toBeUndefined();
+  });
+
+  it("rejects an emitted chunk that carries a script as a data URL", () => {
+    const problems = checkNoInlinedScripts([
+      {
+        path: "assets/index-abc.js",
+        text: 'addModule(new URL("data:text/javascript;base64,AAA"))',
+      },
+    ]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("assets/index-abc.js");
+  });
+
+  it("passes chunks without a script data URL", () => {
+    expect(
+      checkNoInlinedScripts([{ path: "assets/index-abc.js", text: 'new URL("/assets/w.js")' }]),
+    ).toEqual([]);
   });
 });
