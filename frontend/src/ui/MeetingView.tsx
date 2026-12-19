@@ -8,23 +8,33 @@
 
 import { t } from "../i18n";
 import type { SessionSnapshot } from "../session/sessionSnapshot";
+import { NextStepNumber, type NextStepTarget } from "./nextStep";
 
 export function MeetingView({
   output,
   onChooseFolder,
   hint,
   languageControl,
+  nextStep,
 }: {
   output: SessionSnapshot["output"];
   onChooseFolder: () => void;
   hint: string | null;
   languageControl?: React.ReactNode;
+  nextStep?: NextStepTarget | null;
 }) {
   if (!output.chosen) {
+    const cue: NextStepTarget | undefined = nextStep === "folder" ? "folder" : undefined;
     return (
       <div className="meeting-view" data-status="needs-folder">
         <p className="meeting-view__message">{t("meeting.needsFolderMessage")}</p>
-        <button type="button" className="meeting-view__action" onClick={onChooseFolder}>
+        <button
+          type="button"
+          className="meeting-view__action"
+          onClick={onChooseFolder}
+          data-next-step={cue}
+        >
+          <NextStepNumber step={cue} />
           {t("setup.chooseFolder")}
         </button>
       </div>

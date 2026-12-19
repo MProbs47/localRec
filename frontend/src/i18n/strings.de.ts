@@ -139,14 +139,20 @@ export const de: Record<StringKey, string> = {
   "stopped.correctSpeakerCount": "Anzahl Sprecher korrigieren:",
   "stopped.speakerCountLabel": "Anzahl Sprecher:",
   "stopped.autoChip": "Auto",
+  "stopped.saved": "✓ Fertig — gespeichert",
+  "stopped.savedIn": "✓ Fertig — gespeichert in «{folder}»",
+  "stopped.savedFallback": "✓ Fertig — Dateien hier herunterladen",
+  "stopped.nextHint":
+    "Optional: Sprecher erkennen (dauert ein paar Minuten). Oder ● für eine neue Aufnahme.",
   "stopped.detectionUnavailable": "Sprecher-Erkennung nicht möglich: {error}.",
 
-  "clear.withRefresh": "Löschen & neu laden",
+  "clear.withRefresh": "Neu beginnen",
   "clear.withRefreshHint":
     "Löscht die zwischengespeicherten Aufnahmen und lädt die App neu. Dateien in einem gewählten Ordner und die Modelle bleiben.",
   "clear.withRefreshHintFallback":
     "Löscht die zwischengespeicherten Aufnahmen und das Ergebnis, das nur in diesem Browser liegt, und lädt die App neu. Die Modelle bleiben.",
-  "clear.confirm": "Wirklich löschen?",
+  "clear.delete": "Löschen",
+  "clear.cancel": "Abbrechen",
 
   "vu.label": "IN",
 
@@ -183,7 +189,7 @@ export const de: Record<StringKey, string> = {
   "import.fallbackNote":
     "Kein direkter Ordner-Zugriff in diesem Browser — die Dateien gibt es am Ende als Download.",
   "steps.locationFallback": "Kein Ordner-Zugriff — im Browser gespeichert",
-  "steps.savedFallback": "Im Browser gespeichert — Download unten",
+  "steps.savedFallback": "Im Browser gespeichert — Dateien im Bildschirm",
   "stopped.downloadsHeading": "Dateien herunterladen",
   // Longer than the three above on purpose — `StoppedScreen` shares the
   // larger `.screen` height, so there's room.

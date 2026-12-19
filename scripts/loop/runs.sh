@@ -43,6 +43,15 @@ ensure_branch() {
     ! git merge-base --is-ancestor "refs/heads/${BASE_BRANCH}" "origin/${BASE_BRANCH}"; then
     fail "local ${BASE_BRANCH} has commits that are not on the remote (for example the architecture from /sandbox:plan). Push ${BASE_BRANCH} from the host first, then start again"
   fi
+  local start="origin/${BASE_BRANCH}"
+  if git rev-parse --verify --quiet "refs/remotes/origin/${BRANCH_NAME}" > /dev/null; then
+    start="origin/${BRANCH_NAME}"
+  fi
+  # `checkout -B` below resets the local branch; never let it drop local-only commits.
+  if git rev-parse --verify --quiet "refs/heads/${BRANCH_NAME}" > /dev/null &&
+    ! git merge-base --is-ancestor "refs/heads/${BRANCH_NAME}" "$start"; then
+    fail "local branch '${BRANCH_NAME}' has commits that are not on ${start}; push it or delete it, then start again"
+  fi
   if git rev-parse --verify --quiet "refs/remotes/origin/${BRANCH_NAME}" >/dev/null; then
     if git merge-base --is-ancestor "origin/${BRANCH_NAME}" "origin/${BASE_BRANCH}"; then
       fail "branch '${BRANCH_NAME}' is already merged into ${BASE_BRANCH}; start the next piece of work on a new branch"

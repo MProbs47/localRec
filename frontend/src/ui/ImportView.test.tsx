@@ -237,3 +237,45 @@ describe("ImportView", () => {
     });
   });
 });
+
+describe("ImportView", () => {
+  describe("(#99) the next-step cue never sits on the disabled file button", () => {
+    it.each([
+      ["file", true, "03"],
+      ["folder", false, "02"],
+    ] as const)(
+      'with "%s" cued (folder chosen: %s), an open picker leaves no cue and no step number, and cancelling it brings the cue back',
+      async (nextStep, chosen, number) => {
+        let resolvePick: (file: PickedAudioFile | null) => void = () => {};
+        const pickFile = vi.fn(
+          () => new Promise<PickedAudioFile | null>((resolve) => (resolvePick = resolve)),
+        );
+        const { getByRole, container } = render(
+          <ImportView
+            onFileSelected={() => {}}
+            pickFile={pickFile}
+            output={output(chosen)}
+            onChooseFolder={() => {}}
+            nextStep={nextStep}
+          />,
+        );
+        const button = getByRole("button", { name: "Datei wählen" }) as HTMLButtonElement;
+        expect(button.getAttribute("data-next-step")).toBe(nextStep);
+        expect(button.textContent).toContain(number);
+
+        fireEvent.click(button);
+        await waitFor(() => expect(button.disabled).toBe(true));
+
+        expect(container.querySelector("[data-next-step]")).toBeNull();
+        expect(container.textContent).not.toContain(number);
+
+        await act(async () => {
+          resolvePick(null);
+        });
+        const after = getByRole("button", { name: "Datei wählen" });
+        expect(after.getAttribute("data-next-step")).toBe(nextStep);
+        expect(after.textContent).toContain(number);
+      },
+    );
+  });
+});

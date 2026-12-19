@@ -419,7 +419,12 @@ body {
   bottom: -26px;
   border: none;
   background: none;
-  padding: 0;
+  /* Padding plus the negative margin grows the hit area to the 44px target
+     (WCAG 2.5.5; 2.5.8's minimum is 24px) while the text stays where it
+     was; 15px, because the smaller mobile font would fall under 44 with
+     14px. */
+  padding: 15px 0;
+  margin: -15px 0;
   font-family: inherit;
   font-size: 0.8125rem;
   font-weight: 400;
@@ -444,11 +449,31 @@ body {
 .panel__mod {
   right: 6px;
 }
-.panel__hint {
-  margin: 72px 6px 0;
+.panel__confirm {
+  position: absolute;
+  left: 6px;
+  top: 100%;
+  z-index: 2;
+  max-width: calc(100% - 12px);
+  /* A fieldset (keyboard-handling group): drop its UA border and margin. */
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 8px 10px;
+  background: var(--bg);
+}
+.panel__confirm p {
+  margin: 0;
   font-size: 0.75rem;
-  text-align: center;
   color: var(--ink);
+}
+.panel__confirm-actions {
+  display: flex;
+  gap: 24px;
+  margin-top: 4px;
+}
+.panel__confirm .panel__engraving {
+  position: static;
 }
 
 /* Stopped: display grows to 88% and the footer moves under it, so the
@@ -457,6 +482,10 @@ body {
 .device[data-state="stopped"] .panel__engraving {
   bottom: auto;
   top: -26px;
+}
+.device[data-state="stopped"] .panel__confirm {
+  top: auto;
+  bottom: 100%;
 }
 
 /* ── Display content: demo loop (ready) / live transcript (recording) ────── */
@@ -502,6 +531,10 @@ body {
 
 .transcript__final {
   color: var(--screen-text);
+}
+/* The finished transcript keeps its case so it reads the same before and after speaker detection. */
+.device[data-state="stopped"] .transcript__final {
+  text-transform: none;
 }
 .transcript__row {
   white-space: pre-wrap;
@@ -1403,6 +1436,19 @@ body {
   letter-spacing: 0;
   line-height: 1.5;
 }
+/* Save outcome at the top of the stopped screen; the hint below it is quieter. */
+.stopped-status {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  color: var(--screen-text);
+  font-size: clamp(0.85rem, 1.5vw, 1.1rem);
+  line-height: 1.5;
+}
+.stopped-status__hint {
+  display: block;
+  color: var(--screen-dim);
+  font-size: 0.85em;
+}
 /* The raw `DIARIZATION_SKIPPED` code next to the localized line above (plan
    009b, C-1: every error carries its code) — same quiet treatment as
    `.run-status__code`. */
@@ -1484,6 +1530,9 @@ body {
   border: var(--hairline) solid var(--screen-dim);
   border-radius: var(--radius-screen);
   padding: 5px 11px;
+  /* 44px target (WCAG 2.5.5), as for the engravings. */
+  min-height: 44px;
+  min-width: 44px;
   cursor: pointer;
 }
 .annotation-count__chip--active {
@@ -1561,6 +1610,57 @@ body {
   margin-right: 8px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
+}
+
+/* ── Next-step cue: static signal ring, two pulses for motion-ok users ─────── */
+/* The ring (--signal is >= 3:1 on black and on the housing) is always there. */
+[data-next-step] {
+  outline: 2px solid var(--signal);
+  outline-offset: 4px;
+}
+
+/* The display's scrolling viewport clips anything outside the button; the inset ring sits on the light fill (still >= 3:1). */
+.screen__viewport [data-next-step] {
+  outline-offset: -6px;
+}
+
+/* Beats the zero-specificity global focus rule, so focus still shows. */
+[data-next-step]:focus-visible {
+  outline-width: 4px;
+}
+
+@keyframes next-step-pulse {
+  from {
+    box-shadow: 0 0 0 0 var(--signal);
+  }
+  to {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-next-step] {
+    animation: next-step-pulse 1s ease-out 2;
+  }
+}
+
+.next-step__num {
+  font-family: var(--font-mono);
+  font-feature-settings: "zero" 1;
+  margin-right: 0.75em;
+  opacity: 0.7;
+}
+
+/* The record button is a grid circle: keep the number out of the grid flow. */
+.record-button .next-step__num {
+  position: absolute;
+  left: 100%;
+  bottom: 8%;
+  margin-left: 8px;
+  margin-right: 0;
+  opacity: 1;
+  color: var(--ink);
+  font-size: 0.75rem;
 }
 
 /* ── Reduced motion (§9): no blinking, no transitions ─────────────────────── */

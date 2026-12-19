@@ -9,6 +9,9 @@ dist-ssr/
 # Vite / PWA
 dev-dist/
 
+# Python bytecode (the loop's scripts import each other)
+__pycache__/
+
 # Editor / OS
 .vscode/*
 !.vscode/extensions.json

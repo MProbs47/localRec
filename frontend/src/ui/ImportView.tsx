@@ -12,6 +12,7 @@ import {
   pickAudioFile,
 } from "../input/audioFileSource";
 import type { SessionSnapshot } from "../session/sessionSnapshot";
+import { NextStepNumber, type NextStepTarget } from "./nextStep";
 
 export interface ImportViewProps {
   onFileSelected: (file: PickedAudioFile) => void;
@@ -20,6 +21,7 @@ export interface ImportViewProps {
   output: SessionSnapshot["output"];
   onChooseFolder: () => void;
   languageControl?: React.ReactNode;
+  nextStep?: NextStepTarget | null;
 }
 
 export function ImportView({
@@ -28,6 +30,7 @@ export function ImportView({
   output,
   onChooseFolder,
   languageControl,
+  nextStep,
 }: ImportViewProps) {
   const [picking, setPicking] = useState(false);
   const [selected, setSelected] = useState<PickedAudioFile | null>(null);
@@ -50,6 +53,7 @@ export function ImportView({
 
   // Step 2 of 2: file picked, folder not yet; choosing it starts the import.
   if (selected && !output.chosen) {
+    const folderCue: NextStepTarget | undefined = nextStep === "folder" ? "folder" : undefined;
     return (
       <div className="import-view" data-status="needs-folder">
         {/* `import.selectedPending`, not `import.selected`: nothing is being
@@ -58,13 +62,23 @@ export function ImportView({
           {t("import.selectedPending", { name: selected.name })}
         </p>
         <p className="import-view__selected">{t("import.needsFolderMessage")}</p>
-        <button type="button" className="import-view__action" onClick={onChooseFolder}>
+        <button
+          type="button"
+          className="import-view__action"
+          onClick={onChooseFolder}
+          data-next-step={folderCue}
+        >
+          <NextStepNumber step={folderCue} />
           {t("setup.chooseLocation")}
         </button>
       </div>
     );
   }
 
+  // By owner decision 2026-07-27 an import picks the file first and the folder second, so until
+  // a file is parked "Datei wählen" ("choose file") is the only way to reach the folder picker.
+  const fileCue: NextStepTarget | undefined =
+    (nextStep === "file" || nextStep === "folder") && !picking ? nextStep : undefined;
   return (
     <div className="import-view" data-status={picking ? "picking" : "idle"}>
       <p className="import-view__message">{t("import.message")}</p>
@@ -76,7 +90,9 @@ export function ImportView({
         className="import-view__action"
         onClick={() => void handlePick()}
         disabled={picking}
+        data-next-step={fileCue}
       >
+        <NextStepNumber step={fileCue} />
         {t("import.pickFile")}
       </button>
       {languageControl}

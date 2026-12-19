@@ -9,5 +9,6 @@
   },
   "mutate": ["src/**/*.ts", "src/**/*.tsx", "!src/**/*.test.*"],
   "tempDirName": ".stryker-tmp",
+  "tsconfigFile": ".stryker-skip-tsconfig-rewrite.json",
   "cleanTempDir": "always"
 }

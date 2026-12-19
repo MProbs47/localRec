@@ -148,15 +148,21 @@ export const en = {
   "stopped.correctSpeakerCount": "Correct number of speakers:",
   "stopped.speakerCountLabel": "Number of speakers:",
   "stopped.autoChip": "Auto",
+  "stopped.saved": "✓ Done — saved",
+  "stopped.savedIn": "✓ Done — saved in «{folder}»",
+  "stopped.savedFallback": "✓ Done — download the files here",
+  "stopped.nextHint":
+    "Optional: identify speakers (takes a few minutes). Or ● for a new recording.",
   "stopped.detectionUnavailable": "Speaker detection not possible: {error}.",
 
-  "clear.withRefresh": "Clear with refresh",
+  "clear.withRefresh": "Start over",
   // Must spell out what survives: exported files and downloaded models.
   "clear.withRefreshHint":
     "Deletes the cached recordings and reloads the app. Files in a chosen folder and the models stay.",
   "clear.withRefreshHintFallback":
     "Deletes the cached recordings and the result that is kept only in this browser, and reloads the app. The models stay.",
-  "clear.confirm": "Really clear?",
+  "clear.delete": "Delete",
+  "clear.cancel": "Cancel",
 
   "vu.label": "IN",
 
@@ -192,7 +198,7 @@ export const en = {
   "import.fallbackNote":
     "No direct folder access in this browser — the files are offered as a download at the end.",
   "steps.locationFallback": "No folder access — kept in the browser",
-  "steps.savedFallback": "Saved in the browser — download below",
+  "steps.savedFallback": "Saved in the browser — files on the display",
   "stopped.downloadsHeading": "Download files",
   "stopped.downloadsNote":
     "This browser has no direct folder access, so nothing was written to disk automatically. The files are ready to download here:",
