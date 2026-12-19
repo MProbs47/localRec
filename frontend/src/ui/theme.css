@@ -419,9 +419,10 @@ body {
   bottom: -26px;
   border: none;
   background: none;
-  /* Padding plus the negative margin grows the hit area to at least 44px
-     (WCAG 2.5.8) while the text stays where it was; 15px, because the
-     smaller mobile font would fall under 44 with 14px. */
+  /* Padding plus the negative margin grows the hit area to the 44px target
+     (WCAG 2.5.5; 2.5.8's minimum is 24px) while the text stays where it
+     was; 15px, because the smaller mobile font would fall under 44 with
+     14px. */
   padding: 15px 0;
   margin: -15px 0;
   font-family: inherit;
@@ -1492,6 +1493,7 @@ body {
   border: var(--hairline) solid var(--screen-dim);
   border-radius: var(--radius-screen);
   padding: 5px 11px;
+  /* 44px target (WCAG 2.5.5), as for the engravings. */
   min-height: 44px;
   min-width: 44px;
   cursor: pointer;

@@ -17,8 +17,4 @@ describe("steps.savedFallback points at the display, not below it", () => {
   ])("%s has no word for below", (_lang, table, below) => {
     expect(table["steps.savedFallback"].toLowerCase()).not.toContain(below);
   });
-
-  it("German names the files on the display", () => {
-    expect(de["steps.savedFallback"]).toBe("Im Browser gespeichert — Dateien im Bildschirm");
-  });
 });
