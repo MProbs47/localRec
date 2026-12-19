@@ -139,6 +139,11 @@ export const de: Record<StringKey, string> = {
   "stopped.correctSpeakerCount": "Anzahl Sprecher korrigieren:",
   "stopped.speakerCountLabel": "Anzahl Sprecher:",
   "stopped.autoChip": "Auto",
+  "stopped.saved": "✓ Fertig — gespeichert",
+  "stopped.savedIn": "✓ Fertig — gespeichert in «{folder}»",
+  "stopped.savedFallback": "✓ Fertig — Dateien hier herunterladen",
+  "stopped.nextHint":
+    "Optional: Sprecher erkennen (dauert ein paar Minuten). Oder ● für eine neue Aufnahme.",
   "stopped.detectionUnavailable": "Sprecher-Erkennung nicht möglich: {error}.",
 
   "clear.withRefresh": "Löschen & neu laden",

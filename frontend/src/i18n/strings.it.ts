@@ -149,6 +149,11 @@ export const it: Record<StringKey, string> = {
   "stopped.speakerCountLabel": "Numero di parlanti:",
   // Kept as "Auto" — a shared root with the German original, not a forgotten translation.
   "stopped.autoChip": "Auto",
+  "stopped.saved": "✓ Fatto — salvato",
+  "stopped.savedIn": "✓ Fatto — salvato in «{folder}»",
+  "stopped.savedFallback": "✓ Fatto — scarica i file qui",
+  "stopped.nextHint":
+    "Facoltativo: rileva i parlanti (richiede qualche minuto). Oppure ● per una nuova registrazione.",
   "stopped.detectionUnavailable": "Rilevamento parlanti non possibile: {error}.",
 
   "clear.withRefresh": "Cancella e ricarica",

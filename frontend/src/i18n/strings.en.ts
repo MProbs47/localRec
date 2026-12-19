@@ -148,6 +148,11 @@ export const en = {
   "stopped.correctSpeakerCount": "Correct number of speakers:",
   "stopped.speakerCountLabel": "Number of speakers:",
   "stopped.autoChip": "Auto",
+  "stopped.saved": "✓ Done — saved",
+  "stopped.savedIn": "✓ Done — saved in «{folder}»",
+  "stopped.savedFallback": "✓ Done — download the files here",
+  "stopped.nextHint":
+    "Optional: identify speakers (takes a few minutes). Or ● for a new recording.",
   "stopped.detectionUnavailable": "Speaker detection not possible: {error}.",
 
   "clear.withRefresh": "Clear with refresh",

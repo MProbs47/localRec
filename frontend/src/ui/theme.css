@@ -1412,6 +1412,19 @@ body {
   letter-spacing: 0;
   line-height: 1.5;
 }
+/* Save outcome at the top of the stopped screen; the hint below it is quieter. */
+.stopped-status {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  color: var(--screen-text);
+  font-size: clamp(0.85rem, 1.5vw, 1.1rem);
+  line-height: 1.5;
+}
+.stopped-status__hint {
+  display: block;
+  color: var(--screen-dim);
+  font-size: 0.85em;
+}
 /* The raw `DIARIZATION_SKIPPED` code next to the localized line above (plan
    009b, C-1: every error carries its code) — same quiet treatment as
    `.run-status__code`. */
