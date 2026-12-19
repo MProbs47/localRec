@@ -212,6 +212,29 @@ describe("start over: the open question stays until answered", () => {
   });
 });
 
+describe("start over: only Escape answers from the keyboard", () => {
+  it.each([
+    ["Shift+Tab", { key: "Tab", shiftKey: true }],
+    ["Tab", { key: "Tab" }],
+    ["Enter", { key: "Enter" }],
+    ["a letter", { key: "a" }],
+  ])("%s inside the open question leaves it open and deletes nothing", async (_name, init) => {
+    await reachStopped(false);
+
+    fireEvent.click(screen.getByRole("button", { name: CLEAR }));
+    const cancel = await waitFor(() => screen.getByRole("button", { name: CANCEL }));
+    expect(cancel).toHaveFocus();
+    fireEvent.keyDown(cancel, init);
+    await flush();
+
+    expect(screen.getByText(t("clear.withRefreshHint"))).toBeVisible();
+    expect(screen.getByRole("button", { name: DELETE })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: CANCEL })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: CLEAR })).toBeNull();
+    expectNothingDeleted();
+  });
+});
+
 describe("start over: hidden while speakers are detected", () => {
   it('renders neither "Neu beginnen" ("start over") nor "So funktioniert es" ("how it works") while the annotation runs, and both again after it', async () => {
     await reachStopped(false);
