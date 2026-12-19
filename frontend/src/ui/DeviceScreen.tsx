@@ -19,6 +19,7 @@ import { MeetingRecordingView } from "./MeetingRecordingView";
 import { MeetingView } from "./MeetingView";
 import { MicDeniedScreen } from "./MicDeniedScreen";
 import type { Mode } from "./ModeToggle";
+import type { NextStepTarget } from "./nextStep";
 import { RecordSetupView } from "./RecordSetupView";
 import { RecoveryScreen } from "./RecoveryScreen";
 import { StoppedScreen } from "./StoppedScreen";
@@ -30,6 +31,8 @@ export interface DeviceScreenProps {
   fatalProblem: Problem | null;
   recoveryCandidate: SessionRecord | null;
   mode: Mode;
+  /** Which control carries the "next step" cue. */
+  nextStep?: NextStepTarget | null;
   store: TranscriptStore;
   /** Forwarded whole; the router itself reads only `output.chosen`. */
   session: SessionSnapshot;
@@ -68,7 +71,8 @@ export interface DeviceScreenProps {
  */
 export function DeviceScreen(props: DeviceScreenProps) {
   const { deviceState } = props;
-  if (deviceState === "idle") return <IdleScreen onStartDownload={props.onStartDownload} />;
+  if (deviceState === "idle")
+    return <IdleScreen onStartDownload={props.onStartDownload} nextStep={props.nextStep} />;
 
   if (deviceState === "downloading")
     return <DownloadingScreen loadProgress={props.engineSnapshot.progress} />;
@@ -124,6 +128,7 @@ function renderReadyLanding(props: DeviceScreenProps) {
     session,
     onChooseFolder,
     meetingHint,
+    nextStep,
   } = props;
   const languageControl = <LanguageSelect value={language} onChange={onLanguageChange} />;
   // A denied mic gets the same screen in every mode that acquires one; import needs none.
@@ -135,6 +140,7 @@ function renderReadyLanding(props: DeviceScreenProps) {
         output={session.output}
         onChooseFolder={onChooseFolder}
         languageControl={languageControl}
+        nextStep={nextStep}
       />
     );
   }
@@ -144,6 +150,7 @@ function renderReadyLanding(props: DeviceScreenProps) {
         output={session.output}
         onChooseFolder={onChooseFolder}
         hint={meetingHint}
+        nextStep={nextStep}
         languageControl={languageControl}
       />
     );
@@ -185,12 +192,13 @@ function renderStopped(props: DeviceScreenProps) {
 }
 
 function renderRecordLanding(props: DeviceScreenProps, languageControl: ReactNode) {
-  const { session, setupHint, onPrepareRecording } = props;
+  const { session, setupHint, onPrepareRecording, nextStep } = props;
   if (!session.output.chosen || setupHint) {
     return (
       <RecordSetupView
         output={session.output}
         onChooseFolder={onPrepareRecording}
+        nextStep={nextStep}
         languageControl={languageControl}
       />
     );

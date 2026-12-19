@@ -5,6 +5,7 @@ import { t } from "./i18n";
 import { DeviceScreen } from "./ui/DeviceScreen";
 import { canRecord as projectCanRecord, showsRestControls } from "./ui/deviceState";
 import { ModeToggle } from "./ui/ModeToggle";
+import { nextStepTarget } from "./ui/nextStep";
 import { RecordButton } from "./ui/RecordButton";
 import { RunStatus } from "./ui/RunStatus";
 import { VuMeter } from "./ui/VuMeter";
@@ -31,6 +32,7 @@ function StageScreen({
   annotationElapsedMs,
 }: StageProps) {
   const { controller, problems, resolveRecovery } = wiring;
+  const nextStep = nextStepTarget(wiring.deviceState, actions.mode, wiring.session.output);
   return (
     <div className="screen__viewport">
       <RunStatus
@@ -45,6 +47,7 @@ function StageScreen({
         fatalProblem={fatalProblemOf(problems)}
         recoveryCandidate={wiring.recoveryCandidate}
         mode={actions.mode}
+        nextStep={nextStep}
         store={wiring.transcriptStore}
         session={wiring.session}
         annotationProblem={diarizationProblemOf(problems)}
@@ -79,6 +82,7 @@ function StageScreen({
 export function StageView(props: StageProps) {
   const { wiring, actions, infoOpen, meetingAvailable } = props;
   const { controller, deviceState, recording, session } = wiring;
+  const nextStep = nextStepTarget(deviceState, actions.mode, session.output);
   const canRecord = projectCanRecord({
     deviceState,
     recording,
@@ -123,6 +127,7 @@ export function StageView(props: StageProps) {
             processing={deviceState === "importing"}
             disabled={!canRecord || session.busy || infoOpen}
             onClick={actions.toggleRecording}
+            cued={nextStep === "record"}
           />
         </div>
 

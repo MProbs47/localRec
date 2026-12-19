@@ -1612,6 +1612,57 @@ body {
   letter-spacing: 0.04em;
 }
 
+/* ── Next-step cue: static signal ring, two pulses for motion-ok users ─────── */
+/* The ring (--signal is >= 3:1 on black and on the housing) is always there. */
+[data-next-step] {
+  outline: 2px solid var(--signal);
+  outline-offset: 4px;
+}
+
+/* The display's scrolling viewport clips anything outside the button; the inset ring sits on the light fill (still >= 3:1). */
+.screen__viewport [data-next-step] {
+  outline-offset: -6px;
+}
+
+/* Beats the zero-specificity global focus rule, so focus still shows. */
+[data-next-step]:focus-visible {
+  outline-width: 4px;
+}
+
+@keyframes next-step-pulse {
+  from {
+    box-shadow: 0 0 0 0 var(--signal);
+  }
+  to {
+    box-shadow: 0 0 0 14px transparent;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-next-step] {
+    animation: next-step-pulse 1s ease-out 2;
+  }
+}
+
+.next-step__num {
+  font-family: var(--font-mono);
+  font-feature-settings: "zero" 1;
+  margin-right: 0.75em;
+  opacity: 0.7;
+}
+
+/* The record button is a grid circle: keep the number out of the grid flow. */
+.record-button .next-step__num {
+  position: absolute;
+  left: 100%;
+  bottom: 8%;
+  margin-left: 8px;
+  margin-right: 0;
+  opacity: 1;
+  color: var(--ink);
+  font-size: 0.75rem;
+}
+
 /* ── Reduced motion (§9): no blinking, no transitions ─────────────────────── */
 @media (prefers-reduced-motion: reduce) {
   .screen__cursor {

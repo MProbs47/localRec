@@ -7,23 +7,32 @@
 
 import { t } from "../i18n";
 import type { SessionSnapshot } from "../session/sessionSnapshot";
+import { NextStepNumber, type NextStepTarget } from "./nextStep";
 
 export function RecordSetupView({
   output,
   onChooseFolder,
   languageControl,
+  nextStep,
 }: {
   /** `isFallback`: the OPFS `FallbackSink` resolved and no picker was shown, so the "ready" note must NOT read like a folder was chosen. */
   output: SessionSnapshot["output"];
   onChooseFolder: () => void;
   languageControl?: React.ReactNode;
+  nextStep?: NextStepTarget | null;
 }) {
   if (!output.chosen) {
     return (
       <div className="setup-view" data-status="needs-folder">
         <p className="setup-view__message">{t("setup.micFolderMessage")}</p>
         <div className="setup-view__row">
-          <button type="button" className="setup-view__action" onClick={onChooseFolder}>
+          <button
+            type="button"
+            className="setup-view__action"
+            onClick={onChooseFolder}
+            data-next-step={nextStep === "folder" ? "folder" : undefined}
+          >
+            {nextStep === "folder" && <NextStepNumber step="folder" />}
             {t("setup.chooseLocation")}
           </button>
           <p className="setup-view__note">{t("setup.writeNote")}</p>

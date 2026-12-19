@@ -5,14 +5,28 @@ import { t } from "../i18n";
 import type { ImportPhase } from "../session/importPipeline";
 import { CopyReportButton } from "./CopyReportButton";
 import { formatElapsedShort } from "./format";
+import { NextStepNumber, type NextStepTarget } from "./nextStep";
 import { RecordingDots } from "./RecordingDots";
 
 /** The model load is user-initiated — nothing is fetched until this. */
-export function IdleScreen({ onStartDownload }: { onStartDownload: () => void }) {
+export function IdleScreen({
+  onStartDownload,
+  nextStep,
+}: {
+  onStartDownload: () => void;
+  nextStep?: NextStepTarget | null;
+}) {
+  const cued = nextStep === "model";
   return (
     <div className="first-run" data-status="idle">
       <p className="first-run__message">{t("firstRun.idleMessage")}</p>
-      <button type="button" className="first-run__action" onClick={onStartDownload}>
+      <button
+        type="button"
+        className="first-run__action"
+        onClick={onStartDownload}
+        data-next-step={cued ? "model" : undefined}
+      >
+        {cued && <NextStepNumber step="model" />}
         {t("firstRun.startDownload")}
       </button>
     </div>
