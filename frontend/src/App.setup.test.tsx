@@ -167,7 +167,8 @@ describe("finding 2: a finished recording still has a way back to a fresh storag
 
     // Otherwise the finished screen is a dead end: the red button would append into the FIRST
     // recording's `transkript.*` files.
-    fireEvent.click(screen.getByRole("button", { name: "Löschen & neu laden" }));
+    fireEvent.click(screen.getByRole("button", { name: "Neu beginnen" }));
+    fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
     await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
   });
 });

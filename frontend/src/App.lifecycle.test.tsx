@@ -84,7 +84,7 @@ describe("App state machine (U9)", () => {
     beforeEach(stubReloadingLocation);
     afterEach(restoreLocationAndCaches);
 
-    it('"Löschen & neu laden" ("clear with refresh") wipes SessionStore + the OPFS fallback artifacts, then reloads the page', async () => {
+    it('"Neu beginnen" ("clear with refresh") wipes SessionStore + the OPFS fallback artifacts, then reloads the page', async () => {
       renderApp();
       await flush();
       fireEvent.click(screen.getByRole("button", { name: "Modell laden" }));
@@ -93,7 +93,8 @@ describe("App state machine (U9)", () => {
         expect(screen.getByRole("button", { name: "Speicherort wählen" })).toBeInTheDocument(),
       );
 
-      fireEvent.click(screen.getByRole("button", { name: "Löschen & neu laden" }));
+      fireEvent.click(screen.getByRole("button", { name: "Neu beginnen" }));
+      fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
 
       await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
       expect(latestSessionStore().deleteAllSessions).toHaveBeenCalledTimes(1);
@@ -133,7 +134,8 @@ describe("App state machine (U9)", () => {
         expect(screen.getByRole("button", { name: "Speicherort wählen" })).toBeInTheDocument(),
       );
 
-      fireEvent.click(screen.getByRole("button", { name: "Löschen & neu laden" }));
+      fireEvent.click(screen.getByRole("button", { name: "Neu beginnen" }));
+      fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
 
       await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
       expect(deleted).toEqual(["workbox-precache-v2-https://localrec.pages.dev/"]);
@@ -157,18 +159,19 @@ describe("App state machine (U9)", () => {
 
       latestSessionStore().deleteAllSessions.mockRejectedValueOnce(new Error("IndexedDB blocked"));
 
-      fireEvent.click(screen.getByRole("button", { name: "Löschen & neu laden" }));
+      fireEvent.click(screen.getByRole("button", { name: "Neu beginnen" }));
+      fireEvent.click(screen.getByRole("button", { name: "Löschen" }));
 
       await waitFor(() => expect(reloadMock).toHaveBeenCalledTimes(1));
     });
 
     it("is not offered mid-recording — a reload there would drop the running session", async () => {
       await reachReady();
-      expect(screen.getByRole("button", { name: "Löschen & neu laden" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Neu beginnen" })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "Aufnahme starten" }));
       await waitFor(() => expect(deviceState()).toBe("recording"));
-      expect(screen.queryByRole("button", { name: "Löschen & neu laden" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "Neu beginnen" })).toBeNull();
     });
   });
 });

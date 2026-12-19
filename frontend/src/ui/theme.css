@@ -449,11 +449,27 @@ body {
 .panel__mod {
   right: 6px;
 }
-.panel__hint {
-  margin: 72px 6px 0;
+.panel__confirm {
+  position: absolute;
+  left: 6px;
+  top: 100%;
+  z-index: 2;
+  max-width: calc(100% - 12px);
+  padding: 8px 10px;
+  background: var(--bg);
+}
+.panel__confirm p {
+  margin: 0;
   font-size: 0.75rem;
-  text-align: center;
   color: var(--ink);
+}
+.panel__confirm-actions {
+  display: flex;
+  gap: 24px;
+  margin-top: 4px;
+}
+.panel__confirm .panel__engraving {
+  position: static;
 }
 
 /* Stopped: display grows to 88% and the footer moves under it, so the
@@ -462,6 +478,10 @@ body {
 .device[data-state="stopped"] .panel__engraving {
   bottom: auto;
   top: -26px;
+}
+.device[data-state="stopped"] .panel__confirm {
+  top: auto;
+  bottom: 100%;
 }
 
 /* ── Display content: demo loop (ready) / live transcript (recording) ────── */

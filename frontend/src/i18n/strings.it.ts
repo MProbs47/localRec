@@ -156,12 +156,13 @@ export const it: Record<StringKey, string> = {
     "Facoltativo: rileva i parlanti (richiede qualche minuto). Oppure ● per una nuova registrazione.",
   "stopped.detectionUnavailable": "Rilevamento parlanti non possibile: {error}.",
 
-  "clear.withRefresh": "Cancella e ricarica",
+  "clear.withRefresh": "Ricominciare",
   "clear.withRefreshHint":
     "Elimina le registrazioni in cache e ricarica l’app. I file in una cartella scelta e i modelli restano.",
   "clear.withRefreshHintFallback":
     "Elimina le registrazioni in cache e il risultato conservato solo in questo browser, e ricarica l’app. I modelli restano.",
-  "clear.confirm": "Cancellare davvero?",
+  "clear.delete": "Cancella",
+  "clear.cancel": "Annulla",
 
   "vu.label": "IN",
 

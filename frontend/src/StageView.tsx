@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { DiagnosticsJournal } from "./diagnostics/journal";
 import { diarizationProblemOf, fatalProblemOf, lineProblemOf } from "./diagnostics/problem";
 import { t } from "./i18n";
@@ -126,36 +126,76 @@ export function StageView(props: StageProps) {
           />
         </div>
 
-        {/* `stopped` is included: clear-with-refresh is the only way back
-            from a finished recording to the start screen. */}
-        {showsRestControls(deviceState) && <RestControls {...props} />}
+        {/* `stopped` is included: start-over is the only way back from a finished
+            recording to the start screen. Hidden while speakers are detected: a
+            reload would kill the running detection. */}
+        {showsRestControls(deviceState) && session.annotation.status !== "running" && (
+          <RestControls {...props} />
+        )}
       </div>
     </section>
   );
 }
 
 function RestControls({ wiring, actions, onOpenInfo }: StageProps) {
-  // Browser storage holds the only copy of the result: the first click asks, the second deletes.
+  // Browser storage may hold the only copy of the result: the first click asks, the second deletes.
   const fallback = wiring.session.output.isFallback;
   const [confirming, setConfirming] = useState(false);
+  const startOverRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const returnFocus = useRef(false);
+  useEffect(() => {
+    if (confirming) cancelRef.current?.focus();
+    else if (returnFocus.current) {
+      returnFocus.current = false;
+      startOverRef.current?.focus();
+    }
+  }, [confirming]);
+  const back = () => {
+    returnFocus.current = true;
+    setConfirming(false);
+  };
   return (
     <>
-      <button
-        type="button"
-        className="panel__engraving panel__clear"
-        onMouseLeave={() => setConfirming(false)}
-        onClick={
-          fallback && !confirming ? () => setConfirming(true) : actions.handleClearAndRefresh
-        }
-      >
-        {confirming ? t("clear.confirm") : t("clear.withRefresh")}
-      </button>
-      <p className="panel__hint">
-        {t(fallback ? "clear.withRefreshHintFallback" : "clear.withRefreshHint")}
-      </p>
-      <button type="button" className="panel__engraving panel__mod" onClick={onOpenInfo}>
-        {t("info.buttonLabel")}
-      </button>
+      {confirming ? (
+        // biome-ignore lint/a11y/useSemanticElements: a fieldset would need UA-style resets; this is not a form.
+        <div
+          className="panel__confirm"
+          role="group"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") back();
+          }}
+        >
+          <p>{t(fallback ? "clear.withRefreshHintFallback" : "clear.withRefreshHint")}</p>
+          <div className="panel__confirm-actions">
+            <button
+              type="button"
+              className="panel__engraving"
+              onClick={actions.handleClearAndRefresh}
+            >
+              {t("clear.delete")}
+            </button>
+            <button type="button" className="panel__engraving" ref={cancelRef} onClick={back}>
+              {t("clear.cancel")}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className="panel__engraving panel__clear"
+          ref={startOverRef}
+          onClick={() => setConfirming(true)}
+        >
+          {t("clear.withRefresh")}
+        </button>
+      )}
+      {/* The confirm explanation takes the whole engraving row. */}
+      {!confirming && (
+        <button type="button" className="panel__engraving panel__mod" onClick={onOpenInfo}>
+          {t("info.buttonLabel")}
+        </button>
+      )}
     </>
   );
 }

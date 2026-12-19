@@ -160,12 +160,13 @@ export const fr: Record<StringKey, string> = {
     "Facultatif : détecter les locuteurs (quelques minutes). Ou ● pour un nouvel enregistrement.",
   "stopped.detectionUnavailable": "Détection des locuteurs impossible : {error}.",
 
-  "clear.withRefresh": "Effacer et recharger",
+  "clear.withRefresh": "Recommencer",
   "clear.withRefreshHint":
     "Supprime les enregistrements en cache et recharge l’application. Les fichiers d’un dossier choisi et les modèles restent.",
   "clear.withRefreshHintFallback":
     "Supprime les enregistrements en cache et le résultat conservé uniquement dans ce navigateur, et recharge l’application. Les modèles restent.",
-  "clear.confirm": "Vraiment effacer ?",
+  "clear.delete": "Effacer",
+  "clear.cancel": "Annuler",
 
   "vu.label": "IN",
 

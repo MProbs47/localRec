@@ -156,12 +156,13 @@ export const es: Record<StringKey, string> = {
     "Opcional: detectar hablantes (tarda unos minutos). O ● para una nueva grabación.",
   "stopped.detectionUnavailable": "Detección de hablantes no disponible: {error}.",
 
-  "clear.withRefresh": "Borrar y recargar",
+  "clear.withRefresh": "Empezar de nuevo",
   "clear.withRefreshHint":
     "Elimina las grabaciones en caché y recarga la aplicación. Los archivos de una carpeta elegida y los modelos permanecen.",
   "clear.withRefreshHintFallback":
     "Elimina las grabaciones en caché y el resultado que solo está en este navegador, y recarga la aplicación. Los modelos permanecen.",
-  "clear.confirm": "¿Borrar de verdad?",
+  "clear.delete": "Borrar",
+  "clear.cancel": "Cancelar",
 
   "vu.label": "IN",
 

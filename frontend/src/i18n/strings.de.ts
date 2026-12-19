@@ -146,12 +146,13 @@ export const de: Record<StringKey, string> = {
     "Optional: Sprecher erkennen (dauert ein paar Minuten). Oder ● für eine neue Aufnahme.",
   "stopped.detectionUnavailable": "Sprecher-Erkennung nicht möglich: {error}.",
 
-  "clear.withRefresh": "Löschen & neu laden",
+  "clear.withRefresh": "Neu beginnen",
   "clear.withRefreshHint":
     "Löscht die zwischengespeicherten Aufnahmen und lädt die App neu. Dateien in einem gewählten Ordner und die Modelle bleiben.",
   "clear.withRefreshHintFallback":
     "Löscht die zwischengespeicherten Aufnahmen und das Ergebnis, das nur in diesem Browser liegt, und lädt die App neu. Die Modelle bleiben.",
-  "clear.confirm": "Wirklich löschen?",
+  "clear.delete": "Löschen",
+  "clear.cancel": "Abbrechen",
 
   "vu.label": "IN",
 
