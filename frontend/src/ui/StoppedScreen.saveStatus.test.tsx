@@ -98,6 +98,22 @@ describe("StoppedScreen — save status line", () => {
     expect(queryByRole("status")).toBeNull();
     expect(container.textContent).not.toMatch(SAVED_CLAIM);
   });
+
+  it("raises a failure already known while still finalizing as an alert", () => {
+    const { getByRole, queryByRole, container } = render(
+      screen(makeSession({ finalizing: true, saveFailed: true })),
+    );
+    expect(getByRole("alert")).toHaveTextContent(SAVE_FAILED);
+    expect(queryByRole("status")).toBeNull();
+    expect(container.textContent).not.toContain(SAVING);
+  });
+
+  it("says done and saved without a folder name when none is known", () => {
+    const { getByRole } = render(
+      screen(makeSession({ output: { chosen: true, name: null, isFallback: false } })),
+    );
+    expect(getByRole("status")).toHaveTextContent(/^✓ Fertig — gespeichert/);
+  });
 });
 
 describe("StoppedScreen — next-step hint", () => {
@@ -111,6 +127,11 @@ describe("StoppedScreen — next-step hint", () => {
 
   it.each(["running", "done"] as const)("drops the hint while annotation is %s", (status) => {
     const { queryByText } = render(screen(makeSession({}, { status })));
+    expect(queryByText(NEXT_HINT)).toBeNull();
+  });
+
+  it("holds the hint back when there is no speaker step to offer", () => {
+    const { queryByText } = render(screen(makeSession({}, { status: "idle", canRun: false })));
     expect(queryByText(NEXT_HINT)).toBeNull();
   });
 

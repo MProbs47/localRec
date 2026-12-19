@@ -150,15 +150,17 @@ export function StoppedScreen({
 }
 
 function SaveStatusLine({ session }: { session: SessionSnapshot }) {
-  const saveFailed = session.saveFailed && !session.finalizing;
+  const saveFailed = session.saveFailed;
   const showHint =
     !session.finalizing &&
     !saveFailed &&
+    session.annotation.canRun &&
     (session.annotation.status === "idle" || session.annotation.status === "skipped");
   return (
     /* The footer Steps list is aria-hidden, so this line is the accessible
        save signal. One element throughout: only role and text change, so a
-       screen reader announces the transition from saving to saved. */
+       screen reader announces the transition from saving to saved. A known
+       failure wins over finalizing. */
     <p className="stopped-status" role={saveFailed ? "alert" : "status"}>
       {saveStatusLabel(session)}
       {showHint && <span className="stopped-status__hint">{t("stopped.nextHint")}</span>}
@@ -167,8 +169,8 @@ function SaveStatusLine({ session }: { session: SessionSnapshot }) {
 }
 
 function saveStatusLabel({ finalizing, saveFailed, output }: SessionSnapshot): string {
-  if (finalizing) return t("steps.saving");
   if (saveFailed) return t("steps.saveFailed");
+  if (finalizing) return t("steps.saving");
   if (output.isFallback) return t("stopped.savedFallback");
   if (output.name) return t("stopped.savedIn", { folder: output.name });
   return t("stopped.saved");
